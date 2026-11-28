@@ -108,6 +108,9 @@ public class MisiuneService {
         CerereAjutor cerere = misiune.getCerere();
         cerere.inregistreazaIncercareGresita();
         int ramase = MAXIM_INCERCARI_CONFIRMARE - cerere.getIncercariConfirmare();
+        // Rămâne în jurnal chiar dacă cererea HTTP se termină cu eroare (noRollbackFor).
+        audit.inregistreaza(TipActiune.COD_CONFIRMARE_GRESIT, "Misiune", misiune.getId(), detalii(
+                "incercare", cerere.getIncercariConfirmare(), "ramase", Math.max(ramase, 0), "blocata", ramase <= 0));
         if (ramase <= 0) {
             misiune.setBlocata(true);
             alerte.misiuneBlocata(misiune);
@@ -126,11 +129,12 @@ public class MisiuneService {
         if (!misiune.isBlocata()) {
             throw new TranzitieInvalidaException("Misiunea nu este blocată.");
         }
+        int incercariInainte = misiune.getCerere().getIncercariConfirmare();
         misiune.setBlocata(false);
         misiune.getCerere().setIncercariConfirmare(0);
         alerte.marcheazaCititeAleMisiunii(misiune.getId());
         audit.inregistreaza(TipActiune.DEBLOCARE_MISIUNE, "Misiune", misiune.getId(),
-                detalii("cerere", misiune.getCerere().getCodUrmarire()));
+                detalii("cerere", misiune.getCerere().getCodUrmarire(), "incercariInainte", incercariInainte));
         return MisiuneDto.din(misiune, MAXIM_INCERCARI_CONFIRMARE);
     }
 

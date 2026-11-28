@@ -7,12 +7,17 @@ import java.io.Serializable;
 
 /**
  * Identitatea extrasă dintr-un JWT valid, pusă în contextul Spring Security.
- * Nu conține parola și nu se încarcă din bază la fiecare cerere (aplicație stateless).
+ * Nu conține parola. versiuneToken se compară cu valoarea din bază (vezi JwtFiltru).
  */
-public record UtilizatorAutentificat(Long id, String email, Rol rol) implements Serializable {
+public record UtilizatorAutentificat(Long id, String email, Rol rol, int versiuneToken) implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
+
+    /** Pentru contexte fără token (ex. teste, joburi): versiunea inițială. */
+    public UtilizatorAutentificat(Long id, String email, Rol rol) {
+        this(id, email, rol, 0);
+    }
 
     /** Numele autorității Spring Security, ex. „ROLE_COORDONATOR” (folosit de @PreAuthorize hasRole). */
     public String autoritate() {

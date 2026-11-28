@@ -20,8 +20,9 @@ import java.util.Optional;
  * un token lipsă sau invalid lasă cererea neautentificată, iar Spring Security
  * răspunde 401 doar dacă endpoint-ul nu e public.
  *
- * Tokenul singur nu ajunge: contul trebuie să existe încă și să aibă același rol.
- * Astfel, un utilizator retrogradat sau șters pierde accesul imediat, nu după expirarea tokenului.
+ * Tokenul singur nu ajunge: contul trebuie să existe încă, să aibă același rol și aceeași
+ * versiune de token. Astfel, un utilizator retrogradat, șters sau cu parola schimbată pierde
+ * accesul imediat, nu după expirarea tokenului.
  */
 public class JwtFiltru extends OncePerRequestFilter {
 
@@ -51,10 +52,11 @@ public class JwtFiltru extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    /** Contul există și are încă rolul din token. */
+    /** Contul există, are încă rolul din token, iar parola/rolul nu s-au schimbat de la emitere. */
     private Optional<UtilizatorAutentificat> confirmatInBaza(UtilizatorAutentificat dinToken) {
         return utilizatori.findById(dinToken.id())
                 .filter(u -> u.getRol() == dinToken.rol())
+                .filter(u -> u.getVersiuneToken() == dinToken.versiuneToken())
                 .map(u -> dinToken);
     }
 }

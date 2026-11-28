@@ -13,6 +13,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import ro.upb.resq.model.enums.NivelUrgenta;
 import ro.upb.resq.model.enums.StatusCerere;
 
@@ -29,6 +30,11 @@ public class CerereAjutor implements Raportabil {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /** Blocare optimistă: Hibernate o crește la fiecare UPDATE și refuză actualizările pe date vechi. */
+    @Version
+    @Column(nullable = false)
+    private long versiune;
 
     /** Cod public de urmărire, ex. RQ-7K3P9. */
     @Column(name = "cod_urmarire", nullable = false, unique = true, length = 12)
@@ -154,6 +160,10 @@ public class CerereAjutor implements Raportabil {
     @Override
     public String etichetaRaport() {
         return codUrmarire + " [" + nivelUrgenta + ", " + status + "]";
+    }
+
+    public long getVersiune() {
+        return versiune;
     }
 
     public Long getId() {
