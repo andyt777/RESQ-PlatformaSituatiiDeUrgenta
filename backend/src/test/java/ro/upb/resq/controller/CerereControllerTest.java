@@ -2,6 +2,7 @@ package ro.upb.resq.controller;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -11,7 +12,10 @@ import ro.upb.resq.model.dto.CerereCreataDto;
 import ro.upb.resq.model.dto.CerereRequest;
 import ro.upb.resq.model.dto.StatusCerereDto;
 import ro.upb.resq.model.enums.StatusCerere;
+import ro.upb.resq.service.AlocareService;
 import ro.upb.resq.service.CerereService;
+import ro.upb.resq.service.DuplicatService;
+import ro.upb.resq.service.PrioritateService;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
@@ -23,6 +27,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(CerereController.class)
+// Testăm doar logica controllerului; securitatea are teste dedicate (SecuritateAccesTest).
+@AutoConfigureMockMvc(addFilters = false)
 class CerereControllerTest {
 
     private static final String CERERE_VALIDA = """
@@ -32,6 +38,9 @@ class CerereControllerTest {
 
     @Autowired private MockMvc mvc;
     @MockitoBean private CerereService cerereService;
+    @MockitoBean private PrioritateService prioritateService;
+    @MockitoBean private AlocareService alocareService;
+    @MockitoBean private DuplicatService duplicatService;
 
     @Test
     void trimitereaIntoarceAmbeleCoduriSiExplicatiile() throws Exception {

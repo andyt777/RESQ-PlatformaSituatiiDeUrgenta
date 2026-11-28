@@ -2,3 +2,8 @@
 logging:
   level:
     ro.upb.resq: DEBUG
+
+resq:
+  jwt:
+    # Daca JWT_SECRET lipseste local, se genereaza un secret aleator (doar in dev).
+    permite-secret-temporar: true

@@ -14,9 +14,12 @@ import ro.upb.resq.model.entity.Stoc;
 import ro.upb.resq.repository.AdapostRepository;
 import ro.upb.resq.repository.JudetRepository;
 import ro.upb.resq.repository.ResursaRepository;
+import ro.upb.resq.model.enums.TipActiune;
 import ro.upb.resq.repository.StocRepository;
 
 import java.util.List;
+
+import static ro.upb.resq.service.AuditService.detalii;
 
 @Service
 public class AdapostService {
@@ -25,13 +28,15 @@ public class AdapostService {
     private final JudetRepository judete;
     private final StocRepository stocuri;
     private final ResursaRepository resurse;
+    private final AuditService audit;
 
     public AdapostService(AdapostRepository adaposturi, JudetRepository judete,
-                          StocRepository stocuri, ResursaRepository resurse) {
+                          StocRepository stocuri, ResursaRepository resurse, AuditService audit) {
         this.adaposturi = adaposturi;
         this.judete = judete;
         this.stocuri = stocuri;
         this.resurse = resurse;
+        this.audit = audit;
     }
 
     /** Toate adăposturile sau, dacă se dă un cod, doar cele din județul respectiv. */
@@ -56,6 +61,8 @@ public class AdapostService {
                 cerere.getCapacitate(), cerere.getOcupare(), judet(cerere.getJudetCod()));
         Adapost salvat = adaposturi.save(adapost);
         initializeazaStocuri(salvat);
+        audit.inregistreaza(TipActiune.CREARE_ADAPOST, "Adapost", salvat.getId(), detalii(
+                "nume", salvat.getNume(), "judet", salvat.getJudet().getCod(), "capacitate", salvat.getCapacitate()));
         return AdapostDto.din(salvat);
     }
 
@@ -73,6 +80,8 @@ public class AdapostService {
     public AdapostDto editeaza(Long id, AdapostRequest cerere) {
         verificaCapacitatea(cerere.getOcupare(), cerere.getCapacitate());
         Adapost adapost = gaseste(id);
+        var inainte = detalii("nume", adapost.getNume(), "capacitate", adapost.getCapacitate(),
+                "ocupare", adapost.getOcupare(), "judet", adapost.getJudet().getCod());
         adapost.setNume(cerere.getNume().trim());
         adapost.setAdresa(cerere.getAdresa().trim());
         adapost.setLatitudine(cerere.getLatitudine());
@@ -80,6 +89,9 @@ public class AdapostService {
         adapost.setCapacitate(cerere.getCapacitate());
         adapost.setOcupare(cerere.getOcupare());
         adapost.setJudet(judet(cerere.getJudetCod()));
+        audit.inregistreaza(TipActiune.EDITARE_ADAPOST, "Adapost", id, detalii("inainte", inainte, "dupa", detalii(
+                "nume", adapost.getNume(), "capacitate", adapost.getCapacitate(),
+                "ocupare", adapost.getOcupare(), "judet", adapost.getJudet().getCod())));
         return AdapostDto.din(adapost);
     }
 

@@ -4,7 +4,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.TestPropertySource;
+import ro.upb.resq.security.UtilizatorAutentificat;
 import ro.upb.resq.exception.StocInsuficientException;
 import ro.upb.resq.model.dto.MiscareStocRequest;
 import ro.upb.resq.model.entity.Adapost;
@@ -53,7 +57,8 @@ class StocConcurentaTest {
 
     @Test
     void iesiriSimultaneNuPierdActualizari() throws Exception {
-        utilizatori.save(new Utilizator("Coord", "coord-concurenta@resq.ro", "hash", Rol.COORDONATOR));
+        Utilizator coordonator = utilizatori.save(
+                new Utilizator("Coord", "coord-concurenta@resq.ro", "hash", Rol.COORDONATOR));
         Adapost adapost = adaposturi.save(new Adapost("Sala", "Str. 1", 45.4, 28.0, 100,
                 judete.findByCod("GL").orElseThrow()));
         Stoc stoc = stocuri.save(new Stoc(adapost, resurse.findAll().get(0), FIRE));
@@ -63,6 +68,7 @@ class StocConcurentaTest {
         List<Future<?>> rezultate = new ArrayList<>();
         for (int i = 0; i < FIRE; i++) {
             rezultate.add(executor.submit(() -> {
+                autentifica(coordonator); // contextul de securitate e per fir
                 start.await(); // toate firele pornesc în același moment
                 return stocService.inregistreazaMiscare(stoc.getId(), new MiscareStocRequest(TipMiscare.IESIRE, 1));
             }));
@@ -72,11 +78,19 @@ class StocConcurentaTest {
             rezultat.get(30, TimeUnit.SECONDS); // aruncă dacă vreun fir a eșuat
         }
         executor.shutdown();
+        autentifica(coordonator);
 
         assertThat(stocuri.findById(stoc.getId()).orElseThrow().getCantitate()).isZero();
         assertThat(miscari.findIstoric(stoc.getId())).hasSize(FIRE);
         assertThatThrownBy(() -> stocService.inregistreazaMiscare(stoc.getId(),
                 new MiscareStocRequest(TipMiscare.IESIRE, 1)))
                 .isInstanceOf(StocInsuficientException.class);
+        SecurityContextHolder.clearContext();
+    }
+
+    private static void autentifica(Utilizator utilizator) {
+        var identitate = new UtilizatorAutentificat(utilizator.getId(), utilizator.getEmail(), utilizator.getRol());
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                identitate, null, List.of(new SimpleGrantedAuthority(identitate.autoritate()))));
     }
 }

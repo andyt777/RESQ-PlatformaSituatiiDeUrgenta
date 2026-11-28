@@ -12,6 +12,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import ro.upb.resq.security.JwtUtil;
 import org.springframework.transaction.support.TransactionTemplate;
 import ro.upb.resq.model.entity.CerereAjutor;
 import ro.upb.resq.model.entity.Utilizator;
@@ -45,16 +47,28 @@ class FluxLogicaBazaTest {
     @Autowired private PasswordEncoder encoder;
     @Autowired private TransactionTemplate tranzactie;
 
+    @Autowired private JwtUtil jwtUtil;
+
+    private String tokenCoordonator;
+
     @BeforeEach
     void coordonatorExista() {
-        if (utilizatori.findFirstByRolOrderByIdAsc(Rol.COORDONATOR).isEmpty()) {
-            utilizatori.save(new Utilizator("Coordonator Test", "coord-test@resq.ro", "hash", Rol.COORDONATOR));
-        }
+        Utilizator coordonator = utilizatori.findByEmail("coord-test@resq.ro").orElseGet(() -> utilizatori.save(
+                new Utilizator("Coordonator Test", "coord-test@resq.ro", "hash", Rol.COORDONATOR)));
+        tokenCoordonator = jwtUtil.genereaza(coordonator);
+    }
+
+    /** Atașează tokenul JWT al coordonatorului de test. */
+    private RequestPostProcessor coordonator() {
+        return cerere -> {
+            cerere.addHeader("Authorization", "Bearer " + tokenCoordonator);
+            return cerere;
+        };
     }
 
     @Test
     void adapostStocuriSiMiscari() throws Exception {
-        JsonNode adapost = citeste(mvc.perform(post("/api/adaposturi").contentType(MediaType.APPLICATION_JSON)
+        JsonNode adapost = citeste(mvc.perform(post("/api/adaposturi").with(coordonator()).contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"nume":"Școala nr. 1","adresa":"Str. Gării 1, Tecuci","latitudine":45.85,
                          "longitudine":27.43,"capacitate":50,"ocupare":5,"judetCod":"GL"}"""))
@@ -62,7 +76,7 @@ class FluxLogicaBazaTest {
         long adapostId = adapost.get("id").asLong();
 
         // Adăpostul nou are câte un stoc gol pentru fiecare resursă.
-        JsonNode stocuri = citeste(mvc.perform(get("/api/adaposturi/{id}/stocuri", adapostId)).andExpect(status().isOk()));
+        JsonNode stocuri = citeste(mvc.perform(get("/api/adaposturi/{id}/stocuri", adapostId).with(coordonator())).andExpect(status().isOk()));
         assertThat(stocuri.size()).isEqualTo((int) resurse.count());
         long stocId = stocuri.get(0).get("id").asLong();
         assertThat(stocuri.get(0).get("cantitate").asInt()).isZero();
@@ -73,25 +87,25 @@ class FluxLogicaBazaTest {
                 .andExpect(jsonPath("$.eroare").value("StocInsuficient"));
         miscare(stocId, "IESIRE", 30).andExpect(status().isCreated());
 
-        mvc.perform(get("/api/stocuri/{id}/miscari", stocId))
+        mvc.perform(get("/api/stocuri/{id}/miscari", stocId).with(coordonator()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].tip").value("IESIRE"));
-        mvc.perform(get("/api/adaposturi/{id}/stocuri", adapostId))
+        mvc.perform(get("/api/adaposturi/{id}/stocuri", adapostId).with(coordonator()))
                 .andExpect(jsonPath("$[0].cantitate").value(70));
 
         // Editare peste capacitate → 409; editare validă → 200.
         String editare = """
                 {"nume":"Școala nr. 1","adresa":"Str. Gării 1, Tecuci","latitudine":45.85,
                  "longitudine":27.43,"capacitate":50,"ocupare":%d,"judetCod":"GL"}""";
-        mvc.perform(put("/api/adaposturi/{id}", adapostId).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/api/adaposturi/{id}", adapostId).with(coordonator()).contentType(MediaType.APPLICATION_JSON)
                 .content(editare.formatted(51))).andExpect(status().isConflict());
-        mvc.perform(put("/api/adaposturi/{id}", adapostId).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/api/adaposturi/{id}", adapostId).with(coordonator()).contentType(MediaType.APPLICATION_JSON)
                         .content(editare.formatted(50)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.gradOcupare").value(1.0));
 
-        mvc.perform(get("/api/adaposturi").param("judet", "GL"))
+        mvc.perform(get("/api/adaposturi").with(coordonator()).param("judet", "GL"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == " + adapostId + ")]").exists());
     }
@@ -127,7 +141,7 @@ class FluxLogicaBazaTest {
 
     @Test
     void judetNecunoscutDa404() throws Exception {
-        mvc.perform(post("/api/adaposturi").contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post("/api/adaposturi").with(coordonator()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"nume":"X","adresa":"Y","latitudine":45,"longitudine":28,"capacitate":5,"judetCod":"ZZ"}"""))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.mesaj", containsString("ZZ")));
@@ -143,7 +157,7 @@ class FluxLogicaBazaTest {
     }
 
     private ResultActions miscare(long stocId, String tip, int cantitate) throws Exception {
-        return mvc.perform(post("/api/stocuri/{id}/miscari", stocId).contentType(MediaType.APPLICATION_JSON)
+        return mvc.perform(post("/api/stocuri/{id}/miscari", stocId).with(coordonator()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"tip\":\"" + tip + "\",\"cantitate\":" + cantitate + "}"));
     }
 

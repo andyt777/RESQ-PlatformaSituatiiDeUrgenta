@@ -22,4 +22,11 @@ public final class Validari {
     public static String curata(String text) {
         return text == null ? null : text.strip();
     }
+
+    /** BCrypt folosește cel mult 72 de OCTEȚI; o literă cu diacritice ocupă 2 octeți în UTF-8. */
+    public static final int MAXIM_OCTETI_PAROLA = 72;
+
+    public static boolean parolaIncapeInBcrypt(String parola) {
+        return parola.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= MAXIM_OCTETI_PAROLA;
+    }
 }

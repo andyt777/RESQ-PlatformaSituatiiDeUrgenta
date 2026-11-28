@@ -7,7 +7,21 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import ro.upb.resq.exception.CaptchaInvalidException;
 import ro.upb.resq.exception.ResursaInexistentaException;
+import ro.upb.resq.exception.TranzitieInvalidaException;
+import ro.upb.resq.model.dto.CerereCoadaDto;
+import ro.upb.resq.model.entity.CorecturaUrgenta;
+import ro.upb.resq.model.entity.Utilizator;
+import ro.upb.resq.model.enums.Rol;
+import ro.upb.resq.model.enums.TipActiune;
+import ro.upb.resq.repository.CorecturaUrgentaRepository;
+import ro.upb.resq.security.UtilizatorCurent;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import ro.upb.resq.model.dto.CerereCreataDto;
 import ro.upb.resq.model.dto.CerereRequest;
 import ro.upb.resq.model.dto.ResursaCerutaRequest;
@@ -28,7 +42,11 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -39,13 +57,85 @@ class CerereServiceTest {
     @Mock private CerereAjutorRepository cereri;
     @Mock private JudetRepository judete;
     @Mock private ResursaRepository resurse;
+    @Mock private CorecturaUrgentaRepository corecturi;
+    @Mock private CaptchaService captcha;
+    @Mock private AuditService audit;
+    @Mock private UtilizatorCurent utilizatorCurent;
 
     // Implementări reale: vrem să verificăm formatul codurilor și hash-ul BCrypt.
     private final GeneratorCoduri generator = new GeneratorCoduri();
     private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
+    private final Clock clock = Clock.fixed(Instant.parse("2026-11-28T12:00:00Z"), ZoneOffset.UTC);
 
     private CerereService service() {
-        return new CerereService(cereri, judete, resurse, generator, encoder);
+        return new CerereService(cereri, judete, resurse, corecturi, generator, encoder, captcha,
+                new PrioritateService(cereri, clock), audit, utilizatorCurent, clock);
+    }
+
+    @Test
+    void campulCapcanaCompletatRespingeCerereaFaraMesajExplicit() {
+        CerereRequest f = formular(List.of(new ResursaCerutaRequest(1L, 1)));
+        f.setWebsite("http://spam.example");
+
+        assertThatThrownBy(() -> service().creeaza(f))
+                .isInstanceOf(CaptchaInvalidException.class)
+                .hasMessage(CerereService.MESAJ_RESPINS);
+        verify(cereri, never()).save(any());
+        verify(captcha).verifica(null, null); // captcha-ul se consumă oricum, ca robotul să nu afle de capcană
+    }
+
+    @Test
+    void captchaGresitOpresteCerereaInainteDeSalvare() {
+        CerereRequest f = formular(List.of(new ResursaCerutaRequest(1L, 1)));
+        f.setCaptchaId("id");
+        f.setCaptchaRaspuns(99);
+        doThrow(new CaptchaInvalidException("greșit")).when(captcha).verifica("id", 99);
+
+        assertThatThrownBy(() -> service().creeaza(f)).isInstanceOf(CaptchaInvalidException.class);
+        verify(cereri, never()).save(any());
+    }
+
+    @Test
+    void schimbareaNivelului_diferitDeSugestiaMl_salveazaCorectura() {
+        CerereAjutor cerere = new CerereAjutor("RQ-7K3P9", "hash", "Pivnița inundată", "adresă", 45.0, 28.0,
+                NivelUrgenta.MEDIU, new Judet("GL", "Galați"));
+        cerere.setDataCreare(LocalDateTime.now(clock));
+        cerere.setNivelSugeratMl(NivelUrgenta.SCAZUT);
+        when(cereri.findByIdPentruActualizare(5L)).thenReturn(Optional.of(cerere));
+        when(utilizatorCurent.obtine()).thenReturn(new Utilizator("Ioana", "c@resq.ro", "h", Rol.COORDONATOR));
+
+        CerereCoadaDto dto = service().schimbaNivel(5L, NivelUrgenta.RIDICAT);
+
+        assertThat(cerere.getNivelUrgenta()).isEqualTo(NivelUrgenta.RIDICAT);
+        assertThat(dto.getScor()).isEqualTo(305.0); // 100·3 + 5·1
+        ArgumentCaptor<CorecturaUrgenta> corectura = ArgumentCaptor.forClass(CorecturaUrgenta.class);
+        verify(corecturi).save(corectura.capture());
+        assertThat(corectura.getValue().getNivelSugerat()).isEqualTo(NivelUrgenta.SCAZUT);
+        assertThat(corectura.getValue().getNivelCorectat()).isEqualTo(NivelUrgenta.RIDICAT);
+        verify(audit).inregistreaza(eq(TipActiune.SCHIMBARE_NIVEL), eq("CerereAjutor"), any(), anyMap());
+    }
+
+    @Test
+    void schimbareaNivelului_egalCuSugestiaMl_nuSalveazaCorectura() {
+        CerereAjutor cerere = new CerereAjutor("RQ-7K3P9", "hash", "Pivnița inundată", "adresă", 45.0, 28.0,
+                NivelUrgenta.MEDIU, new Judet("GL", "Galați"));
+        cerere.setNivelSugeratMl(NivelUrgenta.RIDICAT);
+        when(cereri.findByIdPentruActualizare(5L)).thenReturn(Optional.of(cerere));
+
+        service().schimbaNivel(5L, NivelUrgenta.RIDICAT);
+
+        verify(corecturi, never()).save(any());
+    }
+
+    @Test
+    void nivelulUneiCereriRezolvateNuSeMaiSchimba() {
+        CerereAjutor cerere = new CerereAjutor("RQ-7K3P9", "hash", "descriere", "adresă", 45.0, 28.0,
+                NivelUrgenta.MEDIU, new Judet("GL", "Galați"));
+        cerere.setStatus(StatusCerere.REZOLVATA);
+        when(cereri.findByIdPentruActualizare(5L)).thenReturn(Optional.of(cerere));
+
+        assertThatThrownBy(() -> service().schimbaNivel(5L, NivelUrgenta.CRITIC))
+                .isInstanceOf(TranzitieInvalidaException.class);
     }
 
     private CerereRequest formular(List<ResursaCerutaRequest> resurseCerute) {

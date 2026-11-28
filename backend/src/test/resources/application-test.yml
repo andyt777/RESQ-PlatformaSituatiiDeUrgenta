@@ -4,3 +4,15 @@ spring:
     url: jdbc:h2:mem:resq;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
     username: sa
     driver-class-name: org.h2.Driver
+    hikari:
+      # „SET lock_timeout” e specific PostgreSQL; pe H2 timeout-ul se da in URL (LOCK_TIMEOUT).
+      connection-init-sql: SELECT 1
+
+resq:
+  jwt:
+    # Valoare fixa DOAR pentru teste; nu se foloseste nicaieri altundeva.
+    secret: cheie-de-test-doar-pentru-teste-automate-0123456789
+  protectie:
+    # Oprite implicit in teste; testele dedicate le pornesc explicit.
+    limita-activa: false
+    captcha-activ: false

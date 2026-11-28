@@ -1,0 +1,60 @@
+package ro.upb.resq.security;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.filter.OncePerRequestFilter;
+import ro.upb.resq.repository.UtilizatorRepository;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Citește „Authorization: Bearer &lt;token&gt;”. Un token valid autentifică cererea;
+ * un token lipsă sau invalid lasă cererea neautentificată, iar Spring Security
+ * răspunde 401 doar dacă endpoint-ul nu e public.
+ *
+ * Tokenul singur nu ajunge: contul trebuie să existe încă și să aibă același rol.
+ * Astfel, un utilizator retrogradat sau șters pierde accesul imediat, nu după expirarea tokenului.
+ */
+public class JwtFiltru extends OncePerRequestFilter {
+
+    private static final String PREFIX = "Bearer ";
+
+    private final JwtUtil jwtUtil;
+    private final UtilizatorRepository utilizatori;
+
+    public JwtFiltru(JwtUtil jwtUtil, UtilizatorRepository utilizatori) {
+        this.jwtUtil = jwtUtil;
+        this.utilizatori = utilizatori;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String antet = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (antet != null && antet.startsWith(PREFIX)) {
+            jwtUtil.valideaza(antet.substring(PREFIX.length()).trim())
+                    .flatMap(this::confirmatInBaza)
+                    .ifPresent(utilizator -> {
+                        var autentificare = new UsernamePasswordAuthenticationToken(
+                                utilizator, null, List.of(new SimpleGrantedAuthority(utilizator.autoritate())));
+                        SecurityContextHolder.getContext().setAuthentication(autentificare);
+                    });
+        }
+        chain.doFilter(request, response);
+    }
+
+    /** Contul există și are încă rolul din token. */
+    private Optional<UtilizatorAutentificat> confirmatInBaza(UtilizatorAutentificat dinToken) {
+        return utilizatori.findById(dinToken.id())
+                .filter(u -> u.getRol() == dinToken.rol())
+                .map(u -> dinToken);
+    }
+}

@@ -1,43 +1,75 @@
 package ro.upb.resq.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ro.upb.resq.exception.CaptchaInvalidException;
 import ro.upb.resq.exception.ResursaInexistentaException;
+import ro.upb.resq.exception.TranzitieInvalidaException;
+import ro.upb.resq.model.dto.CerereCoadaDto;
 import ro.upb.resq.model.dto.CerereCreataDto;
 import ro.upb.resq.model.dto.CerereRequest;
 import ro.upb.resq.model.dto.ResursaCerutaRequest;
 import ro.upb.resq.model.dto.StatusCerereDto;
 import ro.upb.resq.model.entity.CerereAjutor;
+import ro.upb.resq.model.entity.CorecturaUrgenta;
 import ro.upb.resq.model.entity.Judet;
 import ro.upb.resq.model.entity.Resursa;
+import ro.upb.resq.model.enums.NivelUrgenta;
+import ro.upb.resq.model.enums.TipActiune;
 import ro.upb.resq.repository.CerereAjutorRepository;
+import ro.upb.resq.repository.CorecturaUrgentaRepository;
 import ro.upb.resq.repository.JudetRepository;
 import ro.upb.resq.repository.ResursaRepository;
+import ro.upb.resq.security.UtilizatorCurent;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
+import static ro.upb.resq.service.AuditService.detalii;
 
 @Service
 public class CerereService {
 
     /** Câte încercări de a genera un cod de urmărire unic înainte de a renunța. */
     private static final int INCERCARI_COD_UNIC = 10;
+    /** Roboții prinși de câmpul capcană primesc același mesaj ca la un captcha greșit. */
+    static final String MESAJ_RESPINS = CaptchaService.MESAJ_ESEC;
+
+    private static final Logger log = LoggerFactory.getLogger(CerereService.class);
 
     private final CerereAjutorRepository cereri;
     private final JudetRepository judete;
     private final ResursaRepository resurse;
+    private final CorecturaUrgentaRepository corecturi;
     private final GeneratorCoduri generator;
     private final PasswordEncoder encoder;
+    private final CaptchaService captcha;
+    private final PrioritateService prioritate;
+    private final AuditService audit;
+    private final UtilizatorCurent utilizatorCurent;
+    private final Clock clock;
 
     public CerereService(CerereAjutorRepository cereri, JudetRepository judete, ResursaRepository resurse,
-                         GeneratorCoduri generator, PasswordEncoder encoder) {
+                         CorecturaUrgentaRepository corecturi, GeneratorCoduri generator, PasswordEncoder encoder,
+                         CaptchaService captcha, PrioritateService prioritate, AuditService audit,
+                         UtilizatorCurent utilizatorCurent, Clock clock) {
         this.cereri = cereri;
         this.judete = judete;
         this.resurse = resurse;
+        this.corecturi = corecturi;
         this.generator = generator;
         this.encoder = encoder;
+        this.captcha = captcha;
+        this.prioritate = prioritate;
+        this.audit = audit;
+        this.utilizatorCurent = utilizatorCurent;
+        this.clock = clock;
     }
 
     /**
@@ -46,6 +78,7 @@ public class CerereService {
      */
     @Transactional
     public CerereCreataDto creeaza(CerereRequest formular) {
+        verificaAntiAbuz(formular);
         Judet judet = judete.findByCod(formular.getJudetCod().trim().toUpperCase())
                 .orElseThrow(() -> new ResursaInexistentaException("Județ", formular.getJudetCod()));
         String codConfirmare = generator.codConfirmare();
@@ -62,12 +95,51 @@ public class CerereService {
         return new CerereCreataDto(salvata.getCodUrmarire(), codConfirmare, salvata.getTimpEstimatMinute());
     }
 
+    /**
+     * Întâi captcha-ul (care se consumă oricum), apoi câmpul capcană. Câmpul capcană completat dă
+     * exact același răspuns ca un captcha greșit, ca robotul să nu afle ce l-a dat de gol.
+     */
+    private void verificaAntiAbuz(CerereRequest formular) {
+        captcha.verifica(formular.getCaptchaId(), formular.getCaptchaRaspuns());
+        if (formular.getWebsite() != null && !formular.getWebsite().isBlank()) {
+            log.info("Cerere respinsă: câmpul capcană a fost completat.");
+            throw new CaptchaInvalidException(MESAJ_RESPINS);
+        }
+    }
+
     @Transactional(readOnly = true)
     public StatusCerereDto statusDupaCod(String codUrmarire) {
         String cod = codUrmarire.trim().toUpperCase();
         return cereri.findByCodUrmarire(cod)
                 .map(StatusCerereDto::din)
                 .orElseThrow(() -> new ResursaInexistentaException("Cerere", cod));
+    }
+
+    /**
+     * Coordonatorul schimbă nivelul. Sugestia ML NU schimbă singură scorul (6.4); dar când
+     * coordonatorul alege alt nivel decât cel sugerat, alegerea lui devine un exemplu etichetat (8.6).
+     */
+    @Transactional
+    public CerereCoadaDto schimbaNivel(Long cerereId, NivelUrgenta nivelNou) {
+        // Cu blocare: altfel, o alocare confirmată între timp ar fi suprascrisă cu statusul vechi (NOUA).
+        CerereAjutor cerere = cereri.findByIdPentruActualizare(cerereId)
+                .orElseThrow(() -> new ResursaInexistentaException("Cerere", cerereId));
+        if (!cerere.getStatus().esteActiva()) {
+            throw new TranzitieInvalidaException("Nivelul se poate schimba doar la o cerere activă.");
+        }
+        NivelUrgenta inainte = cerere.getNivelUrgenta();
+        cerere.setNivelUrgenta(nivelNou);
+
+        boolean corectura = nivelNou != cerere.getNivelSugeratMl();
+        if (corectura) {
+            corecturi.save(new CorecturaUrgenta(cerere, cerere.getNivelSugeratMl(), nivelNou, utilizatorCurent.obtine()));
+        }
+        audit.inregistreaza(TipActiune.SCHIMBARE_NIVEL, "CerereAjutor", cerere.getId(), detalii(
+                "inainte", inainte, "dupa", nivelNou, "sugestieMl", cerere.getNivelSugeratMl(),
+                "corecturaSalvata", corectura));
+
+        LocalDateTime acum = LocalDateTime.now(clock);
+        return CerereCoadaDto.din(cerere, prioritate.scor(cerere, acum), prioritate.minuteAsteptare(cerere, acum));
     }
 
     /**

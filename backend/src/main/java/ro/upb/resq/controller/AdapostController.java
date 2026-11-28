@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +22,7 @@ import ro.upb.resq.service.AdapostService;
 import java.util.List;
 
 @RestController
+@PreAuthorize("hasAnyRole('ADMIN', 'COORDONATOR')")
 @RequestMapping("/api/adaposturi")
 @Tag(name = "Adăposturi", description = "Listare, adăugare, editare, stocuri (ADMIN, COORDONATOR)")
 public class AdapostController {
@@ -57,6 +59,7 @@ public class AdapostController {
     }
 
     @GetMapping("/{id}/stocuri")
+    @PreAuthorize("hasRole('COORDONATOR')")
     @Operation(summary = "Stocurile adăpostului (cu prognoza în zile, când ML e activ)")
     public List<StocDto> stocuri(@PathVariable Long id) {
         return adapostService.stocuri(id);

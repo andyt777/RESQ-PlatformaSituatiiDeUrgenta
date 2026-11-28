@@ -2,13 +2,17 @@ package ro.upb.resq.exception;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.ValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -38,7 +42,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({StocInsuficientException.class, AdapostPlinException.class,
-            VoluntarIndisponibilException.class, TranzitieInvalidaException.class})
+            VoluntarIndisponibilException.class, TranzitieInvalidaException.class, EmailExistentException.class})
     public ResponseEntity<EroareDto> conflict(RuntimeException ex) {
         return raspuns(HttpStatus.CONFLICT, ex);
     }
@@ -46,6 +50,18 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({CaptchaInvalidException.class, CodConfirmareInvalidException.class})
     public ResponseEntity<EroareDto> cerereGresita(RuntimeException ex) {
         return raspuns(HttpStatus.BAD_REQUEST, ex);
+    }
+
+    /** @PreAuthorize refuzat: utilizatorul e logat, dar rolul lui nu are acces. */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<EroareDto> accesInterzis(AccessDeniedException ex) {
+        return raspuns(HttpStatus.FORBIDDEN, "AccesInterzis", "Rolul tău nu are acces la această operație.");
+    }
+
+    /** Email sau parolă greșite la login. Mesaj identic în ambele cazuri, ca să nu dezvăluie conturile. */
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<EroareDto> neautentificat(AuthenticationException ex) {
+        return raspuns(HttpStatus.UNAUTHORIZED, "Neautentificat", ex.getMessage());
     }
 
     @ExceptionHandler(PreaMulteCereriException.class)
@@ -73,6 +89,12 @@ public class GlobalExceptionHandler {
         return raspuns(HttpStatus.BAD_REQUEST, "ValidareEsuata", mesaj);
     }
 
+    /** Reguli de validare care depind de mai multe câmpuri, verificate în service. */
+    @ExceptionHandler(ValidationException.class)
+    public ResponseEntity<EroareDto> validareService(ValidationException ex) {
+        return raspuns(HttpStatus.BAD_REQUEST, "ValidareEsuata", ex.getMessage());
+    }
+
     @ExceptionHandler(HandlerMethodValidationException.class)
     public ResponseEntity<EroareDto> validareMetoda(HandlerMethodValidationException ex) {
         String mesaj = ex.getAllErrors().stream()
@@ -86,6 +108,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<EroareDto> formatGresit(Exception ex) {
         return raspuns(HttpStatus.BAD_REQUEST, "FormatInvalid",
                 "Cererea nu are formatul așteptat. Verifică tipurile și valorile câmpurilor.");
+    }
+
+    /** Rândul era blocat de altă operație mai mult de 5 s (sau baza a detectat un deadlock). */
+    @ExceptionHandler(PessimisticLockingFailureException.class) // include CannotAcquireLockException
+    public ResponseEntity<EroareDto> blocareConcurenta(RuntimeException ex) {
+        log.warn("Conflict de blocare: {}", ex.getMessage());
+        return raspuns(HttpStatus.CONFLICT, "ConflictConcurent",
+                "Datele sunt modificate chiar acum de altcineva. Reîncearcă peste câteva secunde.");
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

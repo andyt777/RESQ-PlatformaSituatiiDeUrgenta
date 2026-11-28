@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import ro.upb.resq.model.entity.Stoc;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,6 +16,10 @@ public interface StocRepository extends JpaRepository<Stoc, Long> {
     /** Stocurile unui adăpost, cu resursa încărcată în aceeași interogare (fără N+1). */
     @Query("select s from Stoc s join fetch s.resursa where s.adapost.id = :adapostId order by s.resursa.id")
     List<Stoc> findByAdapostId(@Param("adapostId") Long adapostId);
+
+    /** Toate stocurile din adăposturile unui județ: o singură interogare pentru alocare. */
+    @Query("select s from Stoc s join fetch s.resursa join fetch s.adapost a where a.judet.id = :judetId")
+    List<Stoc> findDinJudet(@Param("judetId") Long judetId);
 
     Optional<Stoc> findByAdapostIdAndResursaId(Long adapostId, Long resursaId);
 
@@ -25,4 +30,14 @@ public interface StocRepository extends JpaRepository<Stoc, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Stoc s where s.id = :id")
     Optional<Stoc> findByIdPentruActualizare(@Param("id") Long id);
+
+    /**
+     * Blochează stocurile cerute dintr-un adăpost, mereu în ordinea id-ului:
+     * două alocări care ating aceleași stocuri le blochează în aceeași ordine, deci nu apare deadlock.
+     * Fără join fetch: FOR UPDATE ar bloca și rândurile din „resursa”, comune tuturor adăposturilor.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Stoc s where s.adapost.id = :adapostId and s.resursa.id in :resursaIds order by s.id")
+    List<Stoc> findPentruActualizare(@Param("adapostId") Long adapostId,
+                                     @Param("resursaIds") Collection<Long> resursaIds);
 }
