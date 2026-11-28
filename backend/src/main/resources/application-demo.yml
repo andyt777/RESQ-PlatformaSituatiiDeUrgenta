@@ -1,0 +1,4 @@
+# Profilul demo: folosit de simulator. Limita de rata si captcha se dezactiveaza aici (Etapa 3).
+logging:
+  level:
+    ro.upb.resq: INFO

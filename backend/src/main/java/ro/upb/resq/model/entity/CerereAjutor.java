@@ -1,0 +1,314 @@
+package ro.upb.resq.model.entity;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+import ro.upb.resq.model.enums.NivelUrgenta;
+import ro.upb.resq.model.enums.StatusCerere;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+@Entity
+@Table(name = "cerere_ajutor")
+public class CerereAjutor implements Raportabil {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    /** Cod public de urmărire, ex. RQ-7K3P9. */
+    @Column(name = "cod_urmarire", nullable = false, unique = true, length = 12)
+    private String codUrmarire;
+
+    /** Hash-ul BCrypt al codului de confirmare din 6 cifre. Codul în clar nu se păstrează. */
+    @Column(name = "cod_confirmare", nullable = false, length = 100)
+    private String codConfirmare;
+
+    @Column(name = "incercari_confirmare", nullable = false)
+    private int incercariConfirmare;
+
+    @Column(nullable = false, length = 2000)
+    private String descriere;
+
+    @Column(nullable = false)
+    private String adresa;
+
+    @Column(nullable = false)
+    private double latitudine;
+
+    @Column(nullable = false)
+    private double longitudine;
+
+    @Column(name = "nr_persoane", nullable = false)
+    private int nrPersoane;
+
+    @Column(name = "are_vulnerabili", nullable = false)
+    private boolean areVulnerabili;
+
+    @Column(name = "are_raniti", nullable = false)
+    private boolean areRaniti;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "nivel_urgenta", nullable = false, length = 10)
+    private NivelUrgenta nivelUrgenta;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 15)
+    private StatusCerere status;
+
+    @Column(name = "data_creare", nullable = false)
+    private LocalDateTime dataCreare;
+
+    @Column(name = "data_rezolvare")
+    private LocalDateTime dataRezolvare;
+
+    // Câmpurile *Ml pot fi null: serviciul ML poate lipsi.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "nivel_sugerat_ml", length = 10)
+    private NivelUrgenta nivelSugeratMl;
+
+    @Column(name = "incredere_prognoza_ml")
+    private Double increderePrognozaMl;
+
+    @Column(name = "cuvinte_cheie_ml", length = 500)
+    private String cuvinteCheieMl;
+
+    @Column(name = "timp_estimat_minute")
+    private Integer timpEstimatMinute;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "judet_id", nullable = false)
+    private Judet judet;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "grup_duplicat_id")
+    private GrupDuplicat grupDuplicat;
+
+    @OneToMany(mappedBy = "cerere", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ResursaCeruta> resurseCerute = new ArrayList<>();
+
+    protected CerereAjutor() {
+    }
+
+    /** Cerere simplă: o persoană, fără vulnerabili sau răniți. */
+    public CerereAjutor(String codUrmarire, String codConfirmareCriptat, String descriere,
+                        String adresa, double latitudine, double longitudine,
+                        NivelUrgenta nivelUrgenta, Judet judet) {
+        this(codUrmarire, codConfirmareCriptat, descriere, adresa, latitudine, longitudine,
+                1, false, false, nivelUrgenta, judet);
+    }
+
+    /** Cerere completă, așa cum vine din formularul public. */
+    public CerereAjutor(String codUrmarire, String codConfirmareCriptat, String descriere,
+                        String adresa, double latitudine, double longitudine,
+                        int nrPersoane, boolean areVulnerabili, boolean areRaniti,
+                        NivelUrgenta nivelUrgenta, Judet judet) {
+        this.codUrmarire = codUrmarire;
+        this.codConfirmare = codConfirmareCriptat;
+        this.descriere = descriere;
+        this.adresa = adresa;
+        this.latitudine = latitudine;
+        this.longitudine = longitudine;
+        this.nrPersoane = nrPersoane;
+        this.areVulnerabili = areVulnerabili;
+        this.areRaniti = areRaniti;
+        this.nivelUrgenta = nivelUrgenta;
+        this.judet = judet;
+        this.status = StatusCerere.NOUA;
+        this.dataCreare = LocalDateTime.now();
+        this.incercariConfirmare = 0;
+    }
+
+    /** Leagă resursa cerută de această cerere (ambele capete ale relației). */
+    public void adaugaResursaCeruta(Resursa resursa, int cantitate) {
+        resurseCerute.add(new ResursaCeruta(this, resursa, cantitate));
+    }
+
+    public boolean areNevoiSpeciale() {
+        return areVulnerabili || areRaniti;
+    }
+
+    /** Timpul de așteptare de la creare până la momentul dat. */
+    public Duration timpAsteptare(LocalDateTime acum) {
+        return Duration.between(dataCreare, acum);
+    }
+
+    public void inregistreazaIncercareGresita() {
+        incercariConfirmare++;
+    }
+
+    @Override
+    public String etichetaRaport() {
+        return codUrmarire + " [" + nivelUrgenta + ", " + status + "]";
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public String getCodUrmarire() {
+        return codUrmarire;
+    }
+
+    /** Hash-ul codului de confirmare; folosit doar intern la verificare. */
+    public String getCodConfirmare() {
+        return codConfirmare;
+    }
+
+    public int getIncercariConfirmare() {
+        return incercariConfirmare;
+    }
+
+    public void setIncercariConfirmare(int incercariConfirmare) {
+        this.incercariConfirmare = incercariConfirmare;
+    }
+
+    public String getDescriere() {
+        return descriere;
+    }
+
+    public void setDescriere(String descriere) {
+        this.descriere = descriere;
+    }
+
+    public String getAdresa() {
+        return adresa;
+    }
+
+    public void setAdresa(String adresa) {
+        this.adresa = adresa;
+    }
+
+    public double getLatitudine() {
+        return latitudine;
+    }
+
+    public double getLongitudine() {
+        return longitudine;
+    }
+
+    public int getNrPersoane() {
+        return nrPersoane;
+    }
+
+    public void setNrPersoane(int nrPersoane) {
+        this.nrPersoane = nrPersoane;
+    }
+
+    public boolean isAreVulnerabili() {
+        return areVulnerabili;
+    }
+
+    public void setAreVulnerabili(boolean areVulnerabili) {
+        this.areVulnerabili = areVulnerabili;
+    }
+
+    public boolean isAreRaniti() {
+        return areRaniti;
+    }
+
+    public void setAreRaniti(boolean areRaniti) {
+        this.areRaniti = areRaniti;
+    }
+
+    public NivelUrgenta getNivelUrgenta() {
+        return nivelUrgenta;
+    }
+
+    public void setNivelUrgenta(NivelUrgenta nivelUrgenta) {
+        this.nivelUrgenta = nivelUrgenta;
+    }
+
+    public StatusCerere getStatus() {
+        return status;
+    }
+
+    public void setStatus(StatusCerere status) {
+        this.status = status;
+    }
+
+    public LocalDateTime getDataCreare() {
+        return dataCreare;
+    }
+
+    /** Folosit doar de datele inițiale și de teste, pentru cereri „mai vechi”. */
+    public void setDataCreare(LocalDateTime dataCreare) {
+        this.dataCreare = dataCreare;
+    }
+
+    public LocalDateTime getDataRezolvare() {
+        return dataRezolvare;
+    }
+
+    public void setDataRezolvare(LocalDateTime dataRezolvare) {
+        this.dataRezolvare = dataRezolvare;
+    }
+
+    public NivelUrgenta getNivelSugeratMl() {
+        return nivelSugeratMl;
+    }
+
+    public void setNivelSugeratMl(NivelUrgenta nivelSugeratMl) {
+        this.nivelSugeratMl = nivelSugeratMl;
+    }
+
+    public Double getIncrederePrognozaMl() {
+        return increderePrognozaMl;
+    }
+
+    public void setIncrederePrognozaMl(Double increderePrognozaMl) {
+        this.increderePrognozaMl = increderePrognozaMl;
+    }
+
+    public String getCuvinteCheieMl() {
+        return cuvinteCheieMl;
+    }
+
+    public void setCuvinteCheieMl(String cuvinteCheieMl) {
+        this.cuvinteCheieMl = cuvinteCheieMl;
+    }
+
+    public Integer getTimpEstimatMinute() {
+        return timpEstimatMinute;
+    }
+
+    public void setTimpEstimatMinute(Integer timpEstimatMinute) {
+        this.timpEstimatMinute = timpEstimatMinute;
+    }
+
+    @Override
+    public Judet getJudet() {
+        return judet;
+    }
+
+    public void setJudet(Judet judet) {
+        this.judet = judet;
+    }
+
+    public GrupDuplicat getGrupDuplicat() {
+        return grupDuplicat;
+    }
+
+    public void setGrupDuplicat(GrupDuplicat grupDuplicat) {
+        this.grupDuplicat = grupDuplicat;
+    }
+
+    /** Listă needitabilă din exterior; modificările trec prin adaugaResursaCeruta. */
+    public List<ResursaCeruta> getResurseCerute() {
+        return Collections.unmodifiableList(resurseCerute);
+    }
+}
