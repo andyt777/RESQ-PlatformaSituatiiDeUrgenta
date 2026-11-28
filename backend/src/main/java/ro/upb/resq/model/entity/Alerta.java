@@ -15,6 +15,7 @@ import ro.upb.resq.model.enums.TipAlerta;
 
 import java.time.LocalDateTime;
 
+/** Alertă pentru coordonator: despre un stoc (prag, prognoză) sau despre o misiune (blocată). */
 @Entity
 @Table(name = "alerta")
 public class Alerta {
@@ -40,14 +41,18 @@ public class Alerta {
     @Column(name = "zile_ramase")
     private Double zileRamase;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "stoc_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "stoc_id")
     private Stoc stoc;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "misiune_id")
+    private Misiune misiune;
 
     protected Alerta() {
     }
 
-    /** Alertă de prag (fără prognoză). */
+    /** Alertă de prag pentru un stoc (fără prognoză). */
     public Alerta(Stoc stoc, TipAlerta tip, String mesaj) {
         this(stoc, tip, mesaj, null);
     }
@@ -58,6 +63,15 @@ public class Alerta {
         this.tip = tip;
         this.mesaj = mesaj;
         this.zileRamase = zileRamase;
+        this.data = LocalDateTime.now();
+        this.citita = false;
+    }
+
+    /** Alertă despre o misiune (ex. blocată după coduri greșite). */
+    public Alerta(Misiune misiune, TipAlerta tip, String mesaj) {
+        this.misiune = misiune;
+        this.tip = tip;
+        this.mesaj = mesaj;
         this.data = LocalDateTime.now();
         this.citita = false;
     }
@@ -92,5 +106,9 @@ public class Alerta {
 
     public Stoc getStoc() {
         return stoc;
+    }
+
+    public Misiune getMisiune() {
+        return misiune;
     }
 }

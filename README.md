@@ -5,7 +5,7 @@
 Aplicație web pentru coordonarea resurselor în situații de urgență (adăposturi, stocuri, voluntari, cereri de ajutor).
 Proiect semestrial Java — UPB, FIIR. Specificația completă: [SPEC.md](SPEC.md).
 
-> **Stare:** Etapa 2 (Logica de bază) — CRUD adăposturi, stocuri cu mișcări, cereri de ajutor cu cod de urmărire și cod de confirmare, validare, erori uniforme, Swagger. Securitatea JWT, coada și alocarea vin în Etapa 3.
+> **Stare:** Etapa 3 (Logica principală) — backend complet pentru fluxul de bază: autentificare JWT pe roluri, coada după scor, alocarea, ciclul de viață al misiunii cu finalizare pe cod, alerte, limită de rată, captcha, jurnal de audit. Frontend-ul vine în Etapa 4.
 
 ## Structură
 
@@ -30,25 +30,41 @@ resq/
    ```
    Flyway creează schema la prima pornire, iar în profilul `dev` se încarcă datele de test.
 
+> **Profilul se alege explicit** (`SPRING_PROFILES_ACTIVE` din `.env`: `dev` sau `demo`). Nu există profil implicit,
+> pentru că `dev` și `demo` creează conturi cu parolele publice de mai jos: nu le porni pe o mașină accesibilă din rețea.
+> Fără profil, aplicația pornește fără date de test și cere obligatoriu `JWT_SECRET`.
+
 Backend-ul ascultă pe `http://localhost:8080`. Documentația interactivă a API-ului (Swagger) este la
 `http://localhost:8080/swagger-ui.html`.
 
-### Endpoint-uri disponibile (Etapa 2)
+### Autentificare
 
-| Metodă | Endpoint | Ce face |
-|---|---|---|
-| GET | `/api/adaposturi?judet=GL` | listează adăposturile (opțional pe județ) |
-| GET | `/api/adaposturi/{id}` | detaliile unui adăpost |
-| POST / PUT | `/api/adaposturi`, `/api/adaposturi/{id}` | adaugă / editează (un adăpost nou primește stocuri goale pentru fiecare resursă) |
-| GET | `/api/adaposturi/{id}/stocuri` | stocurile adăpostului |
-| POST / GET | `/api/stocuri/{id}/miscari` | înregistrează o intrare/ieșire; istoricul |
-| POST | `/api/cereri` | cererea cetățeanului → cod de urmărire + cod de confirmare |
-| GET | `/api/cereri/{cod}` | statusul public al cererii |
+`POST /api/auth/login` cu `{"email": "...", "parola": "..."}` întoarce un JWT. Celelalte cereri îl trimit în antetul
+`Authorization: Bearer <token>`. În Swagger: butonul **Authorize**, apoi lipești tokenul.
+
+Secretul JWT vine din `JWT_SECRET` (minim 32 de caractere). Doar în profilul `dev`, dacă lipsește, se generează unul
+temporar la pornire (tokenurile nu mai sunt valide după o repornire).
+
+### Endpoint-uri
+
+Lista completă, cu rolurile, este în [SPEC.md, secțiunea 6.8](SPEC.md) și în Swagger. Pe scurt:
+
+| Cine | Ce poate face |
+|---|---|
+| public | `POST /api/cereri` (cu captcha), `GET /api/cereri/{cod}`, `GET /api/captcha`, `GET /api/judete`, `GET /api/resurse`, `POST /api/auth/login` |
+| COORDONATOR | coada (`GET /api/cereri/coada`), nivel, alocare (propunere + confirmare), duplicate, stocuri și mișcări, alerte, deblocarea / finalizarea manuală a misiunilor |
+| VOLUNTAR | misiunile proprii, pornire, finalizare cu codul de confirmare, disponibilitate |
+| ADMIN | conturi, județe, adăposturi, jurnalul de audit (`GET /api/admin/audit`, filtrabil și paginat) |
 
 Erorile au mereu forma `{ "eroare": "...", "mesaj": "...", "timestamp": "..." }`
-(400 validare, 404 inexistent, 409 conflict de reguli, 429 prea multe cereri).
+(400 validare, 401 neautentificat, 403 rol nepermis, 404 inexistent, 409 conflict de reguli, 429 prea multe cereri).
 
-> Până la Etapa 3 endpoint-urile nu cer autentificare, iar mișcările de stoc sunt atribuite primului coordonator din bază.
+### Protecția formularului public
+
+- **Limită de rată pe IP:** 5 cereri / 10 minute la `POST /api/cereri`; limite proprii pentru urmărire, captcha și login.
+- **Captcha aritmetic propriu:** valabil 5 minute, o singură folosire.
+- **Câmp capcană** (`website`), ascuns în formular.
+- În profilul `demo` limita și captcha-ul sunt oprite, pentru simulator (`application-demo.yml`).
 
 ### Teste
 
@@ -57,7 +73,9 @@ cd backend
 mvn verify
 ```
 
-Testele rulează pe H2 (modul de compatibilitate PostgreSQL), cu aceleași migrări Flyway.
+Testele rulează pe H2 (modul de compatibilitate PostgreSQL), cu aceleași migrări Flyway: teste unitare (JUnit 5 +
+Mockito), teste de controller (MockMvc), accesul pe roluri (401/403), limita de rată (429), concurența pe stocuri și
+un flux complet cetățean → coordonator → voluntar, care verifică și că fiecare acțiune auditată ajunge în jurnal.
 
 ## Conturi de test (profilurile `dev` și `demo`)
 

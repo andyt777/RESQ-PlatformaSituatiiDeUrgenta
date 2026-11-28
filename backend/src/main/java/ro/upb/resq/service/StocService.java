@@ -10,12 +10,15 @@ import ro.upb.resq.model.dto.MiscareStocRequest;
 import ro.upb.resq.model.entity.MiscareStoc;
 import ro.upb.resq.model.entity.Stoc;
 import ro.upb.resq.model.entity.Utilizator;
+import ro.upb.resq.model.enums.TipActiune;
 import ro.upb.resq.model.enums.TipMiscare;
 import ro.upb.resq.repository.MiscareStocRepository;
 import ro.upb.resq.repository.StocRepository;
 import ro.upb.resq.security.UtilizatorCurent;
 
 import java.util.List;
+
+import static ro.upb.resq.service.AuditService.detalii;
 
 /**
  * Intrările și ieșirile de stoc. Tratează orice tip de Resursa la fel (polimorfism):
@@ -27,12 +30,16 @@ public class StocService {
     private final StocRepository stocuri;
     private final MiscareStocRepository miscari;
     private final UtilizatorCurent utilizatorCurent;
+    private final AuditService audit;
+    private final AlertaService alerte;
 
-    public StocService(StocRepository stocuri, MiscareStocRepository miscari,
-                       UtilizatorCurent utilizatorCurent) {
+    public StocService(StocRepository stocuri, MiscareStocRepository miscari, UtilizatorCurent utilizatorCurent,
+                       AuditService audit, AlertaService alerte) {
         this.stocuri = stocuri;
         this.miscari = miscari;
         this.utilizatorCurent = utilizatorCurent;
+        this.audit = audit;
+        this.alerte = alerte;
     }
 
     @Transactional
@@ -43,18 +50,24 @@ public class StocService {
     }
 
     /**
-     * Aplică mișcarea pe un stoc deja blocat și o salvează. Folosită și de alocare (Etapa 3).
-     * MANDATORY: trebuie apelată din tranzacția care a blocat stocul, altfel aruncă eroare
-     * (fără blocare, două apeluri simultane ar pierde una dintre actualizări).
+     * Aplică mișcarea pe un stoc deja blocat, o salvează, o trece în jurnal și verifică pragul.
+     * Folosită și de alocare. MANDATORY: trebuie apelată din tranzacția care a blocat stocul,
+     * altfel aruncă eroare (fără blocare, două apeluri simultane ar pierde una dintre actualizări).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public MiscareStoc aplica(Stoc stoc, TipMiscare tip, int cantitate, Utilizator responsabil) {
         if (tip == TipMiscare.IESIRE && !stoc.acopera(cantitate)) {
             throw new StocInsuficientException(stoc.getResursa().getNume(), stoc.getCantitate(), cantitate);
         }
+        int inainte = stoc.getCantitate();
         stoc.setCantitate(cantitateNoua(stoc, tip, cantitate));
-        // Verificarea pragului și alertele STOC_SUB_PRAG se adaugă în Etapa 3.
-        return miscari.save(new MiscareStoc(stoc, tip, cantitate, responsabil));
+        MiscareStoc miscare = miscari.save(new MiscareStoc(stoc, tip, cantitate, responsabil));
+
+        audit.inregistreaza(TipActiune.MISCARE_STOC, "Stoc", stoc.getId(), detalii(
+                "tip", tip, "cantitate", cantitate, "resursa", stoc.getResursa().getNume(),
+                "adapostId", stoc.getAdapost().getId(), "inainte", inainte, "dupa", stoc.getCantitate()));
+        alerte.verificaPrag(stoc);
+        return miscare;
     }
 
     /** addExact: o sumă care nu încape în int aruncă excepție în loc să devină negativă. */

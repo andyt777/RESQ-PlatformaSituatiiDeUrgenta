@@ -1,0 +1,58 @@
+package ro.upb.resq.service;
+
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import ro.upb.resq.config.Validari;
+import ro.upb.resq.model.dto.LoginDto;
+import ro.upb.resq.model.entity.Utilizator;
+import ro.upb.resq.repository.UtilizatorRepository;
+import ro.upb.resq.security.JwtUtil;
+
+import java.time.Clock;
+import java.util.Locale;
+import java.util.Optional;
+
+@Service
+public class AuthService {
+
+    static final String MESAJ_ESEC = "Email sau parolă greșite.";
+
+    private final UtilizatorRepository utilizatori;
+    private final PasswordEncoder encoder;
+    private final JwtUtil jwtUtil;
+    private final Clock clock;
+    /** Hash fals: când emailul nu există, tot rulăm o verificare BCrypt, ca timpul să fie la fel. */
+    private final String hashFals;
+
+    public AuthService(UtilizatorRepository utilizatori, PasswordEncoder encoder, JwtUtil jwtUtil, Clock clock) {
+        this.utilizatori = utilizatori;
+        this.encoder = encoder;
+        this.jwtUtil = jwtUtil;
+        this.clock = clock;
+        this.hashFals = encoder.encode("parola-inexistenta-pentru-egalizarea-timpului");
+    }
+
+    /**
+     * Același mesaj și aproximativ același timp pentru „email inexistent” și „parolă greșită”,
+     * ca un atacator să nu poată afla ce conturi există.
+     */
+    @Transactional(readOnly = true)
+    public LoginDto login(String email, String parola) {
+        if (!Validari.parolaIncapeInBcrypt(parola)) {
+            throw new BadCredentialsException(MESAJ_ESEC); // nicio parolă validă nu e atât de lungă
+        }
+        Optional<Utilizator> gasit = utilizatori.findByEmail(email.trim().toLowerCase(Locale.ROOT));
+        if (gasit.isEmpty()) {
+            encoder.matches(parola, hashFals);
+            throw new BadCredentialsException(MESAJ_ESEC);
+        }
+        Utilizator utilizator = gasit.get();
+        if (!utilizator.verificaParola(parola, encoder)) {
+            throw new BadCredentialsException(MESAJ_ESEC);
+        }
+        return new LoginDto(jwtUtil.genereaza(utilizator), jwtUtil.expiraLa(clock.instant()),
+                utilizator.getId(), utilizator.getNume(), utilizator.getEmail(), utilizator.getRol());
+    }
+}

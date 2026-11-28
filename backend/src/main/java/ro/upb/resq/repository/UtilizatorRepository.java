@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import ro.upb.resq.model.entity.Utilizator;
 import ro.upb.resq.model.enums.Rol;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface UtilizatorRepository extends JpaRepository<Utilizator, Long> {
@@ -13,4 +14,8 @@ public interface UtilizatorRepository extends JpaRepository<Utilizator, Long> {
     boolean existsByEmail(String email);
 
     Optional<Utilizator> findFirstByRolOrderByIdAsc(Rol rol);
+
+    long countByRol(Rol rol);
+
+    List<Utilizator> findAllByOrderByIdAsc();
 }

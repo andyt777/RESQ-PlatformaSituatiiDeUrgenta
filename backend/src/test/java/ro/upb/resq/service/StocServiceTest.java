@@ -41,6 +41,8 @@ class StocServiceTest {
     @Mock private StocRepository stocuri;
     @Mock private MiscareStocRepository miscari;
     @Mock private UtilizatorCurent utilizatorCurent;
+    @Mock private AuditService audit;
+    @Mock private AlertaService alerte;
     @InjectMocks private StocService stocService;
 
     private final Utilizator coordonator = new Utilizator("Ioana", "c@resq.ro", "hash", Rol.COORDONATOR);

@@ -84,8 +84,8 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 - `TipMiscare`: INTRARE, IESIRE.
 - `Rol`: ADMIN, COORDONATOR, VOLUNTAR.
 - `Abilitate`: SOFER, PRIM_AJUTOR, LOGISTICA.
-- `TipAlerta`: STOC_SUB_PRAG, PROGNOZA_EPUIZARE.
-- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR.
+- `TipAlerta`: STOC_SUB_PRAG, PROGNOZA_EPUIZARE, MISIUNE_BLOCATA.
+- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR.
 
 ### 6.3 Modelul de date
 
@@ -100,8 +100,8 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 | `CerereAjutor` | id, codUrmarire (unic), codConfirmare, incercariConfirmare, descriere, adresa, latitudine, longitudine, nrPersoane, areVulnerabili, areRaniti, nivelUrgenta, status, dataCreare, dataRezolvare, nivelSugeratMl, increderePrognozaMl, cuvinteCheieMl, timpEstimatMinute | N–1 `Judet`; 1–N `ResursaCeruta`; 1–1 opțional `Misiune`; N–1 opțional `GrupDuplicat` |
 | `ResursaCeruta` | id, cantitate | N–1 `CerereAjutor`, N–1 `Resursa` |
 | `Voluntar` | id, telefon, disponibil, abilitati (`Set<Abilitate>`) | 1–1 `Utilizator`; N–1 `Judet`; 1–N `Misiune` |
-| `Misiune` | id, dataStart, dataFinalizare, status | N–1 `Voluntar`, 1–1 `CerereAjutor`, N–1 `Adapost` |
-| `Alerta` | id, tip, mesaj, data, citita, zileRamase (doar la prognoză) | N–1 `Stoc` |
+| `Misiune` | id, dataStart, dataFinalizare, status, blocata | N–1 `Voluntar`, 1–1 `CerereAjutor`, N–1 `Adapost` |
+| `Alerta` | id, tip, mesaj, data, citita, zileRamase (doar la prognoză) | N–1 opțional `Stoc`, N–1 opțional `Misiune` (cel puțin una dintre ele) |
 | `GrupDuplicat` | id, dataCreare, cerereReprezentativa | 1–N `CerereAjutor` |
 | `JurnalAudit` | id, actiune (`TipActiune`), entitate, entitateId, detalii (JSON text), data | N–1 `Utilizator` |
 | `CorecturaUrgenta` | id, descriere, nivelSugerat, nivelCorectat, data, folositaLaAntrenare | N–1 `CerereAjutor`, N–1 `Utilizator` |
@@ -181,6 +181,7 @@ Coordonatorul poate trimite alt adăpost sau alt voluntar decât cei propuși. S
 
 ### 6.7 Stocuri și alerte
 
+- Un adăpost nou primește automat câte un stoc cu cantitatea 0 pentru fiecare resursă.
 - O intrare (donație) crește stocul, o ieșire (distribuire) îl scade. Fiecare mișcare are dată și responsabil (utilizatorul logat).
 - O ieșire mai mare decât stocul aruncă `StocInsuficientException`.
 - Cazarea peste capacitate aruncă `AdapostPlinException`.
@@ -194,15 +195,17 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | Metodă | Endpoint | Ce face | Acces |
 |---|---|---|---|
 | POST | `/auth/login` | autentificare, returnează JWT | public |
-| GET | `/captcha` | generează o întrebare captcha | public |
+| GET | `/captcha` | generează o întrebare captcha | public, cu limită de rată |
+| GET | `/judete` | lista județelor (pentru formularul public) | public |
+| GET | `/resurse` | lista resurselor (pentru formularul public) | public |
 | POST | `/cereri` | trimite o cerere (cu răspunsul la captcha), returnează codul de urmărire și codul de confirmare | public, cu limită de rată |
-| GET | `/cereri/{cod}` | statusul cererii și timpul estimat | public |
+| GET | `/cereri/{cod}` | statusul cererii și timpul estimat | public, cu limită de rată |
 | GET | `/cereri/coada?judet=&nivel=&status=` | cererile active, ordonate după scor | COORDONATOR |
 | PUT | `/cereri/{id}/nivel` | coordonatorul schimbă nivelul de urgență | COORDONATOR |
 | POST | `/cereri/{id}/alocare` | propune alocarea | COORDONATOR |
 | PUT | `/cereri/{id}/alocare` | confirmă sau modifică alocarea | COORDONATOR |
 | GET | `/cereri/duplicate` | grupurile de posibile duplicate | COORDONATOR |
-| PUT | `/cereri/duplicate/{grupId}` | confirmă unirea (celelalte devin DUPLICAT) | COORDONATOR |
+| PUT | `/cereri/duplicate/{grupId}` | corp `{cerereReprezentativaId}`: confirmă unirea (celelalte devin DUPLICAT); corp `{respinge: true}`: grupul se desface | COORDONATOR |
 | GET, POST, PUT | `/adaposturi` | listare, adăugare, editare | ADMIN, COORDONATOR |
 | GET | `/adaposturi/{id}/stocuri` | stocurile adăpostului, cu prognoza în zile | COORDONATOR |
 | POST | `/stocuri/{id}/miscari` | înregistrează o intrare sau o ieșire | COORDONATOR |
@@ -212,6 +215,8 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET | `/voluntari/misiuni` | misiunile voluntarului logat | VOLUNTAR |
 | PUT | `/misiuni/{id}/pornire` | misiunea trece în livrare | VOLUNTAR |
 | PUT | `/misiuni/{id}/finalizare` | închide misiunea; corpul conține `codConfirmare` | VOLUNTAR |
+| PUT | `/misiuni/{id}/deblocare` | deblochează o misiune blocată după 5 coduri greșite | COORDONATOR |
+| PUT | `/misiuni/{id}/finalizare-manuala` | finalizează fără cod; corpul conține `motiv` (obligatoriu) | COORDONATOR |
 | POST | `/voluntari/sincronizare` | primește acțiunile făcute offline, în ordine | VOLUNTAR |
 | PUT | `/voluntari/disponibilitate` | schimbă disponibilitatea | VOLUNTAR |
 | GET | `/rapoarte?judet=&de=&pana=` | raport pe județ și perioadă | COORDONATOR |
@@ -246,7 +251,7 @@ Pentru un județ și o perioadă: cereri primite, cereri rezolvate, timp mediu d
 
 #### Protecția formularului public
 
-- **Limită de rată** pentru `POST /cereri`: implicit 5 cereri pe IP în 10 minute. Se implementează fără bibliotecă, într-un `RateLimiter` propriu: un filtru care ține un `ConcurrentHashMap<String, Deque<Instant>>` și elimină marcajele expirate. Depășirea aruncă `PreaMulteCereriException` (429).
+- **Limită de rată** pentru `POST /cereri`: implicit 5 cereri pe IP în 10 minute. Același mecanism, cu limite proprii, protejează `GET /cereri/{cod}` (enumerarea codurilor), `GET /captcha` și `POST /auth/login` (ghicirea parolelor). Se implementează fără bibliotecă, într-un `RateLimiter` propriu: un filtru care ține un `ConcurrentHashMap<String, Deque<Instant>>` și elimină marcajele expirate. Depășirea aruncă `PreaMulteCereriException` (429).
 - **Captcha simplu propriu:** `GET /captcha` returnează un id și o întrebare aritmetică (ex. „7 + 4 = ?”). Răspunsul se păstrează pe server 5 minute. `POST /cereri` trimite id-ul și răspunsul. Un răspuns greșit sau expirat aruncă `CaptchaInvalidException` (400). Fiecare captcha se poate folosi o singură dată.
 - **Câmp capcană (honeypot):** formularul are un câmp ascuns. Dacă vine completat, cererea se respinge fără mesaj explicit.
 - Limita, pragul și captcha-ul se configurează în `application.yml`. În profilul `demo` sunt dezactivate, ca simulatorul (secțiunea 11) să poată trimite multe cereri.
@@ -267,7 +272,8 @@ La pornire (profilul `dev`), un `CommandLineRunner` încarcă datele dacă baza 
 - La trimiterea cererii, cetățeanul primește două coduri: codul de urmărire și codul de confirmare din 6 cifre. Ecranul îi spune clar să păstreze codul de confirmare și să-l dea voluntarului doar când primește ajutorul.
 - Codul de confirmare se salvează doar criptat, deci nu se mai poate afișa ulterior. Dacă cetățeanul îl pierde, coordonatorul finalizează misiunea manual, cu motiv (vezi mai jos).
 - Voluntarul finalizează misiunea doar trimițând codul corect. Codul greșit aruncă `CodConfirmareInvalidException` și crește `incercariConfirmare`.
-- După 5 încercări greșite, misiunea se blochează și coordonatorul primește o alertă. Coordonatorul poate debloca misiunea sau o poate finaliza manual, cu motiv. Acțiunea apare în jurnalul de audit.
+- După 5 încercări greșite, misiunea se blochează (`Misiune.blocata = true`) și coordonatorul primește o alertă `MISIUNE_BLOCATA`. Coordonatorul poate debloca misiunea (`PUT /misiuni/{id}/deblocare`, resetează încercările) sau o poate finaliza manual, cu motiv (`PUT /misiuni/{id}/finalizare-manuala`). Ambele acțiuni apar în jurnalul de audit (`DEBLOCARE_MISIUNE`, respectiv `FINALIZARE_MISIUNE` cu motivul în detalii).
+- Încercarea greșită se salvează chiar dacă cererea HTTP se termină cu eroare (tranzacția nu se anulează pentru `CodConfirmareInvalidException`).
 
 ### 6.14 Jurnalul de audit
 

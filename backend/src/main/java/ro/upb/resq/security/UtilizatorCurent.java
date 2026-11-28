@@ -1,17 +1,16 @@
 package ro.upb.resq.security;
 
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import ro.upb.resq.model.entity.Utilizator;
-import ro.upb.resq.model.enums.Rol;
 import ro.upb.resq.repository.UtilizatorRepository;
 
+import java.util.Optional;
+
 /**
- * Furnizează utilizatorul care face acțiunea curentă (responsabilul unei mișcări de stoc,
- * autorul unei intrări de audit).
- *
- * TEMPORAR (Etapa 2): autentificarea JWT nu există încă, așa că se întoarce primul
- * coordonator din bază. În Etapa 3 implementarea citește utilizatorul din contextul
- * Spring Security; codul care o folosește nu se schimbă.
+ * Utilizatorul care face acțiunea curentă, luat din contextul Spring Security
+ * (completat de JwtFiltru). Folosit pentru responsabilul mișcărilor de stoc și pentru audit.
  */
 @Component
 public class UtilizatorCurent {
@@ -22,8 +21,28 @@ public class UtilizatorCurent {
         this.utilizatori = utilizatori;
     }
 
+    /** Identitatea din token, fără acces la bază; gol pentru cereri publice sau joburi programate. */
+    public Optional<UtilizatorAutentificat> identitate() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof UtilizatorAutentificat utilizator) {
+            return Optional.of(utilizator);
+        }
+        return Optional.empty();
+    }
+
+    /** Entitatea utilizatorului logat; gol dacă nu e nimeni logat. */
+    public Optional<Utilizator> obtineOptional() {
+        return identitate().flatMap(u -> utilizatori.findById(u.id()));
+    }
+
+    /** Entitatea utilizatorului logat; eroare dacă acțiunea cere un utilizator și nu există. */
     public Utilizator obtine() {
-        return utilizatori.findFirstByRolOrderByIdAsc(Rol.COORDONATOR)
-                .orElseThrow(() -> new IllegalStateException("Nu există niciun coordonator în bază."));
+        return obtineOptional()
+                .orElseThrow(() -> new IllegalStateException("Acțiunea cere un utilizator autentificat."));
+    }
+
+    public Long id() {
+        return identitate().map(UtilizatorAutentificat::id)
+                .orElseThrow(() -> new IllegalStateException("Acțiunea cere un utilizator autentificat."));
     }
 }

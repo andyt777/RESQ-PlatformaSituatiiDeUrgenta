@@ -34,6 +34,10 @@ public class Misiune {
     @Column(nullable = false, length = 15)
     private StatusMisiune status;
 
+    /** Blocată după prea multe coduri de confirmare greșite; o deblochează coordonatorul. */
+    @Column(nullable = false)
+    private boolean blocata;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "voluntar_id", nullable = false)
     private Voluntar voluntar;
@@ -79,6 +83,19 @@ public class Misiune {
 
     public void setStatus(StatusMisiune status) {
         this.status = status;
+    }
+
+    public boolean isBlocata() {
+        return blocata;
+    }
+
+    public void setBlocata(boolean blocata) {
+        this.blocata = blocata;
+    }
+
+    /** true dacă misiunea aparține voluntarului cu acest cont de utilizator. */
+    public boolean apartineUtilizatorului(Long utilizatorId) {
+        return voluntar.getUtilizator().getId().equals(utilizatorId);
     }
 
     public Voluntar getVoluntar() {

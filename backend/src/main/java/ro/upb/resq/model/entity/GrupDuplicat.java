@@ -46,6 +46,16 @@ public class GrupDuplicat {
         cerere.setGrupDuplicat(this);
     }
 
+    /** La respingerea grupării, cererile redevin independente. */
+    public void elibereazaCereri() {
+        cereri.forEach(cerere -> cerere.setGrupDuplicat(null));
+        cereri.clear();
+    }
+
+    public boolean esteRezolvat() {
+        return cerereReprezentativa != null;
+    }
+
     public Long getId() {
         return id;
     }

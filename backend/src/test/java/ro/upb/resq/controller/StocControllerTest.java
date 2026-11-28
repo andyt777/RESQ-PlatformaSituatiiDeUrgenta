@@ -2,6 +2,7 @@ package ro.upb.resq.controller;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -24,6 +25,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(StocController.class)
+// Testăm doar logica controllerului; securitatea are teste dedicate (SecuritateAccesTest).
+@AutoConfigureMockMvc(addFilters = false)
 class StocControllerTest {
 
     @Autowired private MockMvc mvc;

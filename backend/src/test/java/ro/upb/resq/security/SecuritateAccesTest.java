@@ -1,0 +1,172 @@
+package ro.upb.resq.security;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import ro.upb.resq.config.DataInitializer;
+import ro.upb.resq.model.enums.Rol;
+
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Accesul pe roluri (SPEC 6.11, 6.15): 401 fără token, 403 cu rol greșit, acces cu rolul corect. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles({"dev", "test"})
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:resq_securitate;MODE=PostgreSQL;"
+        + "DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1")
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class SecuritateAccesTest {
+
+    @Autowired private MockMvc mvc;
+    @Autowired private ObjectMapper json;
+
+    private final Map<Rol, String> tokenuri = new EnumMap<>(Rol.class);
+
+    @BeforeAll
+    void autentificare() throws Exception {
+        tokenuri.put(Rol.ADMIN, login("admin@resq.ro", DataInitializer.PAROLA_ADMIN));
+        tokenuri.put(Rol.COORDONATOR, login("coordonator@resq.ro", DataInitializer.PAROLA_COORDONATOR));
+        tokenuri.put(Rol.VOLUNTAR, login("voluntar@resq.ro", DataInitializer.PAROLA_VOLUNTAR));
+    }
+
+    private String login(String email, String parola) throws Exception {
+        String raspuns = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"parola\":\"" + parola + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(raspuns).get("token").asText();
+    }
+
+    /** Endpoint protejat: metodă, cale, corp valid (ca validarea să nu răspundă înaintea autorizării), roluri permise. */
+    static Stream<Arguments> endpointuriProtejate() {
+        return Stream.of(
+                Arguments.of(HttpMethod.GET, "/api/cereri/coada", null, Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.PUT, "/api/cereri/1/nivel", "{\"nivelUrgenta\":\"MEDIU\"}", Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.POST, "/api/cereri/1/alocare", null, Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.PUT, "/api/cereri/1/alocare", "{\"adapostId\":1,\"voluntarId\":1}", Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/cereri/duplicate", null, Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/adaposturi", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/adaposturi/1/stocuri", null, Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.POST, "/api/stocuri/1/miscari", "{\"tip\":\"INTRARE\",\"cantitate\":1}", Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/stocuri/1/miscari", null, Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/alerte", null, Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/voluntari/misiuni", null, Set.of(Rol.VOLUNTAR)),
+                Arguments.of(HttpMethod.PUT, "/api/voluntari/disponibilitate", "{\"disponibil\":true}", Set.of(Rol.VOLUNTAR)),
+                Arguments.of(HttpMethod.PUT, "/api/misiuni/1/pornire", null, Set.of(Rol.VOLUNTAR)),
+                Arguments.of(HttpMethod.PUT, "/api/misiuni/1/deblocare", null, Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/admin/utilizatori", null, Set.of(Rol.ADMIN)),
+                Arguments.of(HttpMethod.GET, "/api/admin/judete", null, Set.of(Rol.ADMIN)),
+                Arguments.of(HttpMethod.GET, "/api/admin/audit", null, Set.of(Rol.ADMIN)));
+    }
+
+    private MockHttpServletRequestBuilder cerere(HttpMethod metoda, String cale, String corp) {
+        MockHttpServletRequestBuilder cerere = request(metoda, cale);
+        return corp == null ? cerere : cerere.contentType(MediaType.APPLICATION_JSON).content(corp);
+    }
+
+    @ParameterizedTest(name = "{0} {1} fără token → 401")
+    @MethodSource("endpointuriProtejate")
+    void faraTokenDa401(HttpMethod metoda, String cale, String corp, Set<Rol> permise) throws Exception {
+        mvc.perform(cerere(metoda, cale, corp))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.eroare").value("Neautentificat"));
+    }
+
+    @ParameterizedTest(name = "{0} {1} cu rol nepermis → 403")
+    @MethodSource("endpointuriProtejate")
+    void rolNepermisDa403(HttpMethod metoda, String cale, String corp, Set<Rol> permise) throws Exception {
+        for (Rol rol : Rol.values()) {
+            if (!permise.contains(rol)) {
+                mvc.perform(cerere(metoda, cale, corp).header("Authorization", "Bearer " + tokenuri.get(rol)))
+                        .andExpect(status().isForbidden())
+                        .andExpect(jsonPath("$.eroare").value("AccesInterzis"));
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "{0} {1} cu rol permis → nu e 401/403")
+    @MethodSource("endpointuriProtejate")
+    void rolPermisTreceDeSecuritate(HttpMethod metoda, String cale, String corp, Set<Rol> permise) throws Exception {
+        if (metoda != HttpMethod.GET) {
+            return; // operațiile de scriere sunt verificate în fluxurile de integrare
+        }
+        for (Rol rol : permise) {
+            int cod = mvc.perform(cerere(metoda, cale, corp).header("Authorization", "Bearer " + tokenuri.get(rol)))
+                    .andReturn().getResponse().getStatus();
+            assertThat(cod).as(rol + " pe " + cale).isNotIn(401, 403);
+        }
+    }
+
+    @Test
+    void tokenInvalidSauFalsificatDa401() throws Exception {
+        String falsificat = tokenuri.get(Rol.VOLUNTAR).substring(0, tokenuri.get(Rol.VOLUNTAR).length() - 2) + "xx";
+
+        mvc.perform(get("/api/alerte").header("Authorization", "Bearer " + falsificat))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/alerte").header("Authorization", "Bearer nu-e-un-jwt"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void endpointurilePubliceNuCerToken() throws Exception {
+        mvc.perform(get("/api/judete")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(42));
+        mvc.perform(get("/api/resurse")).andExpect(status().isOk());
+        mvc.perform(get("/api/captcha")).andExpect(status().isOk()).andExpect(jsonPath("$.intrebare").exists());
+        mvc.perform(get("/api/cereri/RQ-22222")).andExpect(status().isNotFound()); // 404, nu 401
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk());
+    }
+
+    @Test
+    void loginulGresitDaAcelasiMesajPentruEmailInexistentSiParolaGresita() throws Exception {
+        for (String corp : new String[]{
+                "{\"email\":\"admin@resq.ro\",\"parola\":\"gresita\"}",
+                "{\"email\":\"nimeni@resq.ro\",\"parola\":\"gresita\"}"}) {
+            mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(corp))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.mesaj").value("Email sau parolă greșite."));
+        }
+    }
+
+    @Test
+    void loginulCorectIntoarceRolulSiNuParola() throws Exception {
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\" Coordonator@resq.ro \",\"parola\":\"" + DataInitializer.PAROLA_COORDONATOR + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rol").value("COORDONATOR"))
+                .andExpect(jsonPath("$.tip").value("Bearer"))
+                .andExpect(jsonPath("$.parola").doesNotExist())
+                .andExpect(jsonPath("$.parolaCriptata").doesNotExist());
+    }
+
+    @Test
+    void listaUtilizatorilorNuContineParole() throws Exception {
+        String raspuns = mvc.perform(get("/api/admin/utilizatori").header("Authorization", "Bearer " + tokenuri.get(Rol.ADMIN)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(raspuns).doesNotContain("parola").doesNotContain("$2a$");
+    }
+}

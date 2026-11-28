@@ -1,0 +1,81 @@
+package ro.upb.resq.controller;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import ro.upb.resq.model.dto.DisponibilitateRequest;
+import ro.upb.resq.model.dto.FinalizareManualaRequest;
+import ro.upb.resq.model.dto.FinalizareRequest;
+import ro.upb.resq.model.dto.MisiuneDto;
+import ro.upb.resq.model.dto.UtilizatorDto;
+import ro.upb.resq.service.MisiuneService;
+import ro.upb.resq.service.VoluntarService;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api")
+@Tag(name = "Misiuni", description = "Misiunile voluntarului și intervențiile coordonatorului")
+public class MisiuneController {
+
+    private final MisiuneService misiuneService;
+    private final VoluntarService voluntarService;
+
+    public MisiuneController(MisiuneService misiuneService, VoluntarService voluntarService) {
+        this.misiuneService = misiuneService;
+        this.voluntarService = voluntarService;
+    }
+
+    // ---------------------------------------------------------------- voluntar
+
+    @GetMapping("/voluntari/misiuni")
+    @PreAuthorize("hasRole('VOLUNTAR')")
+    @Operation(summary = "Misiunile voluntarului logat")
+    public List<MisiuneDto> aleMele() {
+        return misiuneService.aleMele();
+    }
+
+    @PutMapping("/voluntari/disponibilitate")
+    @PreAuthorize("hasRole('VOLUNTAR')")
+    @Operation(summary = "Voluntarul își schimbă disponibilitatea")
+    public UtilizatorDto disponibilitate(@Valid @RequestBody DisponibilitateRequest cerere) {
+        return voluntarService.schimbaDisponibilitatea(cerere.getDisponibil());
+    }
+
+    @PutMapping("/misiuni/{id}/pornire")
+    @PreAuthorize("hasRole('VOLUNTAR')")
+    @Operation(summary = "Misiunea trece în livrare")
+    public MisiuneDto porneste(@PathVariable Long id) {
+        return misiuneService.porneste(id);
+    }
+
+    @PutMapping("/misiuni/{id}/finalizare")
+    @PreAuthorize("hasRole('VOLUNTAR')")
+    @Operation(summary = "Închide misiunea cu codul de confirmare dat de persoana ajutată")
+    public MisiuneDto finalizeaza(@PathVariable Long id, @Valid @RequestBody FinalizareRequest cerere) {
+        return misiuneService.finalizeaza(id, cerere.getCodConfirmare());
+    }
+
+    // ---------------------------------------------------------------- coordonator
+
+    @PutMapping("/misiuni/{id}/deblocare")
+    @PreAuthorize("hasRole('COORDONATOR')")
+    @Operation(summary = "Deblochează o misiune blocată după 5 coduri greșite")
+    public MisiuneDto deblocheaza(@PathVariable Long id) {
+        return misiuneService.deblocheaza(id);
+    }
+
+    @PutMapping("/misiuni/{id}/finalizare-manuala")
+    @PreAuthorize("hasRole('COORDONATOR')")
+    @Operation(summary = "Finalizează fără cod, cu motiv (trece în jurnalul de audit)")
+    public MisiuneDto finalizeazaManual(@PathVariable Long id, @Valid @RequestBody FinalizareManualaRequest cerere) {
+        return misiuneService.finalizeazaManual(id, cerere.getMotiv());
+    }
+}

@@ -1,18 +1,25 @@
 spring:
   application:
     name: resq
-  profiles:
-    default: dev
+  # Intentionat FARA profil implicit: datele de test (conturi cu parole cunoscute) se incarca doar
+  # daca se alege explicit profilul dev sau demo (SPRING_PROFILES_ACTIVE).
   datasource:
     # Valorile reale vin din variabile de mediu; nu exista parole in cod.
     url: ${DB_URL:jdbc:postgresql://localhost:5432/resq}
     username: ${DB_USER:resq}
     password: ${DB_PASSWORD:}
+    hikari:
+      # PostgreSQL asteapta implicit la nesfarsit un rand blocat; dupa 5 s renuntam (raspuns 409).
+      connection-init-sql: SET lock_timeout = '5s'
   jpa:
     open-in-view: false
     hibernate:
       # Schema este creata DOAR de Flyway; Hibernate doar o valideaza.
       ddl-auto: validate
+    properties:
+      hibernate:
+        # Colectiile lenese (abilitati, misiuni) se incarca in loturi, nu cate o interogare pe obiect (N+1).
+        default_batch_fetch_size: 50
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -23,3 +30,15 @@ server:
 resq:
   jwt:
     secret: ${JWT_SECRET:}
+    valabilitate: 8h
+  cors:
+    origini: ${CORS_ORIGINI:http://localhost:5173}
+  protectie:
+    limita-activa: true
+    fereastra: 10m
+    limita-cereri: 5
+    limita-urmarire: 60
+    limita-captcha: 30
+    limita-login: 10
+    captcha-activ: true
+    durata-captcha: 5m

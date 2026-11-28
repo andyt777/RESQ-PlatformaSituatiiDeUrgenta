@@ -60,7 +60,44 @@ public class CerereRequest implements Serializable {
     @Size(max = 20, message = "prea multe resurse într-o singură cerere")
     private List<@Valid @NotNull ResursaCerutaRequest> resurse = new ArrayList<>();
 
+    /** Id-ul întrebării primite de la GET /api/captcha. */
+    @Size(max = 64, message = "id-ul captcha este invalid")
+    private String captchaId;
+
+    private Integer captchaRaspuns;
+
+    /**
+     * Câmp capcană (honeypot): în formular este ascuns, deci un om îl lasă gol.
+     * Roboții care completează toate câmpurile se dau de gol.
+     */
+    @Size(max = 200)
+    private String website;
+
     public CerereRequest() {
+    }
+
+    public String getCaptchaId() {
+        return captchaId;
+    }
+
+    public void setCaptchaId(String captchaId) {
+        this.captchaId = captchaId;
+    }
+
+    public Integer getCaptchaRaspuns() {
+        return captchaRaspuns;
+    }
+
+    public void setCaptchaRaspuns(Integer captchaRaspuns) {
+        this.captchaRaspuns = captchaRaspuns;
+    }
+
+    public String getWebsite() {
+        return website;
+    }
+
+    public void setWebsite(String website) {
+        this.website = website;
     }
 
     public String getDescriere() {
