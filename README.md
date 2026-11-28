@@ -5,7 +5,7 @@
 Aplicație web pentru coordonarea resurselor în situații de urgență (adăposturi, stocuri, voluntari, cereri de ajutor).
 Proiect semestrial Java — UPB, FIIR. Specificația completă: [SPEC.md](SPEC.md).
 
-> **Stare:** Etapa 1 (Fundația) — backend cu modelul de date, migrări Flyway și date inițiale. Frontend-ul, serviciul ML și simulatorul vin în etapele următoare.
+> **Stare:** Etapa 2 (Logica de bază) — CRUD adăposturi, stocuri cu mișcări, cereri de ajutor cu cod de urmărire și cod de confirmare, validare, erori uniforme, Swagger. Securitatea JWT, coada și alocarea vin în Etapa 3.
 
 ## Structură
 
@@ -30,7 +30,25 @@ resq/
    ```
    Flyway creează schema la prima pornire, iar în profilul `dev` se încarcă datele de test.
 
-Backend-ul ascultă pe `http://localhost:8080`.
+Backend-ul ascultă pe `http://localhost:8080`. Documentația interactivă a API-ului (Swagger) este la
+`http://localhost:8080/swagger-ui.html`.
+
+### Endpoint-uri disponibile (Etapa 2)
+
+| Metodă | Endpoint | Ce face |
+|---|---|---|
+| GET | `/api/adaposturi?judet=GL` | listează adăposturile (opțional pe județ) |
+| GET | `/api/adaposturi/{id}` | detaliile unui adăpost |
+| POST / PUT | `/api/adaposturi`, `/api/adaposturi/{id}` | adaugă / editează (un adăpost nou primește stocuri goale pentru fiecare resursă) |
+| GET | `/api/adaposturi/{id}/stocuri` | stocurile adăpostului |
+| POST / GET | `/api/stocuri/{id}/miscari` | înregistrează o intrare/ieșire; istoricul |
+| POST | `/api/cereri` | cererea cetățeanului → cod de urmărire + cod de confirmare |
+| GET | `/api/cereri/{cod}` | statusul public al cererii |
+
+Erorile au mereu forma `{ "eroare": "...", "mesaj": "...", "timestamp": "..." }`
+(400 validare, 404 inexistent, 409 conflict de reguli, 429 prea multe cereri).
+
+> Până la Etapa 3 endpoint-urile nu cer autentificare, iar mișcările de stoc sunt atribuite primului coordonator din bază.
 
 ### Teste
 
