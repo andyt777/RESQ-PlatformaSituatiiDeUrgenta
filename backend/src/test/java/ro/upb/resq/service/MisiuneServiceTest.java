@@ -26,7 +26,6 @@ import ro.upb.resq.repository.VoluntarRepository;
 import ro.upb.resq.security.UtilizatorCurent;
 
 import java.time.Clock;
-import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
 
@@ -105,6 +104,8 @@ class MisiuneServiceTest {
         assertThat(misiune.getStatus()).isEqualTo(StatusMisiune.IN_LIVRARE);
         assertThat(misiune.isBlocata()).isFalse();
         verify(audit, never()).inregistreaza(eq(TipActiune.FINALIZARE_MISIUNE), eq("Misiune"), eq(9L), anyMap());
+        verify(audit).inregistreaza(eq(TipActiune.COD_CONFIRMARE_GRESIT), eq("Misiune"), eq(9L),
+                argThat((Map<String, ?> d) -> Integer.valueOf(1).equals(d.get("incercare"))));
     }
 
     @Test

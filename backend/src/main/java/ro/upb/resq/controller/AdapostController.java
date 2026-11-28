@@ -59,7 +59,6 @@ public class AdapostController {
     }
 
     @GetMapping("/{id}/stocuri")
-    @PreAuthorize("hasRole('COORDONATOR')")
     @Operation(summary = "Stocurile adăpostului (cu prognoza în zile, când ML e activ)")
     public List<StocDto> stocuri(@PathVariable Long id) {
         return adapostService.stocuri(id);

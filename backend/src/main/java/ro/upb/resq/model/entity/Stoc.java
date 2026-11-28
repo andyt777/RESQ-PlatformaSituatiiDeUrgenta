@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import jakarta.persistence.UniqueConstraint;
 
 import java.time.LocalDateTime;
@@ -22,6 +23,11 @@ public class Stoc {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /** Blocare optimistă: Hibernate o crește la fiecare UPDATE și refuză actualizările pe date vechi. */
+    @Version
+    @Column(nullable = false)
+    private long versiune;
 
     @Column(nullable = false)
     private int cantitate;
@@ -54,6 +60,10 @@ public class Stoc {
     /** Polimorfic: pragul vine de la subclasa concretă de Resursa. */
     public boolean esteSubPrag() {
         return resursa.esteSubPrag(cantitate);
+    }
+
+    public long getVersiune() {
+        return versiune;
     }
 
     public Long getId() {

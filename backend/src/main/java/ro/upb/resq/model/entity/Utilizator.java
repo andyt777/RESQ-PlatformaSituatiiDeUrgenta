@@ -33,6 +33,10 @@ public class Utilizator {
     @Column(nullable = false, length = 20)
     private Rol rol;
 
+    /** Intră în JWT; dacă diferă de valoarea din bază, tokenul e respins. */
+    @Column(name = "versiune_token", nullable = false)
+    private int versiuneToken;
+
     protected Utilizator() {
         // cerut de JPA
     }
@@ -49,8 +53,19 @@ public class Utilizator {
         return encoder.matches(parolaBruta, parolaCriptata);
     }
 
+    /** Noua parolă invalidează și tokenurile emise cu cea veche. */
     public void schimbaParola(String parolaBruta, PasswordEncoder encoder) {
         this.parolaCriptata = encoder.encode(parolaBruta);
+        invalideazaTokenurile();
+    }
+
+    /** Toate tokenurile JWT emise până acum pentru acest cont devin invalide. */
+    public void invalideazaTokenurile() {
+        versiuneToken++;
+    }
+
+    public int getVersiuneToken() {
+        return versiuneToken;
     }
 
     public Long getId() {
@@ -77,7 +92,11 @@ public class Utilizator {
         return rol;
     }
 
+    /** Un rol nou invalidează tokenurile emise cu rolul vechi. */
     public void setRol(Rol rol) {
+        if (this.rol != null && this.rol != rol) {
+            invalideazaTokenurile();
+        }
         this.rol = rol;
     }
 }

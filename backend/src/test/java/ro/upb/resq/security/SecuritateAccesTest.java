@@ -69,7 +69,7 @@ class SecuritateAccesTest {
                 Arguments.of(HttpMethod.PUT, "/api/cereri/1/alocare", "{\"adapostId\":1,\"voluntarId\":1}", Set.of(Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.GET, "/api/cereri/duplicate", null, Set.of(Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.GET, "/api/adaposturi", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
-                Arguments.of(HttpMethod.GET, "/api/adaposturi/1/stocuri", null, Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/adaposturi/1/stocuri", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.POST, "/api/stocuri/1/miscari", "{\"tip\":\"INTRARE\",\"cantitate\":1}", Set.of(Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.GET, "/api/stocuri/1/miscari", null, Set.of(Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.GET, "/api/alerte", null, Set.of(Rol.COORDONATOR)),
@@ -159,6 +159,44 @@ class SecuritateAccesTest {
                 .andExpect(jsonPath("$.tip").value("Bearer"))
                 .andExpect(jsonPath("$.parola").doesNotExist())
                 .andExpect(jsonPath("$.parolaCriptata").doesNotExist());
+    }
+
+    @Test
+    void schimbareaParoleiInvalideazaTokenurileVechi() throws Exception {
+        String cont = """
+                {"nume":"Cont Test","email":"%s","parola":"%s","rol":"COORDONATOR"}""";
+        long id = json.readTree(mvc.perform(post("/api/admin/utilizatori").header("Authorization", "Bearer " + tokenuri.get(Rol.ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON).content(cont.formatted("schimbare@resq.ro", "ParolaVeche1!")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        String tokenVechi = login("schimbare@resq.ro", "ParolaVeche1!");
+        mvc.perform(get("/api/alerte").header("Authorization", "Bearer " + tokenVechi)).andExpect(status().isOk());
+
+        mvc.perform(request(HttpMethod.PUT, "/api/admin/utilizatori/" + id).header("Authorization", "Bearer " + tokenuri.get(Rol.ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON).content(cont.formatted("schimbare@resq.ro", "ParolaNoua22!")))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/alerte").header("Authorization", "Bearer " + tokenVechi)).andExpect(status().isUnauthorized());
+        String tokenNou = login("schimbare@resq.ro", "ParolaNoua22!");
+        mvc.perform(get("/api/alerte").header("Authorization", "Bearer " + tokenNou)).andExpect(status().isOk());
+    }
+
+    @Test
+    void retrogradareaInvalideazaImediatTokenulDeAdmin() throws Exception {
+        String admin2 = """
+                {"nume":"Admin Doi","email":"admin2@resq.ro","parola":"ParolaAdmin2!","rol":"%s"}""";
+        long id = json.readTree(mvc.perform(post("/api/admin/utilizatori").header("Authorization", "Bearer " + tokenuri.get(Rol.ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON).content(admin2.formatted("ADMIN")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        String tokenAdmin2 = login("admin2@resq.ro", "ParolaAdmin2!");
+
+        String fara = admin2.replace(",\"parola\":\"ParolaAdmin2!\"", "");
+        mvc.perform(request(HttpMethod.PUT, "/api/admin/utilizatori/" + id).header("Authorization", "Bearer " + tokenuri.get(Rol.ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON).content(fara.formatted("COORDONATOR")))
+                .andExpect(status().isOk());
+
+        // Tokenul vechi (cu rolul ADMIN) nu mai poate crea conturi.
+        mvc.perform(get("/api/admin/utilizatori").header("Authorization", "Bearer " + tokenAdmin2))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

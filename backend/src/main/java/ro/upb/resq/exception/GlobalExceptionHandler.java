@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -116,6 +117,14 @@ public class GlobalExceptionHandler {
         log.warn("Conflict de blocare: {}", ex.getMessage());
         return raspuns(HttpStatus.CONFLICT, "ConflictConcurent",
                 "Datele sunt modificate chiar acum de altcineva. Reîncearcă peste câteva secunde.");
+    }
+
+    /** @Version: datele au fost modificate de altcineva între citire și salvare. */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<EroareDto> versiuneVeche(OptimisticLockingFailureException ex) {
+        log.info("Conflict de versiune: {}", ex.getMessage());
+        return raspuns(HttpStatus.CONFLICT, "ConflictConcurent",
+                "Datele au fost modificate între timp de altcineva. Reîncarcă pagina și reîncearcă.");
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

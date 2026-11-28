@@ -15,6 +15,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import ro.upb.resq.model.enums.Abilitate;
 
 import java.util.ArrayList;
@@ -30,6 +31,11 @@ public class Voluntar implements Alocabil {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /** Blocare optimistă: Hibernate o crește la fiecare UPDATE și refuză actualizările pe date vechi. */
+    @Version
+    @Column(nullable = false)
+    private long versiune;
 
     @Column(nullable = false, length = 15)
     private String telefon;
@@ -77,6 +83,10 @@ public class Voluntar implements Alocabil {
     @Override
     public boolean poateFiAlocat() {
         return disponibil;
+    }
+
+    public long getVersiune() {
+        return versiune;
     }
 
     public Long getId() {

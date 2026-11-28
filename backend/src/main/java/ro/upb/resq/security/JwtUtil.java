@@ -27,6 +27,7 @@ public class JwtUtil {
     public static final int LUNGIME_MINIMA_SECRET = 32;
     private static final String CLAIM_EMAIL = "email";
     private static final String CLAIM_ROL = "rol";
+    private static final String CLAIM_VERSIUNE = "ver";
 
     private static final Logger log = LoggerFactory.getLogger(JwtUtil.class);
 
@@ -65,6 +66,7 @@ public class JwtUtil {
                 .subject(String.valueOf(utilizator.getId()))
                 .claim(CLAIM_EMAIL, utilizator.getEmail())
                 .claim(CLAIM_ROL, utilizator.getRol().name())
+                .claim(CLAIM_VERSIUNE, utilizator.getVersiuneToken())
                 .issuedAt(Date.from(acum))
                 .expiration(Date.from(expiraLa(acum)))
                 .signWith(cheie)
@@ -84,8 +86,12 @@ public class JwtUtil {
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
+            Integer versiune = claims.get(CLAIM_VERSIUNE, Integer.class);
+            if (versiune == null) {
+                return Optional.empty(); // token emis înainte de versionare: nu mai e acceptat
+            }
             return Optional.of(new UtilizatorAutentificat(Long.valueOf(claims.getSubject()),
-                    claims.get(CLAIM_EMAIL, String.class), Rol.valueOf(claims.get(CLAIM_ROL, String.class))));
+                    claims.get(CLAIM_EMAIL, String.class), Rol.valueOf(claims.get(CLAIM_ROL, String.class)), versiune));
         } catch (JwtException | IllegalArgumentException e) {
             log.debug("Token JWT respins: {}", e.getMessage());
             return Optional.empty();

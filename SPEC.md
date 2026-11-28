@@ -85,13 +85,13 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 - `Rol`: ADMIN, COORDONATOR, VOLUNTAR.
 - `Abilitate`: SOFER, PRIM_AJUTOR, LOGISTICA.
 - `TipAlerta`: STOC_SUB_PRAG, PROGNOZA_EPUIZARE, MISIUNE_BLOCATA.
-- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR.
+- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, COD_CONFIRMARE_GRESIT, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR.
 
 ### 6.3 Modelul de date
 
 | Entitate | Atribute | Relații |
 |---|---|---|
-| `Utilizator` | id, nume, email (unic), parolaCriptata, rol | 1–1 opțional cu `Voluntar` |
+| `Utilizator` | id, nume, email (unic), parolaCriptata, rol, versiuneToken | 1–1 opțional cu `Voluntar` |
 | `Judet` | id, cod (ex. „B”, „CJ”), nume | 1–N `Adapost`, `Voluntar`, `CerereAjutor` |
 | `Adapost` | id, nume, adresa, latitudine, longitudine, capacitate, ocupare | N–1 `Judet`; 1–N `Stoc` |
 | `Resursa` (abstractă) | id, nume, unitateMasura, pragAlerta | subclase `Apa`, `Aliment`, `Medicament`, `ArticolIgiena` |
@@ -116,6 +116,8 @@ Detalii:
 - Câmpurile `*Ml` din `CerereAjutor` pot fi `null` (serviciul ML poate lipsi).
 - `codUrmarire` (ex. `RQ-7K3P9`) servește la urmărire. `codConfirmare` este separat: 6 cifre, generat cu `SecureRandom`, salvat criptat (BCrypt), arătat cetățeanului o singură dată la trimiterea cererii (vezi 6.13).
 - `JurnalAudit` și `CorecturaUrgenta` nu se modifică și nu se șterg după creare.
+- `CerereAjutor`, `Voluntar` și `Stoc` au un câmp `versiune` cu `@Version` (blocare optimistă): o actualizare făcută pe date citite înainte de o modificare concurentă eșuează cu 409, în loc să o suprascrie. Peste el, operațiile critice (alocare, mișcări de stoc, finalizare) folosesc și blocare pesimistă.
+- `Utilizator.versiuneToken` crește la schimbarea rolului sau a parolei; tokenurile JWT emise înainte devin invalide (6.11).
 
 ### 6.3.1 Migrări cu Flyway
 
@@ -207,7 +209,7 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET | `/cereri/duplicate` | grupurile de posibile duplicate | COORDONATOR |
 | PUT | `/cereri/duplicate/{grupId}` | corp `{cerereReprezentativaId}`: confirmă unirea (celelalte devin DUPLICAT); corp `{respinge: true}`: grupul se desface | COORDONATOR |
 | GET, POST, PUT | `/adaposturi` | listare, adăugare, editare | ADMIN, COORDONATOR |
-| GET | `/adaposturi/{id}/stocuri` | stocurile adăpostului, cu prognoza în zile | COORDONATOR |
+| GET | `/adaposturi/{id}/stocuri` | stocurile adăpostului, cu prognoza în zile | ADMIN, COORDONATOR |
 | POST | `/stocuri/{id}/miscari` | înregistrează o intrare sau o ieșire | COORDONATOR |
 | GET | `/stocuri/{id}/miscari` | istoricul mișcărilor | COORDONATOR |
 | GET | `/alerte` | alertele necitite | COORDONATOR |
@@ -244,6 +246,7 @@ Pentru un județ și o perioadă: cereri primite, cereri rezolvate, timp mediu d
 ### 6.11 Securitate
 
 - Spring Security stateless, JWT în headerul `Authorization: Bearer <token>`.
+- La fiecare cerere, filtrul JWT verifică în bază că utilizatorul există, are același rol și aceeași `versiuneToken` ca în token. Un cont retrogradat sau cu parola schimbată pierde imediat accesul cu tokenurile vechi.
 - Parolele cu `BCryptPasswordEncoder`. Câmpul `parolaCriptata` nu are getter public și nu apare în niciun DTO.
 - Autorizare pe rol cu `@PreAuthorize`.
 - CORS permis pentru originea frontendului.
@@ -273,6 +276,7 @@ La pornire (profilul `dev`), un `CommandLineRunner` încarcă datele dacă baza 
 - Codul de confirmare se salvează doar criptat, deci nu se mai poate afișa ulterior. Dacă cetățeanul îl pierde, coordonatorul finalizează misiunea manual, cu motiv (vezi mai jos).
 - Voluntarul finalizează misiunea doar trimițând codul corect. Codul greșit aruncă `CodConfirmareInvalidException` și crește `incercariConfirmare`.
 - După 5 încercări greșite, misiunea se blochează (`Misiune.blocata = true`) și coordonatorul primește o alertă `MISIUNE_BLOCATA`. Coordonatorul poate debloca misiunea (`PUT /misiuni/{id}/deblocare`, resetează încercările) sau o poate finaliza manual, cu motiv (`PUT /misiuni/{id}/finalizare-manuala`). Ambele acțiuni apar în jurnalul de audit (`DEBLOCARE_MISIUNE`, respectiv `FINALIZARE_MISIUNE` cu motivul în detalii).
+- Fiecare cod greșit apare în jurnalul de audit (`COD_CONFIRMARE_GRESIT`, cu numărul încercării și dacă a dus la blocare).
 - Încercarea greșită se salvează chiar dacă cererea HTTP se termină cu eroare (tranzacția nu se anulează pentru `CodConfirmareInvalidException`).
 
 ### 6.14 Jurnalul de audit
