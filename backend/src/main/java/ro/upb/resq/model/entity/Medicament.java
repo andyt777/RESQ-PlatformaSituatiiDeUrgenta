@@ -48,6 +48,7 @@ public class Medicament extends Resursa {
         return dataExpirare == null || !dataExpirare.isBefore(LocalDate.now());
     }
 
+    @Override
     public LocalDate getDataExpirare() {
         return dataExpirare;
     }

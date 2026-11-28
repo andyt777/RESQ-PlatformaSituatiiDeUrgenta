@@ -1,0 +1,136 @@
+package ro.upb.resq.exception;
+
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import ro.upb.resq.model.dto.EroareDto;
+
+import java.util.stream.Collectors;
+
+/**
+ * Transformă excepțiile în răspunsuri JSON uniforme. Câmpul „eroare” este
+ * numele excepției fără sufixul „Exception” (ex. „StocInsuficient”).
+ */
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(ResursaInexistentaException.class)
+    public ResponseEntity<EroareDto> negasit(RuntimeException ex) {
+        return raspuns(HttpStatus.NOT_FOUND, ex);
+    }
+
+    @ExceptionHandler({StocInsuficientException.class, AdapostPlinException.class,
+            VoluntarIndisponibilException.class, TranzitieInvalidaException.class})
+    public ResponseEntity<EroareDto> conflict(RuntimeException ex) {
+        return raspuns(HttpStatus.CONFLICT, ex);
+    }
+
+    @ExceptionHandler({CaptchaInvalidException.class, CodConfirmareInvalidException.class})
+    public ResponseEntity<EroareDto> cerereGresita(RuntimeException ex) {
+        return raspuns(HttpStatus.BAD_REQUEST, ex);
+    }
+
+    @ExceptionHandler(PreaMulteCereriException.class)
+    public ResponseEntity<EroareDto> preaMulte(RuntimeException ex) {
+        return raspuns(HttpStatus.TOO_MANY_REQUESTS, ex);
+    }
+
+    /** Erorile de validare @Valid pe corpul cererii: toate câmpurile greșite într-un singur mesaj. */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<EroareDto> validare(MethodArgumentNotValidException ex) {
+        String mesaj = ex.getBindingResult().getFieldErrors().stream()
+                .map(GlobalExceptionHandler::descrie)
+                .sorted()
+                .collect(Collectors.joining("; "));
+        return raspuns(HttpStatus.BAD_REQUEST, "ValidareEsuata", mesaj);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<EroareDto> validareParametri(ConstraintViolationException ex) {
+        // Doar mesajele, fără calea internă „metoda.parametru”.
+        String mesaj = ex.getConstraintViolations().stream()
+                .map(ConstraintViolation::getMessage)
+                .sorted()
+                .collect(Collectors.joining("; "));
+        return raspuns(HttpStatus.BAD_REQUEST, "ValidareEsuata", mesaj);
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<EroareDto> validareMetoda(HandlerMethodValidationException ex) {
+        String mesaj = ex.getAllErrors().stream()
+                .map(MessageSourceResolvable::getDefaultMessage)
+                .collect(Collectors.joining("; "));
+        return raspuns(HttpStatus.BAD_REQUEST, "ValidareEsuata", mesaj);
+    }
+
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
+            MissingServletRequestParameterException.class})
+    public ResponseEntity<EroareDto> formatGresit(Exception ex) {
+        return raspuns(HttpStatus.BAD_REQUEST, "FormatInvalid",
+                "Cererea nu are formatul așteptat. Verifică tipurile și valorile câmpurilor.");
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<EroareDto> integritate(DataIntegrityViolationException ex) {
+        log.warn("Încălcare de constrângere în baza de date: {}", ex.getMostSpecificCause().getMessage());
+        return raspuns(HttpStatus.CONFLICT, "ConflictDate",
+                "Operația încalcă o regulă a datelor (ex. valoare duplicată).");
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<EroareDto> rutaInexistenta(NoResourceFoundException ex) {
+        return raspuns(HttpStatus.NOT_FOUND, "RutaInexistenta", "Endpoint inexistent.");
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<EroareDto> metodaNepermisa(HttpRequestMethodNotSupportedException ex) {
+        return raspuns(HttpStatus.METHOD_NOT_ALLOWED, "MetodaNepermisa", ex.getMessage());
+    }
+
+    /**
+     * Ultima plasă de siguranță. Excepțiile Spring MVC care își știu deja codul HTTP
+     * (415, 406 etc., prin interfața ErrorResponse) îl păstrează; restul devin 500,
+     * cu detaliile doar în log, nu la client.
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<EroareDto> neasteptata(Exception ex) {
+        if (ex instanceof ErrorResponse eroareWeb) {
+            HttpStatus status = HttpStatus.valueOf(eroareWeb.getStatusCode().value());
+            return raspuns(status, "CerereInvalida", status.getReasonPhrase());
+        }
+        log.error("Eroare neașteptată", ex);
+        return raspuns(HttpStatus.INTERNAL_SERVER_ERROR, "EroareInterna",
+                "A apărut o eroare neașteptată. Încearcă din nou.");
+    }
+
+    private static ResponseEntity<EroareDto> raspuns(HttpStatus status, RuntimeException ex) {
+        String cod = ex.getClass().getSimpleName().replace("Exception", "");
+        return raspuns(status, cod, ex.getMessage());
+    }
+
+    private static ResponseEntity<EroareDto> raspuns(HttpStatus status, String cod, String mesaj) {
+        return ResponseEntity.status(status).body(new EroareDto(cod, mesaj));
+    }
+
+    private static String descrie(FieldError eroare) {
+        return eroare.getField() + ": " + eroare.getDefaultMessage();
+    }
+}

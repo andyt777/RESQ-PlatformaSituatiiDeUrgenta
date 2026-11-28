@@ -1,0 +1,109 @@
+package ro.upb.resq.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import ro.upb.resq.exception.AdapostPlinException;
+import ro.upb.resq.exception.ResursaInexistentaException;
+import ro.upb.resq.model.dto.AdapostDto;
+import ro.upb.resq.model.dto.AdapostRequest;
+import ro.upb.resq.model.dto.StocDto;
+import ro.upb.resq.model.entity.Adapost;
+import ro.upb.resq.model.entity.Judet;
+import ro.upb.resq.model.entity.Resursa;
+import ro.upb.resq.model.entity.Stoc;
+import ro.upb.resq.repository.AdapostRepository;
+import ro.upb.resq.repository.JudetRepository;
+import ro.upb.resq.repository.ResursaRepository;
+import ro.upb.resq.repository.StocRepository;
+
+import java.util.List;
+
+@Service
+public class AdapostService {
+
+    private final AdapostRepository adaposturi;
+    private final JudetRepository judete;
+    private final StocRepository stocuri;
+    private final ResursaRepository resurse;
+
+    public AdapostService(AdapostRepository adaposturi, JudetRepository judete,
+                          StocRepository stocuri, ResursaRepository resurse) {
+        this.adaposturi = adaposturi;
+        this.judete = judete;
+        this.stocuri = stocuri;
+        this.resurse = resurse;
+    }
+
+    /** Toate adăposturile sau, dacă se dă un cod, doar cele din județul respectiv. */
+    @Transactional(readOnly = true)
+    public List<AdapostDto> listeaza(String judetCod) {
+        List<Adapost> rezultat = (judetCod == null || judetCod.isBlank())
+                ? adaposturi.findToateCuJudet()
+                : adaposturi.findDinJudet(judetCod.trim().toUpperCase());
+        return rezultat.stream().map(AdapostDto::din).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AdapostDto obtine(Long id) {
+        return AdapostDto.din(gaseste(id));
+    }
+
+    @Transactional
+    public AdapostDto creeaza(AdapostRequest cerere) {
+        verificaCapacitatea(cerere.getOcupare(), cerere.getCapacitate());
+        Adapost adapost = new Adapost(cerere.getNume().trim(), cerere.getAdresa().trim(),
+                cerere.getLatitudine(), cerere.getLongitudine(),
+                cerere.getCapacitate(), cerere.getOcupare(), judet(cerere.getJudetCod()));
+        Adapost salvat = adaposturi.save(adapost);
+        initializeazaStocuri(salvat);
+        return AdapostDto.din(salvat);
+    }
+
+    /**
+     * Un adăpost nou primește câte un stoc gol pentru fiecare resursă cunoscută,
+     * ca donațiile să poată fi înregistrate imediat prin POST /stocuri/{id}/miscari.
+     */
+    private void initializeazaStocuri(Adapost adapost) {
+        for (Resursa resursa : resurse.findAll()) {
+            stocuri.save(new Stoc(adapost, resursa, 0));
+        }
+    }
+
+    @Transactional
+    public AdapostDto editeaza(Long id, AdapostRequest cerere) {
+        verificaCapacitatea(cerere.getOcupare(), cerere.getCapacitate());
+        Adapost adapost = gaseste(id);
+        adapost.setNume(cerere.getNume().trim());
+        adapost.setAdresa(cerere.getAdresa().trim());
+        adapost.setLatitudine(cerere.getLatitudine());
+        adapost.setLongitudine(cerere.getLongitudine());
+        adapost.setCapacitate(cerere.getCapacitate());
+        adapost.setOcupare(cerere.getOcupare());
+        adapost.setJudet(judet(cerere.getJudetCod()));
+        return AdapostDto.din(adapost);
+    }
+
+    /** Stocurile adăpostului. Zilele rămase din prognoza ML se completează în Etapa 5. */
+    @Transactional(readOnly = true)
+    public List<StocDto> stocuri(Long adapostId) {
+        gaseste(adapostId);
+        return stocuri.findByAdapostId(adapostId).stream().map(StocDto::din).toList();
+    }
+
+    /** Nu se cazează mai multe persoane decât încap. */
+    private void verificaCapacitatea(int ocupare, int capacitate) {
+        if (ocupare > capacitate) {
+            throw new AdapostPlinException("Ocuparea (" + ocupare + ") depășește capacitatea adăpostului ("
+                    + capacitate + ").");
+        }
+    }
+
+    private Adapost gaseste(Long id) {
+        return adaposturi.findById(id).orElseThrow(() -> new ResursaInexistentaException("Adăpost", id));
+    }
+
+    private Judet judet(String cod) {
+        return judete.findByCod(cod.trim().toUpperCase())
+                .orElseThrow(() -> new ResursaInexistentaException("Județ", cod));
+    }
+}

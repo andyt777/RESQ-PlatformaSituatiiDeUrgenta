@@ -1,0 +1,8 @@
+# Toate fișierele text se păstrează cu LF, indiferent de sistemul de operare.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.docx binary
+*.joblib binary

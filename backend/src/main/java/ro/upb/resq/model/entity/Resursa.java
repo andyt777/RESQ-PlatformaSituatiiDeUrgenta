@@ -11,6 +11,8 @@ import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.Table;
 
+import java.time.LocalDate;
+
 /**
  * Resursă abstractă. Toate subclasele stau în tabela „resursa” (SINGLE_TABLE),
  * diferențiate prin coloana discriminator „tip”.
@@ -63,6 +65,14 @@ public abstract class Resursa implements Alocabil {
     @Override
     public boolean poateFiAlocat() {
         return true;
+    }
+
+    /**
+     * Data de expirare; null pentru resursele neperisabile. Suprascrisă în Aliment și Medicament.
+     * Ca metodă (nu instanceof), funcționează corect și prin proxy-urile lazy ale Hibernate.
+     */
+    public LocalDate getDataExpirare() {
+        return null;
     }
 
     public boolean esteSubPrag(int cantitate) {
