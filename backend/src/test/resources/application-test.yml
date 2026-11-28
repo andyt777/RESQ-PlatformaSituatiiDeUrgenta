@@ -1,0 +1,6 @@
+spring:
+  datasource:
+    # H2 in modul de compatibilitate PostgreSQL; ruleaza aceleasi migrari Flyway.
+    url: jdbc:h2:mem:resq;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    driver-class-name: org.h2.Driver

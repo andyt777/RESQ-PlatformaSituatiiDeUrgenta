@@ -1,0 +1,4 @@
+# Profilul dev: date de test incarcate de DataInitializer.
+logging:
+  level:
+    ro.upb.resq: DEBUG

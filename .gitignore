@@ -1,0 +1,11 @@
+.env
+target/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.venv/
+.idea/
+*.iml
+.vscode/
+ml-service/artifacts/*.joblib
