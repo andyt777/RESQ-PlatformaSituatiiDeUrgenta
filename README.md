@@ -1,6 +1,6 @@
 # ResQ
 
-![CI](https://github.com/andyt777/RESQ-PlatformaSituatiiDeUrgenta/actions/workflows/ci.yml/badge.svg)](https://github.com/andyt777/RESQ-PlatformaSituatiiDeUrgenta/actions/workflows/ci.yml)
+[![CI](https://github.com/andyt777/RESQ-PlatformaSituatiiDeUrgenta/actions/workflows/ci.yml/badge.svg)](https://github.com/andyt777/RESQ-PlatformaSituatiiDeUrgenta/actions/workflows/ci.yml)
 
 Aplicație web pentru coordonarea resurselor în situații de urgență (adăposturi, stocuri, voluntari, cereri de ajutor).
 Proiect semestrial Java — UPB, FIIR. Specificația completă: [SPEC.md](SPEC.md).
