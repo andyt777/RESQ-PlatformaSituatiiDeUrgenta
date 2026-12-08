@@ -13,9 +13,13 @@ import java.util.Optional;
 
 public interface StocRepository extends JpaRepository<Stoc, Long> {
 
-    /** Stocurile unui adăpost, cu resursa încărcată în aceeași interogare (fără N+1). */
-    @Query("select s from Stoc s join fetch s.resursa where s.adapost.id = :adapostId order by s.resursa.id")
+    /** Stocurile unui adăpost, cu resursa și adăpostul încărcate în aceeași interogare (fără N+1). */
+    @Query("select s from Stoc s join fetch s.resursa join fetch s.adapost where s.adapost.id = :adapostId order by s.resursa.id")
     List<Stoc> findByAdapostId(@Param("adapostId") Long adapostId);
+
+    /** Toate stocurile cu resursă și adăpost, pentru jobul orar de prognoză ML. */
+    @Query("select s from Stoc s join fetch s.resursa join fetch s.adapost")
+    List<Stoc> findToateCuDetalii();
 
     /** Toate stocurile din adăposturile unui județ: o singură interogare pentru alocare. */
     @Query("select s from Stoc s join fetch s.resursa join fetch s.adapost a where a.judet.id = :judetId")

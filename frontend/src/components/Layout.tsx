@@ -115,6 +115,7 @@ export function Layout({ children }: { children: ReactNode }) {
           { to: '/coordonator/duplicate', label: 'Duplicate' },
           { to: '/adaposturi', label: 'Adăposturi' },
           { to: '/rapoarte', label: 'Rapoarte' },
+          { to: '/ml', label: 'Modele ML' },
         ]
       : utilizator.rol === 'VOLUNTAR'
         ? [{ to: '/voluntar', label: 'Misiunile mele', end: true }]
@@ -122,6 +123,7 @@ export function Layout({ children }: { children: ReactNode }) {
             { to: '/admin', label: 'Administrare', end: true },
             { to: '/adaposturi', label: 'Adăposturi' },
             { to: '/admin/audit', label: 'Jurnal audit' },
+            { to: '/ml', label: 'Modele ML' },
           ];
 
   return (

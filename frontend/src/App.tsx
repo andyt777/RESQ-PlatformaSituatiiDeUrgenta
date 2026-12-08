@@ -10,6 +10,7 @@ import { CoadaCereriPage } from './pages/CoadaCereriPage';
 import { DashboardCoordonatorPage } from './pages/DashboardCoordonatorPage';
 import { DuplicatePage } from './pages/DuplicatePage';
 import { LoginPage } from './pages/LoginPage';
+import { ModeleMlPage } from './pages/ModeleMlPage';
 import { RapoartePage } from './pages/RapoartePage';
 import { StocuriPage } from './pages/StocuriPage';
 import { UrmarireCererePage } from './pages/UrmarireCererePage';
@@ -108,6 +109,14 @@ export function App() {
             element={
               <RutaProtejata roluri={['ADMIN']}>
                 <AuditPage />
+              </RutaProtejata>
+            }
+          />
+          <Route
+            path="/ml"
+            element={
+              <RutaProtejata roluri={['ADMIN', 'COORDONATOR']}>
+                <ModeleMlPage />
               </RutaProtejata>
             }
           />

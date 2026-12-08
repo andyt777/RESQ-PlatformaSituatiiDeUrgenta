@@ -37,6 +37,17 @@ public class AlertaService {
         alerte.save(new Alerta(stoc, TipAlerta.STOC_SUB_PRAG, mesaj));
     }
 
+    /** Jobul orar de prognoză: alertă PROGNOZA_EPUIZARE când zileRamase < 2, fără dubluri necitite. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void prognozaEpuizare(Stoc stoc, double zileRamase) {
+        if (alerte.existsByStocIdAndTipAndCititaFalse(stoc.getId(), TipAlerta.PROGNOZA_EPUIZARE)) {
+            return;
+        }
+        String mesaj = "Prognoză epuizare: %s în %s mai ajunge aproximativ %.1f zile.".formatted(
+                stoc.getResursa().getNume(), stoc.getAdapost().getNume(), zileRamase);
+        alerte.save(new Alerta(stoc, TipAlerta.PROGNOZA_EPUIZARE, mesaj, zileRamase));
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void misiuneBlocata(Misiune misiune) {
         String mesaj = "Misiunea #%d (cererea %s) a fost blocată după prea multe coduri de confirmare greșite."

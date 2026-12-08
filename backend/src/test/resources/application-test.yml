@@ -16,3 +16,5 @@ resq:
     # Oprite implicit in teste; testele dedicate le pornesc explicit.
     limita-activa: false
     captcha-activ: false
+  ml:
+    activ: false

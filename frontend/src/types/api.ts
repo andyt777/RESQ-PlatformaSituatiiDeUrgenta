@@ -295,3 +295,83 @@ export interface RezultatActiuneOfflineDto {
   mesaj: string;
   misiune: MisiuneDto | null;
 }
+
+export interface MlHealthDto {
+  disponibil: boolean;
+  status: string;
+  modeleIncarcate: boolean;
+  versiuneUrgenta: number;
+}
+
+export interface CorecturaUrgentaDto {
+  id: number;
+  cerereId: number;
+  descriere: string;
+  nivelSugerat: NivelUrgenta | null;
+  nivelCorectat: NivelUrgenta;
+  data: string;
+  folositaLaAntrenare: boolean;
+  utilizatorNume: string;
+}
+
+export interface ReantrenareRezultatDto {
+  acceptat: boolean;
+  versiuneActiva: number;
+  f1Vechi: number;
+  f1Nou: number;
+  corecturiPrimite: number;
+  motiv: string;
+}
+
+export interface MetriciRegresie {
+  mae: number;
+  rmse: number;
+  r2: number;
+  descriere?: string;
+}
+
+export interface MetriciMlResponse {
+  disponibil: boolean;
+  mesaj?: string;
+  generatLa?: string;
+  dateSimulate?: boolean;
+  stoc?: {
+    versiune: number;
+    dataAntrenare: string;
+    algoritm: string;
+    model: MetriciRegresie;
+    baseline: MetriciRegresie;
+  };
+  urgenta?: {
+    versiune: number;
+    dataAntrenare: string;
+    algoritm: string;
+    corecturiIncluse: number;
+    model: {
+      acuratete: number;
+      f1Macro: number;
+      f1PeClase: Record<NivelUrgenta, number>;
+      etichete: NivelUrgenta[];
+      matriceConfuzie: number[][];
+    };
+    baseline: {
+      descriere: string;
+      acuratete: number;
+      f1Macro: number;
+    };
+  };
+  timpRezolvare?: {
+    versiune: number;
+    dataAntrenare: string;
+    algoritm: string;
+    model: MetriciRegresie;
+    baseline: MetriciRegresie;
+  };
+  duplicate?: {
+    versiune: number;
+    dataAntrenare: string;
+    algoritm: string;
+    model: { precizie: number; recall: number; f1: number };
+    baseline: { descriere: string; precizie: number; recall: number; f1: number };
+  };
+}

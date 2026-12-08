@@ -259,7 +259,21 @@ export function CoadaCereriPage() {
                         <option value="SCAZUT">Scăzut</option>
                       </select>
                       {c.nivelSugeratMl && (
-                        <BadgeSugestieAi nivel={c.nivelSugeratMl} incredere={c.increderePrognozaMl} />
+                        <>
+                          <BadgeSugestieAi nivel={c.nivelSugeratMl} incredere={c.increderePrognozaMl} />
+                          {c.cuvinteCheieMl && (
+                            <div className="flex max-w-[200px] flex-wrap gap-1">
+                              {c.cuvinteCheieMl.split(',').map((cuv) => (
+                                <span
+                                  key={cuv}
+                                  className="rounded bg-purple-50 px-1.5 py-0.5 text-[10px] text-purple-700"
+                                >
+                                  {cuv.trim()}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
                   </td>

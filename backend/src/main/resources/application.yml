@@ -42,3 +42,7 @@ resq:
     limita-login: 10
     captcha-activ: true
     durata-captcha: 5m
+  ml:
+    base-url: ${ML_BASE_URL:http://localhost:8000}
+    timeout: 2s
+    activ: true

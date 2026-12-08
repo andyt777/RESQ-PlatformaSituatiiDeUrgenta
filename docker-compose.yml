@@ -16,6 +16,11 @@ services:
       timeout: 3s
       retries: 10
 
+  ml:
+    build: ./ml-service
+    ports:
+      - "8000:8000"
+
   backend:
     build: ./backend
     environment:
@@ -23,6 +28,7 @@ services:
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?lipseste JWT_SECRET in .env}
+      ML_BASE_URL: http://ml:8000
       # Profilul se alege explicit: dev/demo incarca date de test cu parole publice.
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?alege profilul in .env (dev sau demo)}
     ports:
@@ -30,6 +36,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      ml:
+        condition: service_started
 
   frontend:
     build: ./frontend

@@ -10,12 +10,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import ro.upb.resq.exception.CaptchaInvalidException;
 import ro.upb.resq.exception.ResursaInexistentaException;
 import ro.upb.resq.exception.TranzitieInvalidaException;
+import ro.upb.resq.ml.MlClient;
 import ro.upb.resq.model.dto.CerereCoadaDto;
 import ro.upb.resq.model.entity.CorecturaUrgenta;
 import ro.upb.resq.model.entity.Utilizator;
 import ro.upb.resq.model.enums.Rol;
 import ro.upb.resq.model.enums.TipActiune;
 import ro.upb.resq.repository.CorecturaUrgentaRepository;
+import ro.upb.resq.repository.VoluntarRepository;
 import ro.upb.resq.security.UtilizatorCurent;
 
 import java.time.Clock;
@@ -57,9 +59,12 @@ class CerereServiceTest {
     @Mock private JudetRepository judete;
     @Mock private ResursaRepository resurse;
     @Mock private CorecturaUrgentaRepository corecturi;
+    @Mock private VoluntarRepository voluntari;
     @Mock private CaptchaService captcha;
     @Mock private AuditService audit;
     @Mock private UtilizatorCurent utilizatorCurent;
+    @Mock private MlClient mlClient;
+    @Mock private DuplicatService duplicatService;
 
     // Implementări reale: vrem să verificăm formatul codurilor și hash-ul BCrypt.
     private final GeneratorCoduri generator = new GeneratorCoduri();
@@ -67,8 +72,8 @@ class CerereServiceTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-28T12:00:00Z"), ZoneOffset.UTC);
 
     private CerereService service() {
-        return new CerereService(cereri, judete, resurse, corecturi, generator, encoder, captcha,
-                new PrioritateService(cereri, clock), audit, utilizatorCurent, clock);
+        return new CerereService(cereri, judete, resurse, corecturi, voluntari, generator, encoder, captcha,
+                new PrioritateService(cereri, clock), audit, utilizatorCurent, mlClient, duplicatService, clock);
     }
 
     @Test

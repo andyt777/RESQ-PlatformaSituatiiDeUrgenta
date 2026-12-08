@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import ro.upb.resq.model.entity.CerereAjutor;
 import ro.upb.resq.model.enums.StatusCerere;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,7 +24,11 @@ public interface CerereAjutorRepository extends JpaRepository<CerereAjutor, Long
 
     List<CerereAjutor> findByStatus(StatusCerere status);
 
+    List<CerereAjutor> findByJudetIdAndStatus(Long judetId, StatusCerere status);
+
     long countByStatus(StatusCerere status);
+
+    long countByJudetIdAndStatusIn(Long judetId, Collection<StatusCerere> statusuri);
 
     /** Filtrele cozii (județ, nivel, status), cu județul încărcat în aceeași interogare. */
     @Override

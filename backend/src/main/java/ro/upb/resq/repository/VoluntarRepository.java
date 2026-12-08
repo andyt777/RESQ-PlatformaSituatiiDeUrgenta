@@ -17,6 +17,8 @@ public interface VoluntarRepository extends JpaRepository<Voluntar, Long> {
     @Query("select v from Voluntar v join fetch v.utilizator where v.judet.id = :judetId and v.disponibil = true")
     List<Voluntar> findByJudetIdAndDisponibilTrue(@Param("judetId") Long judetId);
 
+    long countByJudetIdAndDisponibilTrue(Long judetId);
+
     /** Blochează voluntarul: nu poate primi două misiuni în alocări simultane. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select v from Voluntar v where v.id = :id")

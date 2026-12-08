@@ -41,10 +41,19 @@ jobs:
 
   ml:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml-service
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      # Schelet: pip install, antrenare rapida si pytest se adauga in Etapa 5.
-      - run: echo "Serviciul ML se adauga in Etapa 5"
+          cache: pip
+          cache-dependency-path: ml-service/requirements.txt
+      - name: Instalare dependente ML
+        run: pip install -r requirements.txt
+      - name: Antrenare rapida pe date simulate
+        run: python -m training.antreneaza --rapid
+      - name: Teste pytest
+        run: pytest -v

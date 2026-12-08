@@ -8,15 +8,19 @@ import type {
   CerereCoadaDto,
   CerereCreataDto,
   CerereRequest,
+  CorecturaUrgentaDto,
   GrupDuplicatDto,
   JudetDto,
   JurnalAuditDto,
   LoginDto,
+  MetriciMlResponse,
   MiscareStocDto,
   MisiuneDto,
+  MlHealthDto,
   NivelUrgenta,
   PaginaDto,
   PropunereAlocareDto,
+  ReantrenareRezultatDto,
   ResursaDto,
   RezultatActiuneOfflineDto,
   StatusCerere,
@@ -176,3 +180,17 @@ export const getAuditAdmin = (params: {
   if (params.dimensiune !== undefined) query.dimensiune = params.dimensiune;
   return api.get<PaginaDto<JurnalAuditDto>>('/admin/audit', { params: query }).then((r) => r.data);
 };
+
+// ---- Machine Learning ----
+
+export const getMlHealth = () =>
+  api.get<MlHealthDto>('/ml/health').then((r) => r.data);
+
+export const getMlMetrici = () =>
+  api.get<MetriciMlResponse>('/ml/metrici').then((r) => r.data);
+
+export const getMlCorecturi = (nefolosite = true) =>
+  api.get<CorecturaUrgentaDto[]>('/ml/corecturi', { params: { nefolosite } }).then((r) => r.data);
+
+export const reantreneazaUrgentaApi = () =>
+  api.post<ReantrenareRezultatDto>('/ml/reantrenare/urgenta').then((r) => r.data);

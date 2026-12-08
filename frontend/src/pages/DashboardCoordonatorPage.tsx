@@ -5,12 +5,13 @@ import {
   getAlerte,
   getCoadaCereri,
   getJudete,
+  getMlHealth,
   getStocuriAdapost,
 } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { HartaLeaflet, type StareStocAdapost } from '../components/HartaLeaflet';
 import { BadgeUrgenta } from '../components/Badge';
-import type { AdapostDto, AlertaDto, CerereCoadaDto, JudetDto, StocDto } from '../types/api';
+import type { AdapostDto, AlertaDto, CerereCoadaDto, JudetDto, MlHealthDto, StocDto } from '../types/api';
 import { CENTRU_ROMANIA, COORDONATE_JUDETE, ETICHETE_ALERTA, formateazaData } from '../utils/format';
 
 function evalueazaStareStoc(stocuri: StocDto[]): StareStocAdapost {
@@ -33,6 +34,7 @@ export function DashboardCoordonatorPage() {
   const [adaposturi, setAdaposturi] = useState<AdapostDto[]>([]);
   const [stareStocuri, setStareStocuri] = useState<Record<number, StareStocAdapost>>({});
   const [alerte, setAlerte] = useState<AlertaDto[]>([]);
+  const [mlHealth, setMlHealth] = useState<MlHealthDto | null>(null);
   const [incarca, setIncarca] = useState(true);
   const [eroare, setEroare] = useState<string | null>(null);
   const [ultimaActualizare, setUltimaActualizare] = useState<Date | null>(null);
@@ -76,6 +78,7 @@ export function DashboardCoordonatorPage() {
 
   useEffect(() => {
     void getJudete().then(setJudete).catch(() => {});
+    void getMlHealth().then(setMlHealth).catch(() => setMlHealth(null));
   }, []);
 
   useEffect(() => {
@@ -117,7 +120,24 @@ export function DashboardCoordonatorPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Dashboard operațional</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold text-slate-900">Dashboard operațional</h1>
+            {mlHealth && (
+              <Link
+                to="/ml"
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  mlHealth.disponibil
+                    ? 'bg-purple-100 text-purple-800 hover:bg-purple-200'
+                    : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${mlHealth.disponibil ? 'bg-purple-600' : 'bg-slate-500'}`}
+                />
+                {mlHealth.disponibil ? `ML activ (v${mlHealth.versiuneUrgenta})` : 'ML indisponibil (mod de bază)'}
+              </Link>
+            )}
+          </div>
           <p className="mt-0.5 text-xs text-slate-500">
             Actualizare automată la 10 secunde
             {ultimaActualizare ? ` • Ultima actualizare: ${ultimaActualizare.toLocaleTimeString('ro-RO')}` : ''}

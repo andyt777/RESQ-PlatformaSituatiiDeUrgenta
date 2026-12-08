@@ -18,6 +18,7 @@ import ro.upb.resq.model.enums.TipActiune;
 import ro.upb.resq.repository.StocRepository;
 
 import java.util.List;
+import java.util.Map;
 
 import static ro.upb.resq.service.AuditService.detalii;
 
@@ -29,14 +30,17 @@ public class AdapostService {
     private final StocRepository stocuri;
     private final ResursaRepository resurse;
     private final AuditService audit;
+    private final PrognozaStocService prognozaStoc;
 
     public AdapostService(AdapostRepository adaposturi, JudetRepository judete,
-                          StocRepository stocuri, ResursaRepository resurse, AuditService audit) {
+                          StocRepository stocuri, ResursaRepository resurse, AuditService audit,
+                          PrognozaStocService prognozaStoc) {
         this.adaposturi = adaposturi;
         this.judete = judete;
         this.stocuri = stocuri;
         this.resurse = resurse;
         this.audit = audit;
+        this.prognozaStoc = prognozaStoc;
     }
 
     /** Toate adăposturile sau, dacă se dă un cod, doar cele din județul respectiv. */
@@ -95,11 +99,17 @@ public class AdapostService {
         return AdapostDto.din(adapost);
     }
 
-    /** Stocurile adăpostului. Zilele rămase din prognoza ML se completează în Etapa 5. */
+    /** Stocurile adăpostului, îmbogățite cu prognoza în zile din serviciul ML (null dacă ML lipsește). */
     @Transactional(readOnly = true)
     public List<StocDto> stocuri(Long adapostId) {
         gaseste(adapostId);
-        return stocuri.findByAdapostId(adapostId).stream().map(StocDto::din).toList();
+        List<Stoc> lista = stocuri.findByAdapostId(adapostId);
+        Map<Long, Double> zilePeStoc = prognozaStoc == null ? Map.of() : prognozaStoc.estimeazaZileRamase(lista);
+        return lista.stream().map(s -> {
+            StocDto dto = StocDto.din(s);
+            dto.setZileRamase(zilePeStoc.get(s.getId()));
+            return dto;
+        }).toList();
     }
 
     /** Nu se cazează mai multe persoane decât încap. */

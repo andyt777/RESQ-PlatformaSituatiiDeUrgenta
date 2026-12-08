@@ -82,7 +82,11 @@ class SecuritateAccesTest {
                 Arguments.of(HttpMethod.PUT, "/api/misiuni/1/deblocare", null, Set.of(Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.GET, "/api/admin/utilizatori", null, Set.of(Rol.ADMIN)),
                 Arguments.of(HttpMethod.GET, "/api/admin/judete", null, Set.of(Rol.ADMIN)),
-                Arguments.of(HttpMethod.GET, "/api/admin/audit", null, Set.of(Rol.ADMIN)));
+                Arguments.of(HttpMethod.GET, "/api/admin/audit", null, Set.of(Rol.ADMIN)),
+                Arguments.of(HttpMethod.GET, "/api/ml/health", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/ml/metrici", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/ml/corecturi", null, Set.of(Rol.ADMIN)),
+                Arguments.of(HttpMethod.POST, "/api/ml/reantrenare/urgenta", null, Set.of(Rol.ADMIN)));
     }
 
     private MockHttpServletRequestBuilder cerere(HttpMethod metoda, String cale, String corp) {

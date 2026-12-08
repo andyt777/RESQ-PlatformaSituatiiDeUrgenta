@@ -227,6 +227,7 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET | `/rapoarte/csv?judet=&de=&pana=` | același raport, ca fișier CSV | COORDONATOR |
 | GET, POST, PUT | `/admin/utilizatori`, `/admin/judete` | administrare | ADMIN |
 | GET | `/admin/audit?utilizator=&actiune=&de=&pana=` | jurnalul de audit, paginat | ADMIN |
+| GET | `/ml/health` | verifică dacă serviciul ML este activ (pentru indicatorul din dashboard) | ADMIN, COORDONATOR |
 | GET | `/ml/metrici` | performanța modelelor (preluată de la serviciul ML) | ADMIN, COORDONATOR |
 | GET | `/ml/corecturi?nefolosite=true` | corecturile de urgență, pentru reantrenare | ADMIN |
 | POST | `/ml/reantrenare/urgenta` | pornește reantrenarea modelului de urgență | ADMIN |

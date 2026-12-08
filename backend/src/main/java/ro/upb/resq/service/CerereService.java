@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ro.upb.resq.exception.CaptchaInvalidException;
 import ro.upb.resq.exception.ResursaInexistentaException;
 import ro.upb.resq.exception.TranzitieInvalidaException;
+import ro.upb.resq.ml.MlClient;
 import ro.upb.resq.model.dto.CerereCoadaDto;
 import ro.upb.resq.model.dto.CerereCreataDto;
 import ro.upb.resq.model.dto.CerereRequest;
@@ -18,11 +19,13 @@ import ro.upb.resq.model.entity.CorecturaUrgenta;
 import ro.upb.resq.model.entity.Judet;
 import ro.upb.resq.model.entity.Resursa;
 import ro.upb.resq.model.enums.NivelUrgenta;
+import ro.upb.resq.model.enums.StatusCerere;
 import ro.upb.resq.model.enums.TipActiune;
 import ro.upb.resq.repository.CerereAjutorRepository;
 import ro.upb.resq.repository.CorecturaUrgentaRepository;
 import ro.upb.resq.repository.JudetRepository;
 import ro.upb.resq.repository.ResursaRepository;
+import ro.upb.resq.repository.VoluntarRepository;
 import ro.upb.resq.security.UtilizatorCurent;
 
 import java.time.Clock;
@@ -38,6 +41,8 @@ public class CerereService {
 
     /** Câte încercări de a genera un cod de urmărire unic înainte de a renunța. */
     private static final int INCERCARI_COD_UNIC = 10;
+    private static final List<StatusCerere> STATUSURI_ACTIVE = List.of(
+            StatusCerere.NOUA, StatusCerere.ALOCATA, StatusCerere.IN_LIVRARE);
     /** Roboții prinși de câmpul capcană primesc același mesaj ca la un captcha greșit. */
     static final String MESAJ_RESPINS = CaptchaService.MESAJ_ESEC;
 
@@ -47,28 +52,35 @@ public class CerereService {
     private final JudetRepository judete;
     private final ResursaRepository resurse;
     private final CorecturaUrgentaRepository corecturi;
+    private final VoluntarRepository voluntari;
     private final GeneratorCoduri generator;
     private final PasswordEncoder encoder;
     private final CaptchaService captcha;
     private final PrioritateService prioritate;
     private final AuditService audit;
     private final UtilizatorCurent utilizatorCurent;
+    private final MlClient mlClient;
+    private final DuplicatService duplicatService;
     private final Clock clock;
 
     public CerereService(CerereAjutorRepository cereri, JudetRepository judete, ResursaRepository resurse,
-                         CorecturaUrgentaRepository corecturi, GeneratorCoduri generator, PasswordEncoder encoder,
-                         CaptchaService captcha, PrioritateService prioritate, AuditService audit,
-                         UtilizatorCurent utilizatorCurent, Clock clock) {
+                         CorecturaUrgentaRepository corecturi, VoluntarRepository voluntari,
+                         GeneratorCoduri generator, PasswordEncoder encoder, CaptchaService captcha,
+                         PrioritateService prioritate, AuditService audit, UtilizatorCurent utilizatorCurent,
+                         MlClient mlClient, DuplicatService duplicatService, Clock clock) {
         this.cereri = cereri;
         this.judete = judete;
         this.resurse = resurse;
         this.corecturi = corecturi;
+        this.voluntari = voluntari;
         this.generator = generator;
         this.encoder = encoder;
         this.captcha = captcha;
         this.prioritate = prioritate;
         this.audit = audit;
         this.utilizatorCurent = utilizatorCurent;
+        this.mlClient = mlClient;
+        this.duplicatService = duplicatService;
         this.clock = clock;
     }
 
@@ -90,9 +102,52 @@ public class CerereService {
         cumuleazaResurse(formular.getResurse()).forEach((resursaId, cantitate) ->
                 cerere.adaugaResursaCeruta(resursa(resursaId), cantitate));
 
-        // Apelurile către ML (urgență, timp estimat, duplicate) se adaugă în Etapa 5.
+        imbogatesteCuMl(cerere, judet);
         CerereAjutor salvata = cereri.save(cerere);
+        detecteazaDuplicateFaraSaBlocheze(judet.getId());
         return new CerereCreataDto(salvata.getCodUrmarire(), codConfirmare, salvata.getTimpEstimatMinute());
+    }
+
+    /**
+     * Apelează ML pentru urgență din text și timp estimat; dacă ML e oprit sau aruncă excepție,
+     * câmpurile *Ml rămân null și cererea se salvează normal (SPEC 8.8).
+     */
+    private void imbogatesteCuMl(CerereAjutor cerere, Judet judet) {
+        if (mlClient == null) {
+            return;
+        }
+        try {
+            mlClient.clasificaUrgenta(cerere.getDescriere()).ifPresent(p -> {
+                cerere.setNivelSugeratMl(p.getNivelSugerat());
+                cerere.setIncrederePrognozaMl(p.getIncredere());
+                String cuvinte = String.join(", ", p.getCuvinteCheie());
+                cerere.setCuvinteCheieMl(cuvinte.length() > 500 ? cuvinte.substring(0, 500) : cuvinte);
+            });
+        } catch (RuntimeException ex) {
+            log.warn("Clasificarea ML a urgenței a eșuat; cererea continuă fără sugestie: {}", ex.getMessage());
+        }
+
+        try {
+            int ora = LocalDateTime.now(clock).getHour();
+            long activeJudet = cereri.countByJudetIdAndStatusIn(judet.getId(), STATUSURI_ACTIVE);
+            long voluntariDisp = voluntari.countByJudetIdAndDisponibilTrue(judet.getId());
+            mlClient.estimeazaTimp(cerere.getNivelUrgenta(), judet.getCod(), cerere.getNrPersoane(),
+                    cerere.isAreRaniti(), ora, activeJudet, voluntariDisp)
+                    .ifPresent(t -> cerere.setTimpEstimatMinute(t.getMinuteEstimate()));
+        } catch (RuntimeException ex) {
+            log.warn("Estimarea ML a timpului de rezolvare a eșuat: {}", ex.getMessage());
+        }
+    }
+
+    private void detecteazaDuplicateFaraSaBlocheze(Long judetId) {
+        if (duplicatService == null) {
+            return;
+        }
+        try {
+            duplicatService.detecteazaPentruJudet(judetId);
+        } catch (RuntimeException ex) {
+            log.warn("Detectarea ML a duplicatelor a eșuat: {}", ex.getMessage());
+        }
     }
 
     /**
