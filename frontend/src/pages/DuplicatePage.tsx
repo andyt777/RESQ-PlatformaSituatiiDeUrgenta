@@ -1,0 +1,168 @@
+import { useCallback, useEffect, useState } from 'react';
+import { getGrupuriDuplicate, rezolvaGrupDuplicat } from '../api/endpoints';
+import { extrageMesajEroare } from '../api/client';
+import { BadgeUrgenta } from '../components/Badge';
+import type { GrupDuplicatDto } from '../types/api';
+import { formateazaData } from '../utils/format';
+
+export function DuplicatePage() {
+  const [grupuri, setGrupuri] = useState<GrupDuplicatDto[]>([]);
+  const [selectate, setSelectate] = useState<Record<number, number>>({});
+  const [incarca, setIncarca] = useState(true);
+  const [proceseazaId, setProceseazaId] = useState<number | null>(null);
+  const [eroare, setEroare] = useState<string | null>(null);
+  const [mesaj, setMesaj] = useState<string | null>(null);
+
+  const incarcaGrupuri = useCallback(async () => {
+    try {
+      const lista = await getGrupuriDuplicate();
+      setGrupuri(lista);
+      const implicite: Record<number, number> = {};
+      for (const g of lista) {
+        if (g.cereri.length > 0) {
+          implicite[g.id] = g.cereri[0].id;
+        }
+      }
+      setSelectate(implicite);
+      setEroare(null);
+    } catch (err) {
+      setEroare(extrageMesajEroare(err));
+    } finally {
+      setIncarca(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void incarcaGrupuri();
+  }, [incarcaGrupuri]);
+
+  const handleUneste = async (grupId: number) => {
+    const repId = selectate[grupId];
+    if (!repId) return;
+    setProceseazaId(grupId);
+    setEroare(null);
+    setMesaj(null);
+    try {
+      await rezolvaGrupDuplicat(grupId, { cerereReprezentativaId: repId });
+      setMesaj(`Grupul #${grupId} a fost unit. Celelalte cereri au fost marcate DUPLICAT.`);
+      await incarcaGrupuri();
+    } catch (err) {
+      setEroare(extrageMesajEroare(err));
+    } finally {
+      setProceseazaId(null);
+    }
+  };
+
+  const handleRespinge = async (grupId: number) => {
+    setProceseazaId(grupId);
+    setEroare(null);
+    setMesaj(null);
+    try {
+      await rezolvaGrupDuplicat(grupId, { respinge: true });
+      setMesaj(`Grupul #${grupId} a fost desfăcut; cererile rămân separate.`);
+      await incarcaGrupuri();
+    } catch (err) {
+      setEroare(extrageMesajEroare(err));
+    } finally {
+      setProceseazaId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Posibile cereri duplicate</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Alege cererea reprezentativă pentru fiecare grup propus de serviciul ML sau respinge gruparea. Nimic nu se unește automat.
+        </p>
+      </div>
+
+      {mesaj && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          {mesaj}
+        </div>
+      )}
+      {eroare && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>
+      )}
+
+      {incarca ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+          Se încarcă grupurile de duplicate...
+        </div>
+      ) : grupuri.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+          Nu există grupuri de posibile duplicate nerezolvate în acest moment.
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {grupuri.map((g) => (
+            <div key={g.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Grup #{g.id} ({g.cereri.length} cereri)
+                  </h2>
+                  <p className="text-xs text-slate-500">Detectat la {formateazaData(g.dataCreare)}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={proceseazaId === g.id}
+                    onClick={() => void handleRespinge(g.id)}
+                    className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Respinge (nu sunt duplicate)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={proceseazaId === g.id || !selectate[g.id]}
+                    onClick={() => void handleUneste(g.id)}
+                    className="rounded-xl bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                  >
+                    Unește pe cea selectată
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                {g.cereri.map((c) => {
+                  const aleasa = selectate[g.id] === c.id;
+                  return (
+                    <label
+                      key={c.id}
+                      className={`block cursor-pointer rounded-xl border p-4 transition ${
+                        aleasa ? 'border-red-500 bg-red-50/40 ring-1 ring-red-500' : 'border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="radio"
+                            name={`grup-${g.id}`}
+                            checked={aleasa}
+                            onChange={() => setSelectate((prev) => ({ ...prev, [g.id]: c.id }))}
+                            className="h-4 w-4 accent-red-700"
+                          />
+                          <span className="font-mono text-xs font-bold text-slate-900">{c.codUrmarire}</span>
+                        </div>
+                        <BadgeUrgenta nivel={c.nivelUrgenta} />
+                      </div>
+                      <p className="mt-2 text-sm text-slate-800">{c.descriere}</p>
+                      <div className="mt-2 text-xs text-slate-500">
+                        {c.adresa} • {c.nrPersoane} pers. • Scor {c.scor.toFixed(1)}
+                      </div>
+                      <div className="mt-1 text-[11px] text-slate-400">
+                        Trimisă la {formateazaData(c.dataCreare)}
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

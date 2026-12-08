@@ -2,8 +2,10 @@ package ro.upb.resq.service;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.jpa.domain.Specification;
 import ro.upb.resq.model.dto.CerereCoadaDto;
 import ro.upb.resq.model.entity.CerereAjutor;
 import ro.upb.resq.model.entity.Judet;
@@ -19,7 +21,6 @@ import java.util.List;
 import java.util.PriorityQueue;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static ro.upb.resq.Fixturi.cerere;
 import static ro.upb.resq.Fixturi.galati;
@@ -79,7 +80,7 @@ class PrioritateServiceTest {
         CerereAjutor ridicata = cerere(3, NivelUrgenta.RIDICAT, 1, false, false, ACUM, gl);
         CerereAjutor alocata = cerere(4, NivelUrgenta.CRITIC, 10, true, true, ACUM, gl);
         alocata.setStatus(StatusCerere.ALOCATA);
-        when(cereri.findAll(any(org.springframework.data.jpa.domain.Specification.class)))
+        when(cereri.findAll(ArgumentMatchers.<Specification<CerereAjutor>>any()))
                 .thenReturn(List.of(medie, critica, alocata, ridicata));
 
         List<CerereCoadaDto> coada = service().coada(null, null, null);

@@ -28,7 +28,7 @@ public class JurnalAuditService {
     @Transactional(readOnly = true)
     public PaginaDto<JurnalAuditDto> cauta(Long utilizatorId, TipActiune actiune, LocalDate de, LocalDate pana,
                                            int pagina, int dimensiune) {
-        Specification<JurnalAudit> filtre = Specification.<JurnalAudit>where(null)
+        Specification<JurnalAudit> filtre = Specification.<JurnalAudit>unrestricted()
                 .and(dupaUtilizator(utilizatorId))
                 .and(dupaActiune(actiune))
                 .and(dinData(de))

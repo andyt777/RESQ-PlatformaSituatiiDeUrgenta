@@ -1,0 +1,121 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider, RutaProtejata, rutaAcasaPentruRol, useAuth } from './auth/AuthContext';
+import { Layout } from './components/Layout';
+import { AdaposturiPage } from './pages/AdaposturiPage';
+import { AdminPage } from './pages/AdminPage';
+import { AlocarePage } from './pages/AlocarePage';
+import { AuditPage } from './pages/AuditPage';
+import { CererePublicaPage } from './pages/CererePublicaPage';
+import { CoadaCereriPage } from './pages/CoadaCereriPage';
+import { DashboardCoordonatorPage } from './pages/DashboardCoordonatorPage';
+import { DuplicatePage } from './pages/DuplicatePage';
+import { LoginPage } from './pages/LoginPage';
+import { RapoartePage } from './pages/RapoartePage';
+import { StocuriPage } from './pages/StocuriPage';
+import { UrmarireCererePage } from './pages/UrmarireCererePage';
+import { VoluntarPage } from './pages/VoluntarPage';
+
+function RedirectAcasa() {
+  const { utilizator } = useAuth();
+  if (!utilizator) return <Navigate to="/cerere" replace />;
+  return <Navigate to={rutaAcasaPentruRol(utilizator.rol)} replace />;
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <Layout>
+        <Routes>
+          <Route path="/" element={<RedirectAcasa />} />
+          <Route path="/cerere" element={<CererePublicaPage />} />
+          <Route path="/urmarire" element={<UrmarireCererePage />} />
+          <Route path="/login" element={<LoginPage />} />
+
+          <Route
+            path="/coordonator"
+            element={
+              <RutaProtejata roluri={['COORDONATOR']}>
+                <DashboardCoordonatorPage />
+              </RutaProtejata>
+            }
+          />
+          <Route
+            path="/coordonator/coada"
+            element={
+              <RutaProtejata roluri={['COORDONATOR']}>
+                <CoadaCereriPage />
+              </RutaProtejata>
+            }
+          />
+          <Route
+            path="/coordonator/alocare/:id"
+            element={
+              <RutaProtejata roluri={['COORDONATOR']}>
+                <AlocarePage />
+              </RutaProtejata>
+            }
+          />
+          <Route
+            path="/coordonator/duplicate"
+            element={
+              <RutaProtejata roluri={['COORDONATOR']}>
+                <DuplicatePage />
+              </RutaProtejata>
+            }
+          />
+          <Route
+            path="/adaposturi"
+            element={
+              <RutaProtejata roluri={['COORDONATOR', 'ADMIN']}>
+                <AdaposturiPage />
+              </RutaProtejata>
+            }
+          />
+          <Route
+            path="/stocuri/:id"
+            element={
+              <RutaProtejata roluri={['COORDONATOR']}>
+                <StocuriPage />
+              </RutaProtejata>
+            }
+          />
+          <Route
+            path="/rapoarte"
+            element={
+              <RutaProtejata roluri={['COORDONATOR']}>
+                <RapoartePage />
+              </RutaProtejata>
+            }
+          />
+          <Route
+            path="/voluntar"
+            element={
+              <RutaProtejata roluri={['VOLUNTAR']}>
+                <VoluntarPage />
+              </RutaProtejata>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <RutaProtejata roluri={['ADMIN']}>
+                <AdminPage />
+              </RutaProtejata>
+            }
+          />
+          <Route
+            path="/admin/audit"
+            element={
+              <RutaProtejata roluri={['ADMIN']}>
+                <AuditPage />
+              </RutaProtejata>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Layout>
+    </AuthProvider>
+  );
+}
+
+export default App;

@@ -214,6 +214,8 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET | `/stocuri/{id}/miscari` | istoricul mișcărilor | COORDONATOR |
 | GET | `/alerte` | alertele necitite | COORDONATOR |
 | PUT | `/alerte/{id}/citita` | marchează alerta ca citită | COORDONATOR |
+| GET | `/voluntari` | lista voluntarilor (filtrabilă după județ și disponibilitate, pentru modificarea alocării) | COORDONATOR, ADMIN |
+| GET | `/voluntari/profil` | profilul și disponibilitatea voluntarului logat | VOLUNTAR |
 | GET | `/voluntari/misiuni` | misiunile voluntarului logat | VOLUNTAR |
 | PUT | `/misiuni/{id}/pornire` | misiunea trece în livrare | VOLUNTAR |
 | PUT | `/misiuni/{id}/finalizare` | închide misiunea; corpul conține `codConfirmare` | VOLUNTAR |

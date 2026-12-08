@@ -1,0 +1,297 @@
+export type Rol = 'ADMIN' | 'COORDONATOR' | 'VOLUNTAR';
+
+export type NivelUrgenta = 'CRITIC' | 'RIDICAT' | 'MEDIU' | 'SCAZUT';
+
+export type StatusCerere = 'NOUA' | 'ALOCATA' | 'IN_LIVRARE' | 'REZOLVATA' | 'DUPLICAT';
+
+export type StatusMisiune = 'ACTIVA' | 'IN_LIVRARE' | 'FINALIZATA' | 'ANULATA';
+
+export type TipMiscare = 'INTRARE' | 'IESIRE';
+
+export type Abilitate = 'SOFER' | 'PRIM_AJUTOR' | 'LOGISTICA';
+
+export type TipAlerta = 'STOC_SUB_PRAG' | 'PROGNOZA_EPUIZARE' | 'MISIUNE_BLOCATA';
+
+export type TipActiuneOffline = 'PORNIRE' | 'FINALIZARE';
+
+export type TipActiune =
+  | 'CONFIRMARE_ALOCARE'
+  | 'MODIFICARE_ALOCARE'
+  | 'MISCARE_STOC'
+  | 'SCHIMBARE_NIVEL'
+  | 'UNIRE_DUPLICATE'
+  | 'PORNIRE_MISIUNE'
+  | 'FINALIZARE_MISIUNE'
+  | 'COD_CONFIRMARE_GRESIT'
+  | 'DEBLOCARE_MISIUNE'
+  | 'CREARE_ADAPOST'
+  | 'EDITARE_ADAPOST'
+  | 'ADMINISTRARE_UTILIZATOR';
+
+export interface EroareDto {
+  eroare: string;
+  mesaj: string;
+  timestamp: string;
+}
+
+export interface LoginDto {
+  token: string;
+  tip: string;
+  expiraLa: string;
+  id: number;
+  nume: string;
+  email: string;
+  rol: Rol;
+}
+
+export interface CaptchaDto {
+  id: string;
+  intrebare: string;
+}
+
+export interface JudetDto {
+  id: number;
+  cod: string;
+  nume: string;
+}
+
+export interface ResursaDto {
+  id: number;
+  nume: string;
+  tip: string;
+  unitateMasura: string;
+  perisabila: boolean;
+}
+
+export interface ResursaCerutaRequest {
+  resursaId: number;
+  cantitate: number;
+}
+
+export interface ResursaCerutaDto {
+  resursaId: number;
+  nume: string;
+  cantitate: number;
+  unitateMasura: string;
+}
+
+export interface CerereRequest {
+  descriere: string;
+  adresa: string;
+  latitudine: number;
+  longitudine: number;
+  nrPersoane: number;
+  areVulnerabili: boolean;
+  areRaniti: boolean;
+  nivelUrgenta: NivelUrgenta;
+  judetCod: string;
+  resurse: ResursaCerutaRequest[];
+  captchaId: string;
+  captchaRaspuns: number | null;
+  website: string;
+}
+
+export interface CerereCreataDto {
+  codUrmarire: string;
+  codConfirmare: string;
+  explicatieUrmarire: string;
+  explicatieConfirmare: string;
+  timpEstimatMinute: number | null;
+}
+
+export interface StatusCerereDto {
+  codUrmarire: string;
+  status: StatusCerere;
+  nivelUrgenta: NivelUrgenta;
+  dataCreare: string;
+  dataRezolvare: string | null;
+  timpEstimatMinute: number | null;
+}
+
+export interface CerereCoadaDto {
+  id: number;
+  codUrmarire: string;
+  descriere: string;
+  adresa: string;
+  latitudine: number;
+  longitudine: number;
+  nrPersoane: number;
+  areVulnerabili: boolean;
+  areRaniti: boolean;
+  nivelUrgenta: NivelUrgenta;
+  status: StatusCerere;
+  dataCreare: string;
+  minuteAsteptare: number;
+  scor: number;
+  judetCod: string;
+  grupDuplicatId: number | null;
+  resurse: ResursaCerutaDto[];
+  nivelSugeratMl: NivelUrgenta | null;
+  increderePrognozaMl: number | null;
+  cuvinteCheieMl: string | null;
+  timpEstimatMinute: number | null;
+}
+
+export interface PropunereAlocareDto {
+  cerereId: number;
+  adapostId: number;
+  adapostNume: string;
+  adapostAdresa: string;
+  distantaKm: number;
+  voluntarId: number;
+  voluntarNume: string;
+  voluntarTelefon: string;
+  voluntarAbilitati: Abilitate[];
+}
+
+export interface GrupDuplicatDto {
+  id: number;
+  dataCreare: string;
+  cereri: CerereCoadaDto[];
+}
+
+export interface AdapostDto {
+  id: number;
+  nume: string;
+  adresa: string;
+  latitudine: number;
+  longitudine: number;
+  capacitate: number;
+  ocupare: number;
+  gradOcupare: number;
+  judetCod: string;
+  judetNume: string;
+}
+
+export interface AdapostRequest {
+  nume: string;
+  adresa: string;
+  latitudine: number;
+  longitudine: number;
+  capacitate: number;
+  ocupare: number;
+  judetCod: string;
+}
+
+export interface StocDto {
+  id: number;
+  adapostId: number;
+  resursaId: number;
+  resursaNume: string;
+  tipResursa: string;
+  unitateMasura: string;
+  cantitate: number;
+  pragAlerta: number;
+  subPrag: boolean;
+  perisabila: boolean;
+  dataExpirare: string | null;
+  dataActualizare: string;
+  zileRamase: number | null;
+}
+
+export interface MiscareStocDto {
+  id: number;
+  stocId: number;
+  tip: TipMiscare;
+  cantitate: number;
+  data: string;
+  responsabil: string;
+}
+
+export interface AlertaDto {
+  id: number;
+  tip: TipAlerta;
+  mesaj: string;
+  data: string;
+  citita: boolean;
+  zileRamase: number | null;
+  stocId: number | null;
+  adapostId: number | null;
+  adapostNume: string | null;
+  resursaNume: string | null;
+  misiuneId: number | null;
+}
+
+export interface MisiuneDto {
+  id: number;
+  status: StatusMisiune;
+  blocata: boolean;
+  incercariRamase: number;
+  dataStart: string;
+  dataFinalizare: string | null;
+  cerereId: number;
+  codUrmarire: string;
+  descriere: string;
+  adresa: string;
+  latitudine: number;
+  longitudine: number;
+  nrPersoane: number;
+  areVulnerabili: boolean;
+  areRaniti: boolean;
+  nivelUrgenta: NivelUrgenta;
+  resurse: ResursaCerutaDto[];
+  adapostId: number;
+  adapostNume: string;
+  adapostAdresa: string;
+  voluntarId: number;
+  voluntarNume: string;
+}
+
+export interface UtilizatorDto {
+  id: number;
+  nume: string;
+  email: string;
+  rol: Rol;
+  voluntarId: number | null;
+  telefon: string | null;
+  judetCod: string | null;
+  abilitati: Abilitate[] | null;
+  disponibil: boolean | null;
+}
+
+export interface UtilizatorRequest {
+  nume: string;
+  email: string;
+  parola?: string | null;
+  rol: Rol;
+  telefon?: string | null;
+  judetCod?: string | null;
+  abilitati?: Abilitate[] | null;
+}
+
+export interface JurnalAuditDto {
+  id: number;
+  actiune: TipActiune;
+  entitate: string;
+  entitateId: number | null;
+  detalii: string | null;
+  data: string;
+  utilizatorId: number | null;
+  utilizatorNume: string | null;
+}
+
+export interface PaginaDto<T> {
+  continut: T[];
+  pagina: number;
+  dimensiune: number;
+  totalElemente: number;
+  totalPagini: number;
+}
+
+export interface ActiuneOfflineRequest {
+  id: string;
+  tip: TipActiuneOffline;
+  misiuneId: number;
+  codConfirmare?: string;
+  moment: string;
+}
+
+export interface RezultatActiuneOfflineDto {
+  id: string;
+  misiuneId: number;
+  tip: TipActiuneOffline;
+  succes: boolean;
+  duplicat: boolean;
+  mesaj: string;
+  misiune: MisiuneDto | null;
+}

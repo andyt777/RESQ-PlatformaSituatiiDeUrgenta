@@ -7,6 +7,7 @@ import ro.upb.resq.model.enums.StatusCerere;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /** O cerere așa cum o vede coordonatorul în coadă: cu scorul și sugestia ML (dacă există). */
 public class CerereCoadaDto implements Serializable {
@@ -30,6 +31,7 @@ public class CerereCoadaDto implements Serializable {
     private double scor;
     private String judetCod;
     private Long grupDuplicatId;
+    private List<ResursaCerutaDto> resurse;
     // Sugestiile ML: null când serviciul ML lipsește. Interfața le marchează ca „sugestie AI”.
     private NivelUrgenta nivelSugeratMl;
     private Double increderePrognozaMl;
@@ -57,6 +59,7 @@ public class CerereCoadaDto implements Serializable {
         dto.scor = scor;
         dto.judetCod = cerere.getJudet().getCod();
         dto.grupDuplicatId = cerere.getGrupDuplicat() == null ? null : cerere.getGrupDuplicat().getId();
+        dto.resurse = cerere.getResurseCerute().stream().map(ResursaCerutaDto::din).toList();
         dto.nivelSugeratMl = cerere.getNivelSugeratMl();
         dto.increderePrognozaMl = cerere.getIncrederePrognozaMl();
         dto.cuvinteCheieMl = cerere.getCuvinteCheieMl();
@@ -190,6 +193,14 @@ public class CerereCoadaDto implements Serializable {
 
     public void setGrupDuplicatId(Long grupDuplicatId) {
         this.grupDuplicatId = grupDuplicatId;
+    }
+
+    public List<ResursaCerutaDto> getResurse() {
+        return resurse;
+    }
+
+    public void setResurse(List<ResursaCerutaDto> resurse) {
+        this.resurse = resurse;
     }
 
     public NivelUrgenta getNivelSugeratMl() {

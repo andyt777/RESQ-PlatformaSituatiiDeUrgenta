@@ -1,0 +1,306 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { getCoadaCereri, getJudete, schimbaNivelCerere } from '../api/endpoints';
+import { extrageMesajEroare } from '../api/client';
+import { BadgeStatusCerere, BadgeSugestieAi, BadgeUrgenta, Paginare } from '../components/Badge';
+import type { CerereCoadaDto, JudetDto, NivelUrgenta, StatusCerere } from '../types/api';
+import { ETICHETE_NIVEL, formateazaMinute } from '../utils/format';
+
+type CheieSortare = 'scor' | 'minuteAsteptare' | 'nrPersoane';
+
+const PE_PAGINA = 10;
+
+export function CoadaCereriPage() {
+  const [judete, setJudete] = useState<JudetDto[]>([]);
+  const [judet, setJudet] = useState('');
+  const [nivel, setNivel] = useState<NivelUrgenta | ''>('');
+  const [status, setStatus] = useState<StatusCerere>('NOUA');
+  const [cautare, setCautare] = useState('');
+  const [sortCheie, setSortCheie] = useState<CheieSortare>('scor');
+  const [sortAsc, setSortAsc] = useState(false);
+  const [pagina, setPagina] = useState(0);
+
+  const [cereri, setCereri] = useState<CerereCoadaDto[]>([]);
+  const [incarca, setIncarca] = useState(true);
+  const [eroare, setEroare] = useState<string | null>(null);
+  const [mesaj, setMesaj] = useState<string | null>(null);
+
+  const incarcaCoada = useCallback(async () => {
+    try {
+      const lista = await getCoadaCereri({ judet: judet || undefined, nivel, status });
+      setCereri(lista);
+      setEroare(null);
+    } catch (err) {
+      setEroare(extrageMesajEroare(err));
+    } finally {
+      setIncarca(false);
+    }
+  }, [judet, nivel, status]);
+
+  useEffect(() => {
+    void getJudete().then(setJudete).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    setIncarca(true);
+    setPagina(0);
+    void incarcaCoada();
+    const timer = window.setInterval(() => void incarcaCoada(), 10000);
+    return () => window.clearInterval(timer);
+  }, [incarcaCoada]);
+
+  const handleSchimbaNivel = async (id: number, nivelNou: NivelUrgenta) => {
+    setMesaj(null);
+    setEroare(null);
+    try {
+      const actualizata = await schimbaNivelCerere(id, nivelNou);
+      setCereri((prev) => prev.map((c) => (c.id === id ? actualizata : c)));
+      setMesaj(`Nivelul cererii ${actualizata.codUrmarire} a fost schimbat în ${ETICHETE_NIVEL[nivelNou]}.`);
+    } catch (err) {
+      setEroare(extrageMesajEroare(err));
+    }
+  };
+
+  const filtrateSiOrdonate = useMemo(() => {
+    const q = cautare.trim().toLowerCase();
+    const filtrate = q
+      ? cereri.filter(
+          (c) =>
+            c.codUrmarire.toLowerCase().includes(q) ||
+            c.descriere.toLowerCase().includes(q) ||
+            c.adresa.toLowerCase().includes(q),
+        )
+      : cereri;
+
+    return [...filtrate].sort((a, b) => {
+      const dif = a[sortCheie] - b[sortCheie];
+      return sortAsc ? dif : -dif;
+    });
+  }, [cereri, cautare, sortCheie, sortAsc]);
+
+  const totalPagini = Math.max(1, Math.ceil(filtrateSiOrdonate.length / PE_PAGINA));
+  const paginaCurenta = Math.min(pagina, totalPagini - 1);
+  const randuri = filtrateSiOrdonate.slice(paginaCurenta * PE_PAGINA, (paginaCurenta + 1) * PE_PAGINA);
+
+  const toggleSort = (cheie: CheieSortare) => {
+    if (sortCheie === cheie) {
+      setSortAsc((v) => !v);
+    } else {
+      setSortCheie(cheie);
+      setSortAsc(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Coada de cereri</h1>
+          <p className="text-xs text-slate-500">
+            Ordonare dinamică după scorul de prioritate (actualizare automată la 10 s).
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void incarcaCoada()}
+          className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          Reîmprospătează
+        </button>
+      </div>
+
+      {/* Filtre */}
+      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
+        <input
+          type="search"
+          value={cautare}
+          onChange={(e) => {
+            setCautare(e.target.value);
+            setPagina(0);
+          }}
+          placeholder="Caută după cod, descriere sau adresă..."
+          className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+        />
+        <select
+          value={judet}
+          onChange={(e) => setJudet(e.target.value)}
+          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+        >
+          <option value="">Toate județele</option>
+          {judete.map((j) => (
+            <option key={j.id} value={j.cod}>
+              {j.nume} ({j.cod})
+            </option>
+          ))}
+        </select>
+        <select
+          value={nivel}
+          onChange={(e) => setNivel(e.target.value as NivelUrgenta | '')}
+          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+        >
+          <option value="">Toate nivelurile</option>
+          <option value="CRITIC">Critic</option>
+          <option value="RIDICAT">Ridicat</option>
+          <option value="MEDIU">Mediu</option>
+          <option value="SCAZUT">Scăzut</option>
+        </select>
+        <select
+          value={status}
+          onChange={(e) => setStatus(e.target.value as StatusCerere)}
+          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+        >
+          <option value="NOUA">Status: Nouă</option>
+          <option value="ALOCATA">Status: Alocată</option>
+          <option value="IN_LIVRARE">Status: În livrare</option>
+        </select>
+      </div>
+
+      {mesaj && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          {mesaj}
+        </div>
+      )}
+      {eroare && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>
+      )}
+
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+            <tr>
+              <th className="px-4 py-3">
+                <button type="button" onClick={() => toggleSort('scor')} className="font-semibold hover:text-slate-900">
+                  Scor {sortCheie === 'scor' ? (sortAsc ? '↑' : '↓') : ''}
+                </button>
+              </th>
+              <th className="px-4 py-3">Cerere & Descriere</th>
+              <th className="px-4 py-3">Urgență / AI</th>
+              <th className="px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('nrPersoane')}
+                  className="font-semibold hover:text-slate-900"
+                >
+                  Persoane {sortCheie === 'nrPersoane' ? (sortAsc ? '↑' : '↓') : ''}
+                </button>
+              </th>
+              <th className="px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('minuteAsteptare')}
+                  className="font-semibold hover:text-slate-900"
+                >
+                  Așteptare {sortCheie === 'minuteAsteptare' ? (sortAsc ? '↑' : '↓') : ''}
+                </button>
+              </th>
+              <th className="px-4 py-3 text-right">Acțiuni</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {incarca ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                  Se încarcă coada...
+                </td>
+              </tr>
+            ) : randuri.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                  Nu există cereri care să corespundă filtrelor.
+                </td>
+              </tr>
+            ) : (
+              randuri.map((c) => (
+                <tr key={c.id} className={c.nivelUrgenta === 'CRITIC' ? 'bg-red-50/60' : 'hover:bg-slate-50'}>
+                  <td className="px-4 py-3.5 align-top">
+                    <div className="text-lg font-extrabold text-slate-900">{c.scor.toFixed(1)}</div>
+                    <div className="text-xs font-semibold text-slate-500">{c.judetCod}</div>
+                  </td>
+                  <td className="max-w-md px-4 py-3.5 align-top">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-slate-900">{c.codUrmarire}</span>
+                      <BadgeStatusCerere status={c.status} />
+                      {c.grupDuplicatId && (
+                        <Link
+                          to="/coordonator/duplicate"
+                          className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:underline"
+                        >
+                          Posibil duplicat
+                        </Link>
+                      )}
+                    </div>
+                    <p className="mt-1 text-sm text-slate-800">{c.descriere}</p>
+                    <p className="mt-1 text-xs text-slate-500">{c.adresa}</p>
+                    {c.resurse && c.resurse.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {c.resurse.map((r) => (
+                          <span
+                            key={r.resursaId}
+                            className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700"
+                          >
+                            {r.nume}: {r.cantitate} {r.unitateMasura}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-3.5 align-top">
+                    <div className="flex flex-col items-start gap-1.5">
+                      <BadgeUrgenta nivel={c.nivelUrgenta} />
+                      <select
+                        aria-label={`Schimbă nivelul cererii ${c.codUrmarire}`}
+                        value={c.nivelUrgenta}
+                        onChange={(e) => void handleSchimbaNivel(c.id, e.target.value as NivelUrgenta)}
+                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                      >
+                        <option value="CRITIC">Critic</option>
+                        <option value="RIDICAT">Ridicat</option>
+                        <option value="MEDIU">Mediu</option>
+                        <option value="SCAZUT">Scăzut</option>
+                      </select>
+                      {c.nivelSugeratMl && (
+                        <BadgeSugestieAi nivel={c.nivelSugeratMl} incredere={c.increderePrognozaMl} />
+                      )}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3.5 align-top text-xs">
+                    <div className="font-semibold text-slate-900">{c.nrPersoane} pers.</div>
+                    {c.areVulnerabili && <div className="text-amber-700">• Vulnerabili</div>}
+                    {c.areRaniti && <div className="font-semibold text-red-700">• Răniți (PRIM AJUTOR)</div>}
+                  </td>
+                  <td className="px-4 py-3.5 align-top text-xs text-slate-700">
+                    <div>{formateazaMinute(c.minuteAsteptare)}</div>
+                    {c.timpEstimatMinute !== null && (
+                      <div className="mt-1 text-[11px] text-purple-700">
+                        Est. AI: {formateazaMinute(c.timpEstimatMinute)}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-3.5 text-right align-top">
+                    {c.status === 'NOUA' ? (
+                      <Link
+                        to={`/coordonator/alocare/${c.id}`}
+                        className="inline-block rounded-xl bg-red-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-800"
+                      >
+                        Alocă
+                      </Link>
+                    ) : (
+                      <span className="text-xs text-slate-400">În curs</span>
+                    )}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <Paginare
+        pagina={paginaCurenta}
+        totalPagini={totalPagini}
+        totalElemente={filtrateSiOrdonate.length}
+        onSchimba={setPagina}
+      />
+    </div>
+  );
+}

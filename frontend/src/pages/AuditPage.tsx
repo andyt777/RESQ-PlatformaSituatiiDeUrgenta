@@ -1,0 +1,222 @@
+import { useCallback, useEffect, useState } from 'react';
+import { getAuditAdmin, getUtilizatoriAdmin } from '../api/endpoints';
+import { extrageMesajEroare } from '../api/client';
+import { Paginare } from '../components/Badge';
+import type { JurnalAuditDto, PaginaDto, TipActiune, UtilizatorDto } from '../types/api';
+import { formateazaData } from '../utils/format';
+
+const ACTIUNI: TipActiune[] = [
+  'CONFIRMARE_ALOCARE',
+  'MODIFICARE_ALOCARE',
+  'MISCARE_STOC',
+  'SCHIMBARE_NIVEL',
+  'UNIRE_DUPLICATE',
+  'PORNIRE_MISIUNE',
+  'FINALIZARE_MISIUNE',
+  'COD_CONFIRMARE_GRESIT',
+  'DEBLOCARE_MISIUNE',
+  'CREARE_ADAPOST',
+  'EDITARE_ADAPOST',
+  'ADMINISTRARE_UTILIZATOR',
+];
+
+function formateazaJson(detalii: string | null): string {
+  if (!detalii) return '—';
+  try {
+    return JSON.stringify(JSON.parse(detalii), null, 2);
+  } catch {
+    return detalii;
+  }
+}
+
+export function AuditPage() {
+  const [utilizatori, setUtilizatori] = useState<UtilizatorDto[]>([]);
+  const [utilizatorId, setUtilizatorId] = useState<number | ''>('');
+  const [actiune, setActiune] = useState<TipActiune | ''>('');
+  const [de, setDe] = useState('');
+  const [pana, setPana] = useState('');
+  const [pagina, setPagina] = useState(0);
+
+  const [date, setDate] = useState<PaginaDto<JurnalAuditDto> | null>(null);
+  const [expandatId, setExpandatId] = useState<number | null>(null);
+  const [incarca, setIncarca] = useState(true);
+  const [eroare, setEroare] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getUtilizatoriAdmin().then(setUtilizatori).catch(() => {});
+  }, []);
+
+  const incarcaAudit = useCallback(async () => {
+    setIncarca(true);
+    try {
+      const raspuns = await getAuditAdmin({
+        utilizator: utilizatorId,
+        actiune,
+        de: de || undefined,
+        pana: pana || undefined,
+        pagina,
+        dimensiune: 20,
+      });
+      setDate(raspuns);
+      setEroare(null);
+    } catch (err) {
+      setEroare(extrageMesajEroare(err));
+    } finally {
+      setIncarca(false);
+    }
+  }, [utilizatorId, actiune, de, pana, pagina]);
+
+  useEffect(() => {
+    void incarcaAudit();
+  }, [incarcaAudit]);
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Jurnal de audit</h1>
+        <p className="text-sm text-slate-600">
+          Evidență imuabilă a tuturor acțiunilor critice din platformă.
+        </p>
+      </div>
+
+      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
+        <select
+          value={utilizatorId}
+          onChange={(e) => {
+            setUtilizatorId(e.target.value ? Number(e.target.value) : '');
+            setPagina(0);
+          }}
+          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+        >
+          <option value="">Toți utilizatorii</option>
+          {utilizatori.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.nume} ({u.rol})
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={actiune}
+          onChange={(e) => {
+            setActiune(e.target.value as TipActiune | '');
+            setPagina(0);
+          }}
+          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+        >
+          <option value="">Toate acțiunile</option>
+          {ACTIUNI.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </select>
+
+        <input
+          type="date"
+          aria-label="De la data"
+          value={de}
+          onChange={(e) => {
+            setDe(e.target.value);
+            setPagina(0);
+          }}
+          className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+        />
+
+        <input
+          type="date"
+          aria-label="Până la data"
+          value={pana}
+          onChange={(e) => {
+            setPana(e.target.value);
+            setPagina(0);
+          }}
+          className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+        />
+      </div>
+
+      {eroare && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>
+      )}
+
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+            <tr>
+              <th className="px-4 py-3">Data</th>
+              <th className="px-4 py-3">Utilizator</th>
+              <th className="px-4 py-3">Acțiune</th>
+              <th className="px-4 py-3">Entitate</th>
+              <th className="px-4 py-3">Detalii</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {incarca ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                  Se încarcă jurnalul...
+                </td>
+              </tr>
+            ) : !date || date.continut.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                  Nu există intrări pentru filtrele selectate.
+                </td>
+              </tr>
+            ) : (
+              date.continut.map((j) => {
+                const deschis = expandatId === j.id;
+                return (
+                  <tr key={j.id} className="align-top hover:bg-slate-50">
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">{formateazaData(j.data)}</td>
+                    <td className="px-4 py-3 text-xs font-medium text-slate-800">
+                      {j.utilizatorNume ?? 'Sistem'}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
+                        {j.actiune}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                      {j.entitate}
+                      {j.entitateId !== null ? ` #${j.entitateId}` : ''}
+                    </td>
+                    <td className="max-w-md px-4 py-3 text-xs">
+                      {j.detalii ? (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => setExpandatId(deschis ? null : j.id)}
+                            className="font-medium text-indigo-700 hover:underline"
+                          >
+                            {deschis ? 'Ascunde JSON' : 'Vezi detalii'}
+                          </button>
+                          {deschis && (
+                            <pre className="mt-2 max-h-48 overflow-auto rounded-lg bg-slate-900 p-2.5 text-[11px] text-slate-100">
+                              {formateazaJson(j.detalii)}
+                            </pre>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {date && (
+        <Paginare
+          pagina={date.pagina}
+          totalPagini={date.totalPagini}
+          totalElemente={date.totalElemente}
+          onSchimba={setPagina}
+        />
+      )}
+    </div>
+  );
+}

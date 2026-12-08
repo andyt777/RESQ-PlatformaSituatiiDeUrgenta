@@ -6,16 +6,21 @@ import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import ro.upb.resq.model.dto.DisponibilitateRequest;
 import ro.upb.resq.model.dto.FinalizareManualaRequest;
 import ro.upb.resq.model.dto.FinalizareRequest;
 import ro.upb.resq.model.dto.MisiuneDto;
+import ro.upb.resq.model.dto.RezultatActiuneOfflineDto;
+import ro.upb.resq.model.dto.SincronizareRequest;
 import ro.upb.resq.model.dto.UtilizatorDto;
 import ro.upb.resq.service.MisiuneService;
+import ro.upb.resq.service.SincronizareService;
 import ro.upb.resq.service.VoluntarService;
 
 import java.util.List;
@@ -27,13 +32,23 @@ public class MisiuneController {
 
     private final MisiuneService misiuneService;
     private final VoluntarService voluntarService;
+    private final SincronizareService sincronizareService;
 
-    public MisiuneController(MisiuneService misiuneService, VoluntarService voluntarService) {
+    public MisiuneController(MisiuneService misiuneService, VoluntarService voluntarService,
+                             SincronizareService sincronizareService) {
         this.misiuneService = misiuneService;
         this.voluntarService = voluntarService;
+        this.sincronizareService = sincronizareService;
     }
 
     // ---------------------------------------------------------------- voluntar
+
+    @GetMapping("/voluntari/profil")
+    @PreAuthorize("hasRole('VOLUNTAR')")
+    @Operation(summary = "Profilul și disponibilitatea voluntarului logat")
+    public UtilizatorDto profil() {
+        return voluntarService.profilCurent();
+    }
 
     @GetMapping("/voluntari/misiuni")
     @PreAuthorize("hasRole('VOLUNTAR')")
@@ -47,6 +62,13 @@ public class MisiuneController {
     @Operation(summary = "Voluntarul își schimbă disponibilitatea")
     public UtilizatorDto disponibilitate(@Valid @RequestBody DisponibilitateRequest cerere) {
         return voluntarService.schimbaDisponibilitatea(cerere.getDisponibil());
+    }
+
+    @PostMapping("/voluntari/sincronizare")
+    @PreAuthorize("hasRole('VOLUNTAR')")
+    @Operation(summary = "Sincronizează în ordine acțiunile făcute offline de voluntar")
+    public List<RezultatActiuneOfflineDto> sincronizeaza(@Valid @RequestBody SincronizareRequest cerere) {
+        return sincronizareService.sincronizeaza(cerere.getActiuni());
     }
 
     @PutMapping("/misiuni/{id}/pornire")
@@ -64,6 +86,14 @@ public class MisiuneController {
     }
 
     // ---------------------------------------------------------------- coordonator
+
+    @GetMapping("/voluntari")
+    @PreAuthorize("hasAnyRole('COORDONATOR', 'ADMIN')")
+    @Operation(summary = "Lista voluntarilor (filtrabilă după județ și disponibilitate)")
+    public List<UtilizatorDto> voluntari(@RequestParam(required = false) String judet,
+                                         @RequestParam(required = false) Boolean disponibil) {
+        return voluntarService.lista(judet, disponibil);
+    }
 
     @PutMapping("/misiuni/{id}/deblocare")
     @PreAuthorize("hasRole('COORDONATOR')")
