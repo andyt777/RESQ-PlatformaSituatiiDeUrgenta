@@ -375,3 +375,36 @@ export interface MetriciMlResponse {
     baseline: { descriere: string; precizie: number; recall: number; f1: number };
   };
 }
+
+export interface ResursaDistribuitaDto {
+  resursaId: number;
+  resursaNume: string;
+  tipResursa: string;
+  unitateMasura: string;
+  cantitateDistribuita: number;
+}
+
+export interface OcupareAdapostDto {
+  id: number;
+  nume: string;
+  judetCod: string;
+  ocupare: number;
+  capacitate: number;
+  gradOcupare: number;
+}
+
+export interface RaportDto {
+  judetCod: string;
+  judetNume: string;
+  de: string;
+  pana: string;
+  cereriPrimite: number;
+  cereriRezolvate: number;
+  timpMediuRezolvareMinute: number | null;
+  gradMediuOcupare: number;
+  cereriPeNivel: Record<NivelUrgenta, number>;
+  resurseDistribuite: ResursaDistribuitaDto[];
+  adaposturi: OcupareAdapostDto[];
+  stocuriPeJudete: Record<string, number>;
+  totalElementeRaportate: number;
+}

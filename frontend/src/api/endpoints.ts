@@ -20,6 +20,7 @@ import type {
   NivelUrgenta,
   PaginaDto,
   PropunereAlocareDto,
+  RaportDto,
   ReantrenareRezultatDto,
   ResursaDto,
   RezultatActiuneOfflineDto,
@@ -194,3 +195,35 @@ export const getMlCorecturi = (nefolosite = true) =>
 
 export const reantreneazaUrgentaApi = () =>
   api.post<ReantrenareRezultatDto>('/ml/reantrenare/urgenta').then((r) => r.data);
+
+// ---- Rapoarte ----
+
+export const getRaport = (params: { judet?: string; de?: string; pana?: string }) => {
+  const query: Record<string, string> = {};
+  if (params.judet) query.judet = params.judet;
+  if (params.de) query.de = params.de;
+  if (params.pana) query.pana = params.pana;
+  return api.get<RaportDto>('/rapoarte', { params: query }).then((r) => r.data);
+};
+
+export const descarcaRaportCsv = async (params: { judet?: string; de?: string; pana?: string }) => {
+  const query: Record<string, string> = {};
+  if (params.judet) query.judet = params.judet;
+  if (params.de) query.de = params.de;
+  if (params.pana) query.pana = params.pana;
+  const response = await api.get<Blob>('/rapoarte/csv', {
+    params: query,
+    responseType: 'blob',
+  });
+  const dispozitie = String(response.headers['content-disposition'] || '');
+  const match = /filename="?([^"]+)"?/i.exec(dispozitie);
+  const numeFisier = match?.[1] ?? `raport-resq-${params.judet || 'toate'}.csv`;
+  const url = window.URL.createObjectURL(response.data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = numeFisier;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+};

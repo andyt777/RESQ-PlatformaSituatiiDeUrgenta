@@ -1,0 +1,63 @@
+nume: Incendiu de vegetație și zone locuite
+descriere: Incendiu cu fum dens la marginea localităților, evacuări preventive și nevoi de prim ajutor, apă și kituri de igienă.
+
+zona_implicita:
+  latitudine: 46.7712
+  longitudine: 23.6236
+  raza_km: 11.0
+
+centre_judete:
+  CJ: [46.7712, 23.6236]
+  GL: [45.4353, 28.0080]
+  B: [44.4268, 26.1025]
+
+distributie_urgenta:
+  CRITIC: 0.30
+  RIDICAT: 0.32
+  MEDIU: 0.25
+  SCAZUT: 0.13
+
+resurse_tipice:
+  - nume: Apă potabilă
+    min: 10
+    max: 40
+  - nume: Trusă de prim ajutor
+    min: 1
+    max: 4
+  - nume: Paracetamol
+    min: 1
+    max: 4
+  - nume: Kit de igienă
+    min: 2
+    max: 8
+  - nume: Pătură
+    min: 2
+    max: 8
+
+strazi:
+  - Str. Pădurii nr. 9
+  - Str. Dealului nr. 33
+  - Calea Florești nr. 72
+  - Str. Făgetului nr. 18
+  - Str. Livezii nr. 5
+
+sabloane:
+  CRITIC:
+    - "Incendiu activ lângă locuință, fum dens în bloc și persoane blocate cu dificultăți respiratorii."
+    - "Focul a ajuns la anexe, persoană cu arsuri și intoxicație cu fum, solicităm prim ajutor imediat."
+    - "Flăcări aproape de casă, bătrân inconștient din cauza fumului dens, intervenție de urgență."
+  RIDICAT:
+    - "Fum puternic pe toată strada, familie cu copii evacuată preventiv fără apă potabilă și medicamente."
+    - "Acoperiș afectat de scântei, șase persoane au nevoie rapidă de apă potabilă și trusă medicală."
+  MEDIU:
+    - "Evacuați preventiv la căminul cultural, nu sunt răniți, avem nevoie de apă și conserve."
+    - "Zona de margine fără curent din cauza incendiului, solicităm alimente și apă îmbuteliată."
+  SCAZUT:
+    - "Solicităm pături și kituri de igienă pentru familiile relocate temporar, situația este stabilă."
+    - "Necesar de produse de igienă și pături curate, nu există urgențe medicale."
+
+perechi_duplicate:
+  - - "Incendiu de vegetatie pe strada Padurii, fum dens langa case, solicitam apa potabila si prim ajutor."
+    - "Fum dens de la incendiu pe strada Padurii langa locuinte, avem nevoie de prim ajutor si apa potabila."
+  - - "Flacari aproape de case pe strada Dealului, familie evacuata cere urgent apa si trusa medicala."
+    - "Incendiu activ pe strada Dealului langa case, persoane evacuate solicita apa si trusa medicala."

@@ -22,4 +22,15 @@ public interface MiscareStocRepository extends JpaRepository<MiscareStoc, Long> 
     List<MiscareStoc> findIesiriDupa(@Param("stocIds") Collection<Long> stocIds,
                                      @Param("tip") TipMiscare tip,
                                      @Param("deLa") LocalDateTime deLa);
+
+    /** Mișcările de distribuire (IESIRE) dintr-o perioadă (opțional pe județ), pentru rapoarte (SPEC 6.9). */
+    @Query("select m from MiscareStoc m join fetch m.stoc s join fetch s.resursa join fetch s.adapost a join fetch a.judet "
+            + "where m.tip = :tip "
+            + "and (:judetCod is null or upper(a.judet.cod) = :judetCod) "
+            + "and m.data >= :de and m.data < :panaExclusiv "
+            + "order by m.data desc")
+    List<MiscareStoc> findIesiriPentruRaport(@Param("tip") TipMiscare tip,
+                                             @Param("judetCod") String judetCod,
+                                             @Param("de") LocalDateTime de,
+                                             @Param("panaExclusiv") LocalDateTime panaExclusiv);
 }

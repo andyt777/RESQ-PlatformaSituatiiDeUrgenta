@@ -2,92 +2,93 @@
 
 [![CI](https://github.com/andyt777/RESQ-PlatformaSituatiiDeUrgenta/actions/workflows/ci.yml/badge.svg)](https://github.com/andyt777/RESQ-PlatformaSituatiiDeUrgenta/actions/workflows/ci.yml)
 
-Aplicație web pentru coordonarea resurselor în situații de urgență (adăposturi, stocuri, voluntari, cereri de ajutor).
-Proiect semestrial Java — UPB, FIIR. Specificația completă: [SPEC.md](SPEC.md).
+Aplicație web pentru coordonarea resurselor în situații de urgență (inundații, incendii, cutremure): centralizează pe județe adăposturile, stocurile, voluntarii și cererile de ajutor, prioritizează cererile printr-un scor dinamic, propune alocări optime și oferă predicții ML, mod offline PWA pentru voluntari, rapoarte cu export CSV și simulator de scenarii.
 
-> **Stare:** Etapa 3 (Logica principală) — backend complet pentru fluxul de bază: autentificare JWT pe roluri, coada după scor, alocarea, ciclul de viață al misiunii cu finalizare pe cod, alerte, limită de rată, captcha, jurnal de audit. Frontend-ul vine în Etapa 4.
+Proiect semestrial **Programare Java** — UPB, FIIR. Specificația completă: [SPEC.md](SPEC.md).
+
+> **Stare:** Complet (Etapele 1–6 implementate) — Backend Spring Boot 3, Frontend React + TypeScript PWA, Serviciu ML FastAPI + scikit-learn, Rapoarte & CSV, Simulator de scenarii și CI complet pe GitHub Actions.
 
 ## Structură
 
-```
+```text
 resq/
-├── backend/        Java 21, Spring Boot 3.5, Maven, PostgreSQL + Flyway
-├── frontend/       (Etapa 4) React + TypeScript, Vite
-├── ml-service/     (Etapa 5) Python, FastAPI, scikit-learn
-├── simulator/      (Etapa 6) scriptul de scenarii
+├── backend/        Java 21, Spring Boot 3.5, Maven, PostgreSQL + Flyway, Swagger
+├── frontend/       React + TypeScript, Vite, Tailwind CSS, Leaflet, Recharts, PWA + IndexedDB
+├── ml-service/     Python 3.11+, FastAPI, scikit-learn (4 modele + reantrenare + metrici)
+├── simulator/      Python, simulator de scenarii live (inundatie, cutremur, incendiu)
+├── .github/workflows/ci.yml
 └── docker-compose.yml
 ```
 
-## Pornire
+## Pornire completă (Docker Compose)
 
-1. Copiază configurarea și completează valorile (parola bazei, secretul JWT):
+1. Copiază configurarea și completează valorile din `.env` (parola bazei, secretul JWT, profilul `dev` sau `demo`):
    ```bash
    cp .env.example .env
    ```
-2. Pornește baza de date și backend-ul:
+2. Pornește toate cele 4 containere (`db`, `ml`, `backend`, `frontend`):
    ```bash
-   docker compose up --build db backend
+   docker compose up --build
    ```
-   Flyway creează schema la prima pornire, iar în profilul `dev` se încarcă datele de test.
+   Flyway creează schema la prima pornire (`V1`–`V5`), în profilurile `dev`/`demo` se încarcă datele de test, iar imaginea `ml` antrenează modelele determinist la build.
 
 > **Profilul se alege explicit** (`SPRING_PROFILES_ACTIVE` din `.env`: `dev` sau `demo`). Nu există profil implicit,
-> pentru că `dev` și `demo` creează conturi cu parolele publice de mai jos: nu le porni pe o mașină accesibilă din rețea.
-> Fără profil, aplicația pornește fără date de test și cere obligatoriu `JWT_SECRET`.
+> pentru că `dev` și `demo` creează conturi cu parole publice de test: nu le porni pe o mașină expusă în rețea.
 
-Backend-ul ascultă pe `http://localhost:8080`. Documentația interactivă a API-ului (Swagger) este la
-`http://localhost:8080/swagger-ui.html`.
+### Adrese locale
+- **Aplicația Web (Frontend PWA):** http://localhost:5173
+- **API Backend & Swagger UI:** http://localhost:8080/swagger-ui.html
+- **Serviciu ML (FastAPI docs):** http://localhost:8000/docs
 
-### Autentificare
-
-`POST /api/auth/login` cu `{"email": "...", "parola": "..."}` întoarce un JWT. Celelalte cereri îl trimit în antetul
-`Authorization: Bearer <token>`. În Swagger: butonul **Authorize**, apoi lipești tokenul.
-
-Secretul JWT vine din `JWT_SECRET` (minim 32 de caractere). Doar în profilul `dev`, dacă lipsește, se generează unul
-temporar la pornire (tokenurile nu mai sunt valide după o repornire).
-
-### Endpoint-uri
-
-Lista completă, cu rolurile, este în [SPEC.md, secțiunea 6.8](SPEC.md) și în Swagger. Pe scurt:
-
-| Cine | Ce poate face |
-|---|---|
-| public | `POST /api/cereri` (cu captcha), `GET /api/cereri/{cod}`, `GET /api/captcha`, `GET /api/judete`, `GET /api/resurse`, `POST /api/auth/login` |
-| COORDONATOR | coada (`GET /api/cereri/coada`), nivel, alocare (propunere + confirmare), duplicate, stocuri și mișcări, alerte, deblocarea / finalizarea manuală a misiunilor |
-| VOLUNTAR | misiunile proprii, pornire, finalizare cu codul de confirmare, disponibilitate |
-| ADMIN | conturi, județe, adăposturi, jurnalul de audit (`GET /api/admin/audit`, filtrabil și paginat) |
-
-Erorile au mereu forma `{ "eroare": "...", "mesaj": "...", "timestamp": "..." }`
-(400 validare, 401 neautentificat, 403 rol nepermis, 404 inexistent, 409 conflict de reguli, 429 prea multe cereri).
-
-### Protecția formularului public
-
-- **Limită de rată pe IP:** 5 cereri / 10 minute la `POST /api/cereri`; limite proprii pentru urmărire, captcha și login.
-- **Captcha aritmetic propriu:** valabil 5 minute, o singură folosire.
-- **Câmp capcană** (`website`), ascuns în formular.
-- În profilul `demo` limita și captcha-ul sunt oprite, pentru simulator (`application-demo.yml`).
-
-### Teste
-
-```bash
-cd backend
-mvn verify
-```
-
-Testele rulează pe H2 (modul de compatibilitate PostgreSQL), cu aceleași migrări Flyway: teste unitare (JUnit 5 +
-Mockito), teste de controller (MockMvc), accesul pe roluri (401/403), limita de rată (429), concurența pe stocuri și
-un flux complet cetățean → coordonator → voluntar, care verifică și că fiecare acțiune auditată ajunge în jurnal.
+*(Aplicația funcționează complet și fără serviciul ML: poți testa oricând cu `docker compose stop ml`.)*
 
 ## Conturi de test (profilurile `dev` și `demo`)
 
 | Rol | Email | Parolă |
 |---|---|---|
-| ADMIN | admin@resq.ro | `Admin123!` |
-| COORDONATOR | coordonator@resq.ro | `Coord123!` |
-| VOLUNTAR | voluntar@resq.ro (și voluntar2…voluntar7@resq.ro) | `Volunt123!` |
+| ADMIN | `admin@resq.ro` | `Admin123!` |
+| COORDONATOR | `coordonator@resq.ro` | `Coord123!` |
+| VOLUNTAR | `voluntar@resq.ro` (și `voluntar2`…`voluntar7@resq.ro`) | `Volunt123!` |
 
-Cererile de test au codul de confirmare `123456`, ca fluxul de finalizare a misiunii să poată fi demonstrat.
-Aceste conturi există doar în datele de test; nu le folosi într-un mediu real.
+Cererile preîncărcate de test au codul de confirmare **`123456`**, ca fluxul de finalizare a misiunii să poată fi demonstrat imediat. Aceste conturi există doar în datele de test.
 
-## Date simulate
+## Demonstrație live cu simulatorul de scenarii
 
-Toate datele de antrenare pentru modelele ML sunt **simulate** (generate cu un seed fix), nu provin din situații reale.
+Simulatorul trimite cereri reale prin API-ul backendului (inclusiv ~10% duplicate intenționate) și, cu `--voluntari`, pornește și finalizează misiunile alocate cu codul corect de confirmare.
+
+1. Setează `SPRING_PROFILES_ACTIVE=demo` în `.env` (dezactivează limita de rată și captcha pentru demonstrație) și repornește backend-ul:
+   ```bash
+   docker compose up --build
+   ```
+2. Instalează dependențele simulatorului și rulează scenariul:
+   ```bash
+   pip install -r simulator/requirements.txt
+   python simulator/ruleaza.py --scenariu inundatie --judet GL --durata 10 --rata 6 --voluntari --seed 42
+   ```
+   Scenarii disponibile în `simulator/scenarii/`: `inundatie`, `cutremur`, `incendiu`.
+   Deschide dashboard-ul (`http://localhost:5173/coordonator`) ca să urmărești cererile, duplicatele, alocările și alertele actualizându-se live la fiecare 10 secunde.
+
+## Funcționalități cheie
+
+- **Public (`/cerere`, `/urmarire`):** formular pe 4 pași cu hartă Leaflet / GPS, protecție anti-abuz (limită de rată pe IP, captcha aritmetic propriu, câmp capcană `website`), generare cod urmărire (`RQ-XXXXX`) și cod de confirmare (6 cifre, stocat doar BCrypt).
+- **Coordonator (`/coordonator`, `/coordonator/coada`, `/coordonator/alocare/:id`, `/coordonator/duplicate`, `/adaposturi`, `/stocuri/:id`, `/rapoarte`):** coadă ordonată dinamic după scor, alocare optimă (distanță Haversine + abilități voluntar), blocări concurente, alerte de prag / epuizare / misiuni blocate, rapoarte Recharts și export CSV scris manual cu `BufferedWriter` și `DateTimeFormatter`.
+- **Voluntar PWA offline (`/voluntar`):** aplicație instalabilă (`vite-plugin-pwa`), cache local în IndexedDB (`idb`), pornire și finalizare misiuni cu cod și fără conexiune, sincronizare automată idempotentă (`POST /api/voluntari/sincronizare`) la reconectare.
+- **Admin (`/admin`, `/admin/audit`, `/ml`):** administrare utilizatori/roluri/județe, jurnal de audit imuabil filtrabil și paginat, metrici ML + matrice de confuzie + reantrenare din corecturile coordonatorilor.
+- **Autentificare & Securitate:** JWT stateless cu invalidare instantanee la schimbarea parolei/rolului (`versiuneToken`), autorizare pe roluri (`@PreAuthorize`), fără secrete în cod.
+
+## Date simulate ML
+
+Toate datele de antrenare pentru modelele de Machine Learning (prognoza consumului de stoc, clasificarea urgenței din text, estimarea timpului de rezolvare și evaluarea detectării duplicatelor) sunt **simulate** (generate determinist cu un seed fix în `ml-service/training/genereaza_date.py`), nu provin din situații reale. Predicțiile apar în interfață etichetate explicit ca **Sugestie AI**, iar deciziile finale aparțin coordonatorului.
+
+## Rularea testelor
+
+```bash
+# Backend (Java 21, JUnit 5, Mockito, MockMvc, Flyway pe H2)
+cd backend && mvn -B verify
+
+# Frontend (ESLint, TypeScript, Vite build + PWA)
+cd frontend && npm ci && npm run lint && npm run build
+
+# Serviciu ML (Python, antrenare rapidă + pytest)
+cd ml-service && pip install -r requirements.txt && python -m training.antreneaza --rapid && pytest -v
+```

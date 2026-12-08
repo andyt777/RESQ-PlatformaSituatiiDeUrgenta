@@ -1,0 +1,65 @@
+nume: Cutremur major
+descriere: Seism urban cu clădiri avariate, persoane blocate sau rănite, pene de curent și nevoie de prim ajutor și adăpostire.
+
+zona_implicita:
+  latitudine: 44.4268
+  longitudine: 26.1025
+  raza_km: 10.0
+
+centre_judete:
+  B: [44.4268, 26.1025]
+  GL: [45.4353, 28.0080]
+  CJ: [46.7712, 23.6236]
+
+distributie_urgenta:
+  CRITIC: 0.35
+  RIDICAT: 0.30
+  MEDIU: 0.25
+  SCAZUT: 0.10
+
+resurse_tipice:
+  - nume: Trusă de prim ajutor
+    min: 1
+    max: 4
+  - nume: Paracetamol
+    min: 1
+    max: 5
+  - nume: Apă potabilă
+    min: 10
+    max: 35
+  - nume: Pătură
+    min: 3
+    max: 12
+  - nume: Conserve
+    min: 5
+    max: 20
+
+strazi:
+  - Bd. Unirii nr. 24
+  - Str. Lipscani nr. 19
+  - Calea Moșilor nr. 88
+  - Str. Mihai Eminescu nr. 53
+  - Bd. Iuliu Maniu nr. 104
+  - Șos. Colentina nr. 41
+
+sabloane:
+  CRITIC:
+    - "Casă prăbușită parțial după cutremur, persoană prinsă sub dărâmături și sângerează abundent."
+    - "Bloc avariat sever, persoană inconștientă pe casa scării, nevoie imediată de prim ajutor și salvare."
+    - "Perete prăbușit în apartament, doi răniți cu fracturi, nu putem deschide ușa blocată."
+  RIDICAT:
+    - "Clădire cu fisuri grave, locatari evacuați în stradă cu copii mici, fără apă și medicamente."
+    - "Pană majoră de curent și apă după seism, vârstnici imobilizați au nevoie de medicamente și provizii."
+    - "Scară de bloc nesigură, zece persoane așteaptă în parc fără pături și apă potabilă."
+  MEDIU:
+    - "Suntem în siguranță în curtea școlii, avem nevoie de apă potabilă, conserve și pâine."
+    - "Alimentarea cu gaze și apă este oprită preventiv, solicităm pachete alimentare pentru două zile."
+  SCAZUT:
+    - "Solicităm pături groase și produse de igienă pentru centrul temporar din parc."
+    - "Completare stoc de kituri de igienă și pături, fără persoane rănite."
+
+perechi_duplicate:
+  - - "Bloc avariat pe bulevardul Unirii dupa cutremur, locatari evacuati cer trusa de prim ajutor si apa potabila."
+    - "Cutremur pe bulevardul Unirii, bloc cu avarii, persoane evacuate au nevoie de prim ajutor si apa potabila."
+  - - "Cladire prabusita partial pe Calea Mosilor, persoane blocate si raniti, solicitam interventie imediata."
+    - "Pe Calea Mosilor o cladire s-a prabusit partial dupa seism, oameni blocati si raniti cer salvare imediata."

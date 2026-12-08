@@ -1,68 +1,94 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { getAdaposturi, getCoadaCereri, getJudete } from '../api/endpoints';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { descarcaRaportCsv, getJudete, getRaport } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
-import type { AdapostDto, CerereCoadaDto, JudetDto, NivelUrgenta } from '../types/api';
-import { ETICHETE_NIVEL } from '../utils/format';
+import type { JudetDto, NivelUrgenta, RaportDto } from '../types/api';
+import { ETICHETE_NIVEL, formateazaMinute } from '../utils/format';
+
+function dataIso(offsetZile: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetZile);
+  return d.toISOString().slice(0, 10);
+}
 
 export function RapoartePage() {
   const [judete, setJudete] = useState<JudetDto[]>([]);
   const [judet, setJudet] = useState('GL');
-  const [de, setDe] = useState('');
-  const [pana, setPana] = useState('');
+  const [de, setDe] = useState(() => dataIso(-30));
+  const [pana, setPana] = useState(() => dataIso(0));
 
-  const [adaposturi, setAdaposturi] = useState<AdapostDto[]>([]);
-  const [cereriActive, setCereriActive] = useState<CerereCoadaDto[]>([]);
+  const [raport, setRaport] = useState<RaportDto | null>(null);
   const [incarca, setIncarca] = useState(true);
+  const [exporta, setExporta] = useState(false);
   const [eroare, setEroare] = useState<string | null>(null);
 
   useEffect(() => {
     void getJudete().then(setJudete).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    let activ = true;
+  const incarcaRaport = useCallback(async () => {
     setIncarca(true);
-    const cod = judet || undefined;
-    Promise.all([
-      getAdaposturi(cod),
-      getCoadaCereri({ judet: cod, status: 'NOUA' }),
-      getCoadaCereri({ judet: cod, status: 'ALOCATA' }),
-      getCoadaCereri({ judet: cod, status: 'IN_LIVRARE' }),
-    ])
-      .then(([ad, noi, alocate, livrare]) => {
-        if (!activ) return;
-        setAdaposturi(ad);
-        setCereriActive([...noi, ...alocate, ...livrare]);
-        setEroare(null);
-      })
-      .catch((err) => {
-        if (activ) setEroare(extrageMesajEroare(err));
-      })
-      .finally(() => {
-        if (activ) setIncarca(false);
+    try {
+      const date = await getRaport({
+        judet: judet || undefined,
+        de: de || undefined,
+        pana: pana || undefined,
       });
-    return () => {
-      activ = false;
-    };
-  }, [judet]);
+      setRaport(date);
+      setEroare(null);
+    } catch (err) {
+      setEroare(extrageMesajEroare(err));
+    } finally {
+      setIncarca(false);
+    }
+  }, [judet, de, pana]);
+
+  useEffect(() => {
+    void incarcaRaport();
+  }, [incarcaRaport]);
+
+  const handleExportCsv = async () => {
+    setExporta(true);
+    setEroare(null);
+    try {
+      await descarcaRaportCsv({
+        judet: judet || undefined,
+        de: de || undefined,
+        pana: pana || undefined,
+      });
+    } catch (err) {
+      setEroare(extrageMesajEroare(err, 'Nu s-a putut descărca fișierul CSV.'));
+    } finally {
+      setExporta(false);
+    }
+  };
 
   const dateUrgenta = useMemo(() => {
+    if (!raport) return [];
     const nivele: NivelUrgenta[] = ['CRITIC', 'RIDICAT', 'MEDIU', 'SCAZUT'];
     return nivele.map((n) => ({
       nivel: ETICHETE_NIVEL[n],
-      cereri: cereriActive.filter((c) => c.nivelUrgenta === n).length,
+      cereri: raport.cereriPeNivel[n] ?? 0,
     }));
-  }, [cereriActive]);
+  }, [raport]);
+
+  const dateResurse = useMemo(
+    () =>
+      (raport?.resurseDistribuite ?? []).map((r) => ({
+        resursa: r.resursaNume.length > 16 ? `${r.resursaNume.slice(0, 16)}…` : r.resursaNume,
+        cantitate: r.cantitateDistribuita,
+      })),
+    [raport],
+  );
 
   const dateAdaposturi = useMemo(
     () =>
-      adaposturi.map((a) => ({
+      (raport?.adaposturi ?? []).map((a) => ({
         nume: a.nume.length > 18 ? `${a.nume.slice(0, 18)}…` : a.nume,
         ocupare: a.ocupare,
         capacitate: a.capacitate,
       })),
-    [adaposturi],
+    [raport],
   );
 
   return (
@@ -71,11 +97,21 @@ export function RapoartePage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Rapoarte operaționale</h1>
           <p className="text-sm text-slate-600">
-            Situația adăposturilor și distribuția cererilor active pe județ.
+            Indicatori pe județ și perioadă, resurse distribuite, grad de ocupare și export CSV.
           </p>
         </div>
+
+        <button
+          type="button"
+          disabled={exporta || incarca}
+          onClick={() => void handleExportCsv()}
+          className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+        >
+          {exporta ? 'Se generează CSV...' : 'Descarcă raport CSV'}
+        </button>
       </div>
 
+      {/* Filtre */}
       <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3">
         <div>
           <label className="block text-xs font-semibold text-slate-600" htmlFor="rap-judet">
@@ -121,52 +157,159 @@ export function RapoartePage() {
         </div>
       </div>
 
-      <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
-        Exportul CSV complet și statisticile istorice pe perioadă (<code>/api/rapoarte</code> și{' '}
-        <code>/api/rapoarte/csv</code>) se conectează în Etapa 6. Graficele de mai jos afișează datele live curente.
-      </div>
-
       {eroare && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>
       )}
 
-      {incarca ? (
+      {incarca || !raport ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Se încarcă datele pentru grafice...
+          Se generează raportul...
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-bold text-slate-900">Cereri active după nivel de urgență</h2>
-            <div className="mt-4 h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={dateUrgenta}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="nivel" fontSize={12} />
-                  <YAxis allowDecimals={false} fontSize={12} />
-                  <Tooltip />
-                  <Bar dataKey="cereri" fill="#b91c1c" radius={[6, 6, 0, 0]} name="Cereri active" />
-                </BarChart>
-              </ResponsiveContainer>
+        <>
+          {/* Indicatori cheie */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="text-xs font-semibold uppercase text-slate-500">Cereri primite</div>
+              <div className="mt-2 text-3xl font-extrabold text-slate-900">{raport.cereriPrimite}</div>
+              <div className="mt-1 text-xs text-slate-500">
+                {raport.judetNume} ({raport.de} → {raport.pana})
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 shadow-sm">
+              <div className="text-xs font-semibold uppercase text-emerald-800">Cereri rezolvate</div>
+              <div className="mt-2 text-3xl font-extrabold text-emerald-900">{raport.cereriRezolvate}</div>
+              <div className="mt-1 text-xs text-emerald-800">
+                Rată rezolvare:{' '}
+                {raport.cereriPrimite > 0 ? Math.round((raport.cereriRezolvate / raport.cereriPrimite) * 100) : 0}%
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="text-xs font-semibold uppercase text-slate-500">Timp mediu rezolvare</div>
+              <div className="mt-2 text-3xl font-extrabold text-slate-900">
+                {raport.timpMediuRezolvareMinute !== null
+                  ? formateazaMinute(Math.round(raport.timpMediuRezolvareMinute))
+                  : '—'}
+              </div>
+              <div className="mt-1 text-xs text-slate-500">Calculat pentru cererile finalizate</div>
+            </div>
+
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-5 shadow-sm">
+              <div className="text-xs font-semibold uppercase text-amber-800">Grad mediu ocupare</div>
+              <div className="mt-2 text-3xl font-extrabold text-amber-900">
+                {(raport.gradMediuOcupare * 100).toFixed(1)}%
+              </div>
+              <div className="mt-1 text-xs text-amber-800">{raport.adaposturi.length} adăposturi în raport</div>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-bold text-slate-900">Ocupare vs. capacitate adăposturi</h2>
-            <div className="mt-4 h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={dateAdaposturi}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="nume" fontSize={11} />
-                  <YAxis allowDecimals={false} fontSize={12} />
-                  <Tooltip />
-                  <Bar dataKey="ocupare" fill="#d97706" radius={[6, 6, 0, 0]} name="Ocupare" />
-                  <Bar dataKey="capacitate" fill="#cbd5e1" radius={[6, 6, 0, 0]} name="Capacitate" />
-                </BarChart>
-              </ResponsiveContainer>
+          {/* Grafice */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-bold text-slate-900">Cereri primite după nivel de urgență</h2>
+              <div className="mt-4 h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={dateUrgenta}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis dataKey="nivel" fontSize={12} />
+                    <YAxis allowDecimals={false} fontSize={12} />
+                    <Tooltip />
+                    <Bar dataKey="cereri" fill="#b91c1c" radius={[6, 6, 0, 0]} name="Cereri" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-bold text-slate-900">Resurse distribuite în perioadă (IEȘIRI)</h2>
+              {dateResurse.length === 0 ? (
+                <div className="flex h-64 items-center justify-center text-sm text-slate-500">
+                  Nicio distribuire înregistrată în intervalul selectat.
+                </div>
+              ) : (
+                <div className="mt-4 h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={dateResurse}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="resursa" fontSize={11} />
+                      <YAxis allowDecimals={false} fontSize={12} />
+                      <Tooltip />
+                      <Bar dataKey="cantitate" fill="#0f766e" radius={[6, 6, 0, 0]} name="Cantitate distribuită" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
+              <h2 className="text-base font-bold text-slate-900">Ocupare vs. capacitate adăposturi</h2>
+              <div className="mt-4 h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={dateAdaposturi}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis dataKey="nume" fontSize={11} />
+                    <YAxis allowDecimals={false} fontSize={12} />
+                    <Tooltip />
+                    <Legend />
+                    <Bar dataKey="ocupare" fill="#d97706" radius={[6, 6, 0, 0]} name="Ocupare" />
+                    <Bar dataKey="capacitate" fill="#cbd5e1" radius={[6, 6, 0, 0]} name="Capacitate" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           </div>
-        </div>
+
+          {/* Tabel detalii resurse distribuite & stocuri pe județe */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-bold text-slate-900">Detalii resurse distribuite</h2>
+              <div className="mt-3 overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+                  <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                    <tr>
+                      <th className="px-3 py-2">Resursă</th>
+                      <th className="px-3 py-2">Tip</th>
+                      <th className="px-3 py-2 text-right">Distribuit</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {raport.resurseDistribuite.length === 0 ? (
+                      <tr>
+                        <td colSpan={3} className="px-3 py-4 text-center text-xs text-slate-500">
+                          Fără mișcări de ieșire în această perioadă.
+                        </td>
+                      </tr>
+                    ) : (
+                      raport.resurseDistribuite.map((r) => (
+                        <tr key={r.resursaId}>
+                          <td className="px-3 py-2 font-medium text-slate-900">{r.resursaNume}</td>
+                          <td className="px-3 py-2 text-xs text-slate-500">{r.tipResursa}</td>
+                          <td className="px-3 py-2 text-right font-bold text-slate-900">
+                            {r.cantitateDistribuita} {r.unitateMasura}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-bold text-slate-900">Stocuri cumulate pe județe</h2>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {Object.entries(raport.stocuriPeJudete).map(([cod, total]) => (
+                  <div key={cod} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
+                    <span className="font-mono font-bold text-slate-900">{cod}</span>:{' '}
+                    <span className="font-semibold text-slate-700">{total} unități</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );

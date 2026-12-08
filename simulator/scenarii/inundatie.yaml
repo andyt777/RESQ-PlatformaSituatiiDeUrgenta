@@ -1,0 +1,71 @@
+nume: Inundație severă
+descriere: Viitură rapidă cu curți și drumuri inundate, gospodării izolate și nevoie crescută de apă potabilă și alimente.
+
+zona_implicita:
+  latitudine: 45.4353
+  longitudine: 28.0080
+  raza_km: 12.0
+
+centre_judete:
+  GL: [45.4353, 28.0080]
+  B: [44.4268, 26.1025]
+  CJ: [46.7712, 23.6236]
+
+distributie_urgenta:
+  CRITIC: 0.25
+  RIDICAT: 0.35
+  MEDIU: 0.28
+  SCAZUT: 0.12
+
+resurse_tipice:
+  - nume: Apă potabilă
+    min: 6
+    max: 30
+  - nume: Conserve
+    min: 4
+    max: 20
+  - nume: Pâine ambalată
+    min: 2
+    max: 12
+  - nume: Pătură
+    min: 2
+    max: 8
+  - nume: Trusă de prim ajutor
+    min: 1
+    max: 3
+  - nume: Kit de igienă
+    min: 2
+    max: 6
+
+strazi:
+  - Str. Dunării nr. 14
+  - Str. Principală nr. 45, Pechea
+  - Str. Digului nr. 8, Șendreni
+  - Str. Portului nr. 22
+  - Calea Brăilei nr. 112
+  - Str. Siretului nr. 31, Tulucești
+
+sabloane:
+  CRITIC:
+    - "Apa crește rapid în casă, persoane blocate pe acoperiș, avem nevoie urgentă de intervenție și prim ajutor."
+    - "Viitură majoră, bătrân imobilizat și persoană rănită în locuință, drumul este complet blocat."
+    - "Inundație severă, apa depășește un metru în camere, copil cu dificultăți respiratorii, solicităm salvare imediată."
+  RIDICAT:
+    - "Apa a intrat în curte și subsol, familie cu copii mici fără apă potabilă și alimente."
+    - "Gospodărie izolată de noroi și viitură, vârstnici fără medicamente și apă."
+    - "Alimentarea cu apă este întreruptă în tot cartierul, avem nevoie urgentă de apă potabilă și conserve."
+  MEDIU:
+    - "Curtea este inundată parțial, nu sunt răniți, dar avem nevoie de apă potabilă, pâine și conserve."
+    - "Stocul de alimente ajunge doar până diseară, accesul auto este posibil pe strada laterală."
+    - "Familie evacuată temporar la vecini, solicităm pachete cu alimente și apă îmbuteliată."
+  SCAZUT:
+    - "Solicităm pături uscate și kituri de igienă pentru persoanele cazate în sala de sport."
+    - "Avem nevoie de produse de igienă personală și pături suplimentare, nu este urgență medicală."
+
+perechi_duplicate:
+  - - "Apa a intrat in curte pe strada Dunarii, familie blocata cu nevoie urgenta de apa potabila si conserve."
+    - "Inundatie pe strada Dunarii, apa in curte, familie cere urgent apa potabila si conserve."
+  - - "Pod rupt la intrarea in satul Pechea, zece persoane izolate cer apa potabila si paine."
+    - "Satul Pechea izolat dupa ruperea podului, persoane blocate au nevoie de apa potabila si paine."
+  - - "Viitura puternica pe strada Digului, apa creste rapid in curte, solicitam trusa de prim ajutor si evacuare."
+    - "Strada Digului inundata de viitura, apa creste in curte, avem nevoie de prim ajutor si evacuare."
