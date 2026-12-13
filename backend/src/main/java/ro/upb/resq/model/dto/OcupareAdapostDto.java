@@ -13,6 +13,8 @@ public class OcupareAdapostDto implements Serializable {
 
     private Long id;
     private String nume;
+    /** Eticheta dată de entitate prin interfața Raportabil (setată de RaportService, folosită în CSV). */
+    private String eticheta;
     private String judetCod;
     private int ocupare;
     private int capacitate;
@@ -46,6 +48,14 @@ public class OcupareAdapostDto implements Serializable {
 
     public void setNume(String nume) {
         this.nume = nume;
+    }
+
+    public String getEticheta() {
+        return eticheta;
+    }
+
+    public void setEticheta(String eticheta) {
+        this.eticheta = eticheta;
     }
 
     public String getJudetCod() {

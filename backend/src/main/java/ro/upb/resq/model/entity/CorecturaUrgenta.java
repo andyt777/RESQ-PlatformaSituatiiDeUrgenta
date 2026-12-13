@@ -17,8 +17,8 @@ import java.time.LocalDateTime;
 
 /**
  * Exemplu etichetat real: nivelul ales de coordonator când diferă de sugestia ML.
- * Datele nu se modifică după creare; singura schimbare permisă este marcarea
- * ca folosită la antrenare (8.6).
+ * Cât timp NU a fost folosită la antrenare, o nouă schimbare de nivel pe aceeași cerere
+ * actualizează eticheta (o cerere = un singur exemplu). După antrenare devine imuabilă (8.6).
  */
 @Entity
 @Table(name = "corectura_urgenta")
@@ -36,10 +36,10 @@ public class CorecturaUrgenta {
     private NivelUrgenta nivelSugerat;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "nivel_corectat", nullable = false, length = 10, updatable = false)
+    @Column(name = "nivel_corectat", nullable = false, length = 10)
     private NivelUrgenta nivelCorectat;
 
-    @Column(nullable = false, updatable = false)
+    @Column(nullable = false)
     private LocalDateTime data;
 
     @Column(name = "folosita_la_antrenare", nullable = false)
@@ -50,7 +50,7 @@ public class CorecturaUrgenta {
     private CerereAjutor cerere;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "utilizator_id", nullable = false, updatable = false)
+    @JoinColumn(name = "utilizator_id", nullable = false)
     private Utilizator utilizator;
 
     protected CorecturaUrgenta() {
@@ -65,6 +65,16 @@ public class CorecturaUrgenta {
         this.utilizator = utilizator;
         this.data = LocalDateTime.now();
         this.folositaLaAntrenare = false;
+    }
+
+    /** Coordonatorul s-a răzgândit înainte de reantrenare: păstrăm ultima lui alegere. */
+    public void reeticheteaza(NivelUrgenta nivelCorectatNou, Utilizator autor) {
+        if (folositaLaAntrenare) {
+            throw new IllegalStateException("Corectura a fost deja folosită la antrenare și nu se mai modifică.");
+        }
+        this.nivelCorectat = nivelCorectatNou;
+        this.utilizator = autor;
+        this.data = LocalDateTime.now();
     }
 
     public void marcheazaFolositaLaAntrenare() {

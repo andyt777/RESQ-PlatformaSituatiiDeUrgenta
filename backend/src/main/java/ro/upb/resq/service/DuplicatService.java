@@ -4,8 +4,14 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import ro.upb.resq.exception.ResursaInexistentaException;
 import ro.upb.resq.exception.TranzitieInvalidaException;
 import ro.upb.resq.ml.GrupDuplicatMlDto;
@@ -14,63 +20,105 @@ import ro.upb.resq.model.dto.CerereCoadaDto;
 import ro.upb.resq.model.dto.DuplicatRequest;
 import ro.upb.resq.model.dto.GrupDuplicatDto;
 import ro.upb.resq.model.entity.CerereAjutor;
+import ro.upb.resq.model.entity.DuplicatRespins;
 import ro.upb.resq.model.entity.GrupDuplicat;
 import ro.upb.resq.model.enums.StatusCerere;
 import ro.upb.resq.model.enums.TipActiune;
 import ro.upb.resq.repository.CerereAjutorRepository;
+import ro.upb.resq.repository.DuplicatRespinsRepository;
 import ro.upb.resq.repository.GrupDuplicatRepository;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static ro.upb.resq.service.AuditService.detalii;
 
 /**
  * Grupurile de posibile duplicate (SPEC 8.5). Le propune serviciul ML;
  * nimic nu se unește automat: coordonatorul confirmă sau respinge.
+ * O respingere este definitivă: perechile respinse nu mai sunt propuse niciodată împreună.
  */
 @Service
 public class DuplicatService {
 
     private static final Logger log = LoggerFactory.getLogger(DuplicatService.class);
 
+    /** Câte cereri trimitem cel mult la ML (limita serviciului este 500). */
+    static final int MAX_CERERI_DETECTIE = 200;
+    /** Doar cererile din ultimele 48 de ore pot fi duplicate ale unei cereri noi. */
+    static final Duration FEREASTRA_DETECTIE = Duration.ofHours(48);
+
     private final GrupDuplicatRepository grupuri;
     private final CerereAjutorRepository cereri;
+    private final DuplicatRespinsRepository respinse;
     private final MlClient mlClient;
     private final EntityManager entityManager;
     private final PrioritateService prioritate;
     private final AuditService audit;
     private final Clock clock;
+    /**
+     * Tranzacții NOI (REQUIRES_NEW): detectarea rulează după commit-ul cererii, când resursele
+     * tranzacției vechi sunt încă legate de fir; cu REQUIRED ne-am „alătura” unei tranzacții încheiate.
+     */
+    private final TransactionTemplate citireNoua;
+    private final TransactionTemplate scriereNoua;
 
-    public DuplicatService(GrupDuplicatRepository grupuri, CerereAjutorRepository cereri, MlClient mlClient,
-                           EntityManager entityManager, PrioritateService prioritate, AuditService audit, Clock clock) {
+    public DuplicatService(GrupDuplicatRepository grupuri, CerereAjutorRepository cereri,
+                           DuplicatRespinsRepository respinse, MlClient mlClient, EntityManager entityManager,
+                           PrioritateService prioritate, AuditService audit,
+                           PlatformTransactionManager transactionManager, Clock clock) {
         this.grupuri = grupuri;
         this.cereri = cereri;
+        this.respinse = respinse;
         this.mlClient = mlClient;
         this.entityManager = entityManager;
         this.prioritate = prioritate;
         this.audit = audit;
         this.clock = clock;
+        this.citireNoua = new TransactionTemplate(transactionManager);
+        this.citireNoua.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.citireNoua.setReadOnly(true);
+        this.scriereNoua = new TransactionTemplate(transactionManager);
+        this.scriereNoua.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /**
-     * Apelează serviciul ML pentru cererile NOUA din județ și creează GrupDuplicat pentru
-     * perechile/grupurile detectate care nu sunt deja grupate (SPEC 8.5).
+     * Trimite la ML cele mai recente (max. 200) cereri NOUA din județ din ultimele 48 de ore și
+     * creează GrupDuplicat pentru grupurile detectate (SPEC 8.5). Trei pași: citire (tranzacție scurtă),
+     * apel ML (fără tranzacție), scriere (tranzacție scurtă, cu starea recitită din bază).
      */
-    @Transactional
     public void detecteazaPentruJudet(Long judetId) {
-        List<CerereAjutor> noi = cereri.findByJudetIdAndStatus(judetId, StatusCerere.NOUA);
-        if (noi.size() < 2) {
+        List<Map<String, Object>> payload = citireNoua.execute(status -> construiestePayload(judetId));
+        if (payload == null || payload.size() < 2) {
             return;
         }
-        Map<Long, CerereAjutor> dupaId = new HashMap<>();
-        List<Map<String, Object>> payload = noi.stream().map(c -> {
-            dupaId.put(c.getId(), c);
+        List<GrupDuplicatMlDto> detectate = mlClient.detecteazaDuplicate(payload);
+        if (detectate.isEmpty()) {
+            return;
+        }
+        log.debug("Serviciul ML a propus {} grupuri de duplicate în județul {}.", detectate.size(), judetId);
+        scriereNoua.executeWithoutResult(status -> salveazaGrupuri(detectate));
+    }
+
+    private List<Map<String, Object>> construiestePayload(Long judetId) {
+        LocalDateTime deLa = LocalDateTime.now(clock).minus(FEREASTRA_DETECTIE);
+        Specification<CerereAjutor> recenteNoi = (c, q, cb) -> cb.and(
+                cb.equal(c.get("judet").get("id"), judetId),
+                cb.equal(c.get("status"), StatusCerere.NOUA),
+                cb.greaterThanOrEqualTo(c.<LocalDateTime>get("dataCreare"), deLa));
+        PageRequest celeMaiNoi = PageRequest.of(0, MAX_CERERI_DETECTIE,
+                Sort.by(Sort.Order.desc("dataCreare"), Sort.Order.desc("id")));
+        return cereri.findAll(recenteNoi, celeMaiNoi).getContent().stream().map(c -> {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", c.getId());
             item.put("latitudine", c.getLatitudine());
@@ -79,45 +127,63 @@ public class DuplicatService {
             item.put("descriere", c.getDescriere());
             return item;
         }).toList();
+    }
 
-        List<GrupDuplicatMlDto> detectate;
-        try {
-            detectate = mlClient.detecteazaDuplicate(payload);
-        } catch (RuntimeException ex) {
-            log.warn("Detectarea duplicatelor prin ML a eșuat: {}", ex.getMessage());
+    /** Rulează în tranzacția de scriere: cererile se recitesc, deci statusul și grupul sunt actuale. */
+    private void salveazaGrupuri(List<GrupDuplicatMlDto> detectate) {
+        Set<Long> toateIds = detectate.stream()
+                .flatMap(g -> g.getCereriIds().stream())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (toateIds.isEmpty()) {
             return;
         }
+        Map<Long, CerereAjutor> dupaId = new HashMap<>();
+        cereri.findAllById(toateIds).forEach(c -> dupaId.put(c.getId(), c));
+        Set<String> perechiRespinse = respinse.findIntre(toateIds).stream()
+                .map(DuplicatRespins::cheie)
+                .collect(Collectors.toSet());
 
         for (GrupDuplicatMlDto gMl : detectate) {
             List<CerereAjutor> candidate = gMl.getCereriIds().stream()
+                    .distinct()
                     .map(dupaId::get)
                     .filter(c -> c != null && c.getStatus() == StatusCerere.NOUA)
                     .toList();
             if (candidate.size() < 2) {
                 continue;
             }
-            // Dacă există deja un grup nerezolvat pe una dintre cereri, atașăm doar cererile noi negrupate
+            // Dacă există deja un grup nerezolvat pe una dintre cereri, atașăm doar cererile noi negrupate.
             GrupDuplicat existent = candidate.stream()
                     .map(CerereAjutor::getGrupDuplicat)
                     .filter(g -> g != null && !g.esteRezolvat())
                     .findFirst()
                     .orElse(null);
 
-            if (existent != null) {
-                candidate.stream()
-                        .filter(c -> c.getGrupDuplicat() == null)
-                        .forEach(existent::adaugaCerere);
-            } else {
-                List<CerereAjutor> negrupate = candidate.stream()
-                        .filter(c -> c.getGrupDuplicat() == null)
-                        .toList();
-                if (negrupate.size() >= 2) {
-                    GrupDuplicat nou = new GrupDuplicat();
-                    negrupate.forEach(nou::adaugaCerere);
-                    grupuri.save(nou);
+            List<CerereAjutor> membri = new ArrayList<>(existent == null ? List.of() : existent.getCereri());
+            List<CerereAjutor> deAdaugat = new ArrayList<>();
+            for (CerereAjutor c : candidate) {
+                if (c.getGrupDuplicat() == null && compatibila(c, membri, perechiRespinse)) {
+                    membri.add(c);
+                    deAdaugat.add(c);
                 }
             }
+
+            if (existent != null) {
+                deAdaugat.forEach(existent::adaugaCerere);
+            } else if (deAdaugat.size() >= 2) {
+                GrupDuplicat nou = new GrupDuplicat();
+                deAdaugat.forEach(nou::adaugaCerere);
+                grupuri.save(nou);
+            }
         }
+    }
+
+    /**
+     * O cerere intră în grup doar dacă nu formează o pereche respinsă cu niciun membru existent.
+     * Astfel un grup complet respins nu se mai propune, iar dintr-un grup mixt dispar doar perechile respinse.
+     */
+    static boolean compatibila(CerereAjutor cerere, List<CerereAjutor> membri, Set<String> perechiRespinse) {
+        return membri.stream().noneMatch(m -> perechiRespinse.contains(DuplicatRespins.cheie(m.getId(), cerere.getId())));
     }
 
     @Transactional(readOnly = true)
@@ -150,12 +216,35 @@ public class DuplicatService {
         }
     }
 
+    /** Grupul se desface, iar fiecare pereche din el se ține minte ca „nu sunt duplicate”. */
     private void respinge(GrupDuplicat grup) {
-        List<Long> ids = grup.getCereri().stream().map(CerereAjutor::getId).toList();
+        List<Long> ids = grup.getCereri().stream().map(CerereAjutor::getId).sorted().toList();
+        inregistreazaPerechiRespinse(ids);
         grup.elibereazaCereri();
         grupuri.delete(grup);
         audit.inregistreaza(TipActiune.UNIRE_DUPLICATE, "GrupDuplicat", grup.getId(),
                 detalii("rezultat", "RESPINSA", "cereri", ids));
+    }
+
+    private void inregistreazaPerechiRespinse(List<Long> ids) {
+        if (ids.size() < 2) {
+            return;
+        }
+        Set<String> existente = respinse.findIntre(ids).stream()
+                .map(DuplicatRespins::cheie)
+                .collect(Collectors.toSet());
+        LocalDateTime acum = LocalDateTime.now(clock);
+        List<DuplicatRespins> noi = new ArrayList<>();
+        for (int i = 0; i < ids.size(); i++) {
+            for (int j = i + 1; j < ids.size(); j++) {
+                if (!existente.contains(DuplicatRespins.cheie(ids.get(i), ids.get(j)))) {
+                    noi.add(new DuplicatRespins(ids.get(i), ids.get(j), acum));
+                }
+            }
+        }
+        if (!noi.isEmpty()) {
+            respinse.saveAll(noi);
+        }
     }
 
     /** Cererea aleasă rămâne în coadă; celelalte devin DUPLICAT. */

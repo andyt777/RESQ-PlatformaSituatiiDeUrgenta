@@ -26,6 +26,13 @@ spring:
 
 server:
   port: 8080
+  # In spatele nginx: IP-ul real al clientului vine din X-Forwarded-For (nginx il SUPRASCRIE cu $remote_addr).
+  # Tomcat (RemoteIpValve) accepta antetul doar de la proxy-uri din retele private / loopback, ca un client
+  # direct sa nu-si poata falsifica IP-ul (limitarea de rata foloseste request.getRemoteAddr()).
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: "10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|192\\.168\\.\\d{1,3}\\.\\d{1,3}|172\\.(1[6-9]|2[0-9]|3[0-1])\\.\\d{1,3}\\.\\d{1,3}|127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|0:0:0:0:0:0:0:1|::1"
 
 resq:
   jwt:
@@ -44,5 +51,11 @@ resq:
     durata-captcha: 5m
   ml:
     base-url: ${ML_BASE_URL:http://localhost:8000}
-    timeout: 2s
+    # Predictiile sunt pe calea cererii cetateanului: asteptam putin, apoi continuam fara ML.
+    connect-timeout: 500ms
+    read-timeout: 2s
+    # Reantrenarea e lenta si o porneste doar adminul; are client HTTP separat.
+    reantrenare-timeout: 120s
+    # Secret partajat cu serviciul ML (antet X-Internal-Token); gol = antetul nu se trimite.
+    token: ${ML_INTERNAL_TOKEN:}
     activ: true

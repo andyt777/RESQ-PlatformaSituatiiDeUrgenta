@@ -2,7 +2,8 @@ package ro.upb.resq.service;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import ro.upb.resq.ml.MlClient;
 import ro.upb.resq.ml.PredictieStocRezultatDto;
 import ro.upb.resq.model.entity.MiscareStoc;
@@ -23,44 +24,63 @@ import java.util.Map;
 
 /**
  * Calculează prognoza consumului de stoc prin serviciul ML (SPEC 6.7 & 8.2)
- * și generează alerte PROGNOZA_EPUIZARE când zileRamase < 2.
+ * și generează alerte PROGNOZA_EPUIZARE când zileRamase &lt; 2.
+ *
+ * <p>Apelul HTTP către ML NU se face într-o tranzacție: o tranzacție deschisă ar ține ocupată
+ * o conexiune din pool (și eventuale blocări) cât timp așteptăm rețeaua.
  */
 @Service
 public class PrognozaStocService {
 
     public static final double PRAG_ZILE_EPUIZARE = 2.0;
     private static final int ZILE_ISTORIC = 14;
+    /** Limita serviciului ML pentru un lot (contract: stocuri &lt;= 2000). */
+    static final int LOT_MAXIM_ML = 2000;
 
     private final StocRepository stocuri;
     private final MiscareStocRepository miscari;
     private final MlClient mlClient;
     private final AlertaService alerte;
+    private final TransactionTemplate tranzactie;
+    private final TransactionTemplate citire;
     private final Clock clock;
 
-    public PrognozaStocService(StocRepository stocuri, MiscareStocRepository miscari,
-                               MlClient mlClient, AlertaService alerte, Clock clock) {
+    public PrognozaStocService(StocRepository stocuri, MiscareStocRepository miscari, MlClient mlClient,
+                               AlertaService alerte, PlatformTransactionManager transactionManager, Clock clock) {
         this.stocuri = stocuri;
         this.miscari = miscari;
         this.mlClient = mlClient;
         this.alerte = alerte;
+        this.tranzactie = new TransactionTemplate(transactionManager);
+        this.citire = new TransactionTemplate(transactionManager);
+        this.citire.setReadOnly(true);
         this.clock = clock;
     }
 
-    /** Returnează map stocId -> zileRamase estimate de ML (gol dacă ML nu răspunde). */
-    @Transactional(readOnly = true)
+    /**
+     * Returnează map stocId -&gt; zileRamase estimate de ML. Stocurile fără prognoză (ML oprit,
+     * istoric doar cu zerouri, răspuns null) lipsesc din map.
+     *
+     * <p>Nu se apelează din interiorul unei tranzacții. Stocurile primite trebuie să aibă resursa
+     * și adăpostul deja încărcate (ex. {@link StocRepository#findToateCuDetalii()}).
+     */
     public Map<Long, Double> estimeazaZileRamase(List<Stoc> listaStocuri) {
         if (listaStocuri == null || listaStocuri.isEmpty()) {
             return Map.of();
         }
         LocalDate azi = LocalDate.now(clock);
-        LocalDateTime deLa = azi.minusDays(ZILE_ISTORIC - 1).atStartOfDay();
         List<Long> stocIds = listaStocuri.stream().map(Stoc::getId).toList();
-        Map<Long, double[]> istoricPeStoc = construiesteIstoric(stocIds, deLa, azi);
+        // Tranzacție scurtă, doar pentru citire: m.getStoc().getId() are nevoie de sesiune deschisă.
+        Map<Long, double[]> istoricPeStoc = citire.execute(status -> construiesteIstoric(stocIds, azi));
 
         int ziSaptamana = azi.getDayOfWeek().getValue() - 1; // 0 = luni .. 6 = duminică
         List<Map<String, Object>> intrari = new ArrayList<>();
         for (Stoc stoc : listaStocuri) {
-            double[] zilnic = istoricPeStoc.getOrDefault(stoc.getId(), new double[ZILE_ISTORIC]);
+            double[] zilnic = istoricPeStoc.get(stoc.getId());
+            if (zilnic == null) {
+                // Nicio ieșire în ultimele 14 zile complete: nu există consum din care să prognozăm.
+                continue;
+            }
             List<Double> listaZilnica = new ArrayList<>(ZILE_ISTORIC);
             for (double v : zilnic) {
                 listaZilnica.add(v);
@@ -77,38 +97,54 @@ public class PrognozaStocService {
         }
 
         Map<Long, Double> rezultat = new HashMap<>();
-        for (PredictieStocRezultatDto p : mlClient.prognozeazaStocuri(intrari)) {
-            if (p.getStocId() != null) {
-                rezultat.put(p.getStocId(), p.getZileRamase());
+        for (int de = 0; de < intrari.size(); de += LOT_MAXIM_ML) {
+            List<Map<String, Object>> lot = intrari.subList(de, Math.min(intrari.size(), de + LOT_MAXIM_ML));
+            for (PredictieStocRezultatDto p : mlClient.prognozeazaStocuri(lot)) {
+                if (p.getStocId() != null && p.arePrognoza()) {
+                    rezultat.put(p.getStocId(), p.getZileRamase());
+                }
             }
         }
         return rezultat;
     }
 
-    /** Job programat o dată pe oră (SPEC 6.7): creează alerte PROGNOZA_EPUIZARE dacă zileRamase < 2. */
+    /**
+     * Job programat o dată pe oră (SPEC 6.7): creează alerte PROGNOZA_EPUIZARE dacă zileRamase &lt; 2.
+     * Citirea și scrierea sunt tranzacții scurte; apelul ML se face între ele, fără tranzacție.
+     */
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT2M")
-    @Transactional
     public void verificaPrognozeSiGenereazaAlerte() {
-        List<Stoc> toate = stocuri.findToateCuDetalii();
+        List<Stoc> toate = stocuri.findToateCuDetalii(); // join fetch pe resursă și adăpost
         if (toate.isEmpty()) {
             return;
         }
         Map<Long, Double> prognoze = estimeazaZileRamase(toate);
-        for (Stoc stoc : toate) {
-            Double zile = prognoze.get(stoc.getId());
-            if (zile != null && zile < PRAG_ZILE_EPUIZARE) {
-                alerte.prognozaEpuizare(stoc, zile);
-            }
+        List<Stoc> deAlertat = toate.stream()
+                .filter(s -> {
+                    Double zile = prognoze.get(s.getId());
+                    return zile != null && zile < PRAG_ZILE_EPUIZARE;
+                })
+                .toList();
+        if (deAlertat.isEmpty()) {
+            return;
         }
+        // Stocurile sunt detașate, dar au resursa și adăpostul încărcate; alerta le referă doar prin id.
+        tranzactie.executeWithoutResult(status ->
+                deAlertat.forEach(stoc -> alerte.prognozaEpuizare(stoc, prognoze.get(stoc.getId()))));
     }
 
-    private Map<Long, double[]> construiesteIstoric(List<Long> stocIds, LocalDateTime deLa, LocalDate azi) {
+    /**
+     * Ieșirile pe ultimele 14 zile COMPLETE (de la azi-14 până ieri inclusiv). Ziua curentă e
+     * parțială și ar trage în jos media, deci nu intră în istoric. Indexul 13 = ieri.
+     */
+    private Map<Long, double[]> construiesteIstoric(List<Long> stocIds, LocalDate azi) {
+        LocalDateTime deLa = azi.minusDays(ZILE_ISTORIC).atStartOfDay();
         Map<Long, double[]> rezultat = new HashMap<>();
         List<MiscareStoc> iesiri = miscari.findIesiriDupa(stocIds, TipMiscare.IESIRE, deLa);
         for (MiscareStoc m : iesiri) {
             long zileInUrma = ChronoUnit.DAYS.between(m.getData().toLocalDate(), azi);
-            if (zileInUrma >= 0 && zileInUrma < ZILE_ISTORIC) {
-                int idx = (int) (ZILE_ISTORIC - 1 - zileInUrma);
+            if (zileInUrma >= 1 && zileInUrma <= ZILE_ISTORIC && m.getCantitate() > 0) {
+                int idx = (int) (ZILE_ISTORIC - zileInUrma);
                 rezultat.computeIfAbsent(m.getStoc().getId(), id -> new double[ZILE_ISTORIC])[idx] += m.getCantitate();
             }
         }

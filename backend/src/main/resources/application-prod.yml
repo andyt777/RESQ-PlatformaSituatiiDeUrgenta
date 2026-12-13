@@ -1,0 +1,19 @@
+# Profilul prod: fara date de test, protectiile formularului public pornite si documentatia API oprita.
+# Se activeaza cu SPRING_PROFILES_ACTIVE=prod. DataInitializer nu ruleaza in acest profil.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    ro.upb.resq: INFO
+
+resq:
+  jwt:
+    # In productie JWT_SECRET este obligatoriu; fara el aplicatia nu porneste.
+    permite-secret-temporar: false
+  protectie:
+    limita-activa: true
+    captcha-activ: true

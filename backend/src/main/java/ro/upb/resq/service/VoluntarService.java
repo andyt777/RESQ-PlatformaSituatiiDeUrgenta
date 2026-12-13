@@ -10,7 +10,6 @@ import ro.upb.resq.repository.MisiuneRepository;
 import ro.upb.resq.repository.VoluntarRepository;
 import ro.upb.resq.security.UtilizatorCurent;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
@@ -40,10 +39,7 @@ public class VoluntarService {
     @Transactional(readOnly = true)
     public List<UtilizatorDto> lista(String judetCod, Boolean disponibil) {
         String cod = judetCod == null || judetCod.isBlank() ? null : judetCod.strip().toUpperCase(Locale.ROOT);
-        return voluntari.findToateCuDetalii().stream()
-                .filter(v -> cod == null || v.getJudet().getCod().equalsIgnoreCase(cod))
-                .filter(v -> disponibil == null || v.isDisponibil() == disponibil)
-                .sorted(Comparator.comparing(v -> v.getUtilizator().getNume()))
+        return voluntari.findFiltrati(cod, disponibil).stream()
                 .map(v -> UtilizatorDto.din(v.getUtilizator(), v))
                 .toList();
     }

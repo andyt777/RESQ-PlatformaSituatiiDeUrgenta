@@ -38,13 +38,15 @@ import java.util.List;
 public class SecurityConfig {
 
     private static final String[] RUTE_PUBLICE_GET = {
-            "/api/captcha", "/api/judete", "/api/resurse", "/api/cereri/RQ-*", "/api/cereri/rq-*",
-            "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**"};
+            "/api/captcha", "/api/judete", "/api/resurse", "/api/cereri/RQ-*", "/api/cereri/rq-*"};
+    /** Documentația API: publică doar cât timp springdoc e pornit (oprit în profilul prod). */
+    private static final String[] RUTE_DOCUMENTATIE = {"/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**"};
     private static final String[] RUTE_PUBLICE_POST = {"/api/auth/login", "/api/cereri"};
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtUtil jwtUtil, RateLimiter rateLimiter,
-                                                   UtilizatorRepository utilizatori, ObjectMapper json)
+                                                   UtilizatorRepository utilizatori, ObjectMapper json,
+                                                   @Value("${springdoc.api-docs.enabled:true}") boolean documentatieActiva)
             throws Exception {
         http
                 // Fără cookie-uri de sesiune → CSRF nu se aplică; tokenul vine explicit în antet.
@@ -53,12 +55,16 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(reguli -> reguli
-                        .requestMatchers(HttpMethod.GET, RUTE_PUBLICE_GET).permitAll()
-                        .requestMatchers(HttpMethod.POST, RUTE_PUBLICE_POST).permitAll()
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/error").permitAll()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(reguli -> {
+                    if (documentatieActiva) {
+                        reguli.requestMatchers(HttpMethod.GET, RUTE_DOCUMENTATIE).permitAll();
+                    }
+                    reguli.requestMatchers(HttpMethod.GET, RUTE_PUBLICE_GET).permitAll()
+                            .requestMatchers(HttpMethod.POST, RUTE_PUBLICE_POST).permitAll()
+                            .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                            .requestMatchers("/error").permitAll()
+                            .anyRequest().authenticated();
+                })
                 .exceptionHandling(erori -> erori
                         .authenticationEntryPoint((cerere, raspuns, ex) -> scrieEroare(raspuns, json,
                                 HttpServletResponse.SC_UNAUTHORIZED, "Neautentificat",

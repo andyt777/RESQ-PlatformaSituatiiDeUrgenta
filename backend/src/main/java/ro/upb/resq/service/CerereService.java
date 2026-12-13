@@ -2,13 +2,18 @@ package ro.upb.resq.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import ro.upb.resq.exception.CaptchaInvalidException;
 import ro.upb.resq.exception.ResursaInexistentaException;
 import ro.upb.resq.exception.TranzitieInvalidaException;
 import ro.upb.resq.ml.MlClient;
+import ro.upb.resq.ml.PredictieTimpDto;
+import ro.upb.resq.ml.PredictieUrgentaDto;
 import ro.upb.resq.model.dto.CerereCoadaDto;
 import ro.upb.resq.model.dto.CerereCreataDto;
 import ro.upb.resq.model.dto.CerereRequest;
@@ -33,6 +38,7 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static ro.upb.resq.service.AuditService.detalii;
 
@@ -60,14 +66,16 @@ public class CerereService {
     private final AuditService audit;
     private final UtilizatorCurent utilizatorCurent;
     private final MlClient mlClient;
-    private final DuplicatService duplicatService;
+    private final ApplicationEventPublisher evenimente;
+    private final TransactionTemplate tranzactie;
     private final Clock clock;
 
     public CerereService(CerereAjutorRepository cereri, JudetRepository judete, ResursaRepository resurse,
                          CorecturaUrgentaRepository corecturi, VoluntarRepository voluntari,
                          GeneratorCoduri generator, PasswordEncoder encoder, CaptchaService captcha,
                          PrioritateService prioritate, AuditService audit, UtilizatorCurent utilizatorCurent,
-                         MlClient mlClient, DuplicatService duplicatService, Clock clock) {
+                         MlClient mlClient, ApplicationEventPublisher evenimente,
+                         PlatformTransactionManager transactionManager, Clock clock) {
         this.cereri = cereri;
         this.judete = judete;
         this.resurse = resurse;
@@ -80,74 +88,95 @@ public class CerereService {
         this.audit = audit;
         this.utilizatorCurent = utilizatorCurent;
         this.mlClient = mlClient;
-        this.duplicatService = duplicatService;
+        this.evenimente = evenimente;
+        this.tranzactie = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
 
     /**
      * Salvează cererea cetățeanului și întoarce cele două coduri. Codul de confirmare
      * se păstrează doar criptat, deci acesta este singurul moment în care se vede în clar.
+     *
+     * <p>Intenționat FĂRĂ @Transactional pe toată metoda: validările, apelurile ML (până la ~2 s fiecare)
+     * și BCrypt rulează înainte, fără tranzacție deschisă; salvarea propriu-zisă e o tranzacție scurtă.
+     * Detectarea duplicatelor pornește abia după commit ({@link DetectieDuplicateListener}), deci
+     * nicio eroare a ei nu poate anula cererea.
      */
-    @Transactional
     public CerereCreataDto creeaza(CerereRequest formular) {
         verificaAntiAbuz(formular);
         Judet judet = judete.findByCod(formular.getJudetCod().trim().toUpperCase())
                 .orElseThrow(() -> new ResursaInexistentaException("Județ", formular.getJudetCod()));
+        List<Map.Entry<Resursa, Integer>> resurseCerute = cumuleazaResurse(formular.getResurse()).entrySet().stream()
+                .map(e -> Map.entry(resursa(e.getKey()), e.getValue()))
+                .toList();
+
+        SugestiiMl sugestii = sugestiiMl(formular, judet);
         String codConfirmare = generator.codConfirmare();
+        String codConfirmareCriptat = encoder.encode(codConfirmare);
 
-        CerereAjutor cerere = new CerereAjutor(codUrmarireUnic(), encoder.encode(codConfirmare),
-                formular.getDescriere().trim(), formular.getAdresa().trim(),
-                formular.getLatitudine(), formular.getLongitudine(), formular.getNrPersoane(),
-                formular.isAreVulnerabili(), formular.isAreRaniti(), formular.getNivelUrgenta(), judet);
-        cumuleazaResurse(formular.getResurse()).forEach((resursaId, cantitate) ->
-                cerere.adaugaResursaCeruta(resursa(resursaId), cantitate));
-
-        imbogatesteCuMl(cerere, judet);
-        CerereAjutor salvata = cereri.save(cerere);
-        detecteazaDuplicateFaraSaBlocheze(judet.getId());
+        CerereAjutor salvata = tranzactie.execute(status -> {
+            CerereAjutor cerere = new CerereAjutor(codUrmarireUnic(), codConfirmareCriptat,
+                    formular.getDescriere().trim(), formular.getAdresa().trim(),
+                    formular.getLatitudine(), formular.getLongitudine(), formular.getNrPersoane(),
+                    formular.isAreVulnerabili(), formular.isAreRaniti(), formular.getNivelUrgenta(), judet);
+            resurseCerute.forEach(e -> cerere.adaugaResursaCeruta(e.getKey(), e.getValue()));
+            sugestii.aplicaPe(cerere);
+            CerereAjutor rezultat = cereri.save(cerere);
+            // Ascultătorul @TransactionalEventListener(AFTER_COMMIT) rulează doar dacă tranzacția reușește.
+            evenimente.publishEvent(new CerereSalvataEvent(rezultat.getId(), judet.getId()));
+            return rezultat;
+        });
         return new CerereCreataDto(salvata.getCodUrmarire(), codConfirmare, salvata.getTimpEstimatMinute());
     }
 
-    /**
-     * Apelează ML pentru urgență din text și timp estimat; dacă ML e oprit sau aruncă excepție,
-     * câmpurile *Ml rămân null și cererea se salvează normal (SPEC 8.8).
-     */
-    private void imbogatesteCuMl(CerereAjutor cerere, Judet judet) {
-        if (mlClient == null) {
-            return;
+    /** Rezultatele ML pentru o cerere nouă; câmpurile null înseamnă „ML nu a răspuns”. */
+    private record SugestiiMl(NivelUrgenta nivel, Double incredere, String cuvinteCheie, Integer minuteEstimate) {
+
+        void aplicaPe(CerereAjutor cerere) {
+            if (nivel != null) {
+                cerere.setNivelSugeratMl(nivel);
+                cerere.setIncrederePrognozaMl(incredere);
+                cerere.setCuvinteCheieMl(cuvinteCheie);
+            }
+            if (minuteEstimate != null) {
+                cerere.setTimpEstimatMinute(minuteEstimate);
+            }
         }
+    }
+
+    /**
+     * Apelează ML pentru urgență din text și timp estimat, ÎNAINTE de tranzacția de salvare; dacă ML
+     * e oprit sau aruncă excepție, câmpurile *Ml rămân null și cererea se salvează normal (SPEC 8.8).
+     */
+    private SugestiiMl sugestiiMl(CerereRequest formular, Judet judet) {
+        NivelUrgenta nivel = null;
+        Double incredere = null;
+        String cuvinte = null;
         try {
-            mlClient.clasificaUrgenta(cerere.getDescriere()).ifPresent(p -> {
-                cerere.setNivelSugeratMl(p.getNivelSugerat());
-                cerere.setIncrederePrognozaMl(p.getIncredere());
-                String cuvinte = String.join(", ", p.getCuvinteCheie());
-                cerere.setCuvinteCheieMl(cuvinte.length() > 500 ? cuvinte.substring(0, 500) : cuvinte);
-            });
+            PredictieUrgentaDto p = mlClient.clasificaUrgenta(formular.getDescriere().trim()).orElse(null);
+            if (p != null && p.getNivelSugerat() != null) {
+                nivel = p.getNivelSugerat();
+                incredere = p.getIncredere();
+                String toate = String.join(", ", p.getCuvinteCheie());
+                cuvinte = toate.length() > 500 ? toate.substring(0, 500) : toate;
+            }
         } catch (RuntimeException ex) {
             log.warn("Clasificarea ML a urgenței a eșuat; cererea continuă fără sugestie: {}", ex.getMessage());
         }
 
+        Integer minute = null;
         try {
             int ora = LocalDateTime.now(clock).getHour();
             long activeJudet = cereri.countByJudetIdAndStatusIn(judet.getId(), STATUSURI_ACTIVE);
             long voluntariDisp = voluntari.countByJudetIdAndDisponibilTrue(judet.getId());
-            mlClient.estimeazaTimp(cerere.getNivelUrgenta(), judet.getCod(), cerere.getNrPersoane(),
-                    cerere.isAreRaniti(), ora, activeJudet, voluntariDisp)
-                    .ifPresent(t -> cerere.setTimpEstimatMinute(t.getMinuteEstimate()));
+            minute = mlClient.estimeazaTimp(formular.getNivelUrgenta(), judet.getCod(), formular.getNrPersoane(),
+                            formular.isAreRaniti(), ora, activeJudet, voluntariDisp)
+                    .map(PredictieTimpDto::getMinuteEstimate)
+                    .orElse(null);
         } catch (RuntimeException ex) {
             log.warn("Estimarea ML a timpului de rezolvare a eșuat: {}", ex.getMessage());
         }
-    }
-
-    private void detecteazaDuplicateFaraSaBlocheze(Long judetId) {
-        if (duplicatService == null) {
-            return;
-        }
-        try {
-            duplicatService.detecteazaPentruJudet(judetId);
-        } catch (RuntimeException ex) {
-            log.warn("Detectarea ML a duplicatelor a eșuat: {}", ex.getMessage());
-        }
+        return new SugestiiMl(nivel, incredere, cuvinte, minute);
     }
 
     /**
@@ -173,6 +202,7 @@ public class CerereService {
     /**
      * Coordonatorul schimbă nivelul. Sugestia ML NU schimbă singură scorul (6.4); dar când
      * coordonatorul alege alt nivel decât cel sugerat, alegerea lui devine un exemplu etichetat (8.6).
+     * Un nivel identic cu cel curent nu schimbă nimic (nici corectură, nici audit).
      */
     @Transactional
     public CerereCoadaDto schimbaNivel(Long cerereId, NivelUrgenta nivelNou) {
@@ -183,18 +213,42 @@ public class CerereService {
             throw new TranzitieInvalidaException("Nivelul se poate schimba doar la o cerere activă.");
         }
         NivelUrgenta inainte = cerere.getNivelUrgenta();
+        LocalDateTime acum = LocalDateTime.now(clock);
+        if (nivelNou == inainte) {
+            return CerereCoadaDto.din(cerere, prioritate.scor(cerere, acum), prioritate.minuteAsteptare(cerere, acum));
+        }
         cerere.setNivelUrgenta(nivelNou);
 
-        boolean corectura = nivelNou != cerere.getNivelSugeratMl();
-        if (corectura) {
-            corecturi.save(new CorecturaUrgenta(cerere, cerere.getNivelSugeratMl(), nivelNou, utilizatorCurent.obtine()));
-        }
+        RezultatCorectura corectura = actualizeazaCorectura(cerere, nivelNou);
         audit.inregistreaza(TipActiune.SCHIMBARE_NIVEL, "CerereAjutor", cerere.getId(), detalii(
                 "inainte", inainte, "dupa", nivelNou, "sugestieMl", cerere.getNivelSugeratMl(),
-                "corecturaSalvata", corectura));
+                "corecturaSalvata", corectura == RezultatCorectura.SALVATA || corectura == RezultatCorectura.ACTUALIZATA,
+                "corectura", corectura));
 
-        LocalDateTime acum = LocalDateTime.now(clock);
         return CerereCoadaDto.din(cerere, prioritate.scor(cerere, acum), prioritate.minuteAsteptare(cerere, acum));
+    }
+
+    /** Ce s-a întâmplat cu exemplul etichetat al cererii la o schimbare de nivel. */
+    enum RezultatCorectura { NICIUNA, SALVATA, ACTUALIZATA, STEARSA }
+
+    /**
+     * O cerere are cel mult o corectură nefolosită: dacă există, se actualizează (coordonatorul s-a
+     * răzgândit înainte de reantrenare); dacă noul nivel coincide cu sugestia ML, corectura veche
+     * nu mai e adevărată și se șterge. Corecturile deja folosite la antrenare nu se ating.
+     */
+    private RezultatCorectura actualizeazaCorectura(CerereAjutor cerere, NivelUrgenta nivelNou) {
+        Optional<CorecturaUrgenta> nefolosita =
+                corecturi.findFirstByCerereIdAndFolositaLaAntrenareFalseOrderByIdDesc(cerere.getId());
+        if (nivelNou == cerere.getNivelSugeratMl()) {
+            nefolosita.ifPresent(corecturi::delete);
+            return nefolosita.isPresent() ? RezultatCorectura.STEARSA : RezultatCorectura.NICIUNA;
+        }
+        if (nefolosita.isPresent()) {
+            nefolosita.get().reeticheteaza(nivelNou, utilizatorCurent.obtine());
+            return RezultatCorectura.ACTUALIZATA;
+        }
+        corecturi.save(new CorecturaUrgenta(cerere, cerere.getNivelSugeratMl(), nivelNou, utilizatorCurent.obtine()));
+        return RezultatCorectura.SALVATA;
     }
 
     /**

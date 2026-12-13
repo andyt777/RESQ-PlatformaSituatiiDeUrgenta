@@ -49,6 +49,9 @@ public class RateLimiter extends OncePerRequestFilter {
         return UrlPathHelper.defaultInstance.getPathWithinApplication(request);
     }
 
+    /** Sincronizări offline permise pe utilizator în fereastră (cheia e id-ul contului, nu IP-ul). */
+    public static final int LIMITA_SINCRONIZARE = 30;
+
     private final Map<String, Deque<Instant>> marcaje = new ConcurrentHashMap<>();
     private final List<Regula> reguli;
     private final Duration fereastra;
@@ -85,6 +88,16 @@ public class RateLimiter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    /**
+     * Limită pe utilizatorul autentificat, apelată din controller (filtrul rulează înainte de JwtFiltru,
+     * deci aici identitatea nu e încă cunoscută). Respectă comutatorul general limitaActiva.
+     */
+    public void verificaUtilizator(String regula, Long utilizatorId, int limita) {
+        if (activ && !permite(regula + ":utilizator:" + utilizatorId, limita)) {
+            throw new PreaMulteCereriException("Prea multe cereri din acest cont. Încearcă din nou peste câteva minute.");
+        }
     }
 
     /**

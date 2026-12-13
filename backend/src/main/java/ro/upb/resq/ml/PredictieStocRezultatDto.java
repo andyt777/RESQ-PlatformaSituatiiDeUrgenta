@@ -3,7 +3,11 @@ package ro.upb.resq.ml;
 import java.io.Serial;
 import java.io.Serializable;
 
-/** Prognoza de consum și zile rămase pentru un stoc (POST /predict/stoc). */
+/**
+ * Prognoza de consum și zile rămase pentru un stoc (POST /predict/stoc).
+ * {@code zileRamase} este null când serviciul ML nu poate face o prognoză
+ * (consum zilnic estimat &lt;= 0 sau istoric doar cu zerouri): atunci nu se emite nicio alertă.
+ */
 public class PredictieStocRezultatDto implements Serializable {
 
     @Serial
@@ -12,16 +16,21 @@ public class PredictieStocRezultatDto implements Serializable {
     private Long stocId;
     private Long adapostId;
     private double consumZilnicEstimat;
-    private double zileRamase;
+    private Double zileRamase;
 
     public PredictieStocRezultatDto() {
     }
 
-    public PredictieStocRezultatDto(Long stocId, Long adapostId, double consumZilnicEstimat, double zileRamase) {
+    public PredictieStocRezultatDto(Long stocId, Long adapostId, double consumZilnicEstimat, Double zileRamase) {
         this.stocId = stocId;
         this.adapostId = adapostId;
         this.consumZilnicEstimat = consumZilnicEstimat;
         this.zileRamase = zileRamase;
+    }
+
+    /** True doar pentru un număr finit de zile: null, NaN sau infinit înseamnă „fără prognoză”. */
+    public boolean arePrognoza() {
+        return zileRamase != null && Double.isFinite(zileRamase);
     }
 
     public Long getStocId() {
@@ -48,11 +57,11 @@ public class PredictieStocRezultatDto implements Serializable {
         this.consumZilnicEstimat = consumZilnicEstimat;
     }
 
-    public double getZileRamase() {
+    public Double getZileRamase() {
         return zileRamase;
     }
 
-    public void setZileRamase(double zileRamase) {
+    public void setZileRamase(Double zileRamase) {
         this.zileRamase = zileRamase;
     }
 }

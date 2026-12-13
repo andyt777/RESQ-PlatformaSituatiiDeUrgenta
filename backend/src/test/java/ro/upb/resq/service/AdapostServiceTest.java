@@ -38,6 +38,7 @@ class AdapostServiceTest {
     @Mock private StocRepository stocuri;
     @Mock private ResursaRepository resurse;
     @Mock private AuditService audit;
+    @Mock private PrognozaStocService prognozaStoc;
     @InjectMocks private AdapostService adapostService;
 
     private final Judet galati = new Judet("GL", "Galați");

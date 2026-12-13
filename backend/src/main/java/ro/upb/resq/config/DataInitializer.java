@@ -43,9 +43,11 @@ import java.util.Set;
 /**
  * Încarcă datele de test (profilurile dev și demo), doar dacă baza nu are încă utilizatori.
  * Județele și tipurile de resurse vin din migrarea V2, nu de aici.
+ * Nu rulează niciodată cu profilul prod activ, nici dacă dev/demo e activat din greșeală alături de el:
+ * conturile de test au parole publice (README).
  */
 @Component
-@Profile({"dev", "demo"})
+@Profile("(dev | demo) & !prod")
 public class DataInitializer implements CommandLineRunner {
 
     /** Parolele conturilor de test (documentate în README). Doar pentru dev/demo. */

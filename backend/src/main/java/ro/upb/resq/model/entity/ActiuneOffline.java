@@ -12,7 +12,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import org.hibernate.annotations.Immutable;
 import ro.upb.resq.model.enums.TipActiuneOffline;
 
 import java.time.LocalDateTime;
@@ -20,9 +19,10 @@ import java.time.LocalDateTime;
 /**
  * Evidența acțiunilor offline deja procesate, pentru idempotență la retrimiteri (SPEC 7.3).
  * Cheia unică (voluntar, codActiune) garantează că un voluntar nu poate interfera cu codurile altuia.
+ * Rândul se inserează ÎNAINTE de execuția acțiunii, în aceeași tranzacție: cheia unică servește drept
+ * „lacăt”, iar rezultatul (succes, mesaj) se completează la final, tot în acea tranzacție.
  */
 @Entity
-@Immutable
 @Table(name = "actiune_offline",
         uniqueConstraints = @UniqueConstraint(name = "uk_actiune_offline_voluntar_cod",
                 columnNames = {"voluntar_id", "cod_actiune"}))
@@ -46,10 +46,10 @@ public class ActiuneOffline {
     @Column(nullable = false, updatable = false, length = 20)
     private TipActiuneOffline tip;
 
-    @Column(nullable = false, updatable = false)
+    @Column(nullable = false)
     private boolean succes;
 
-    @Column(updatable = false, length = 500)
+    @Column(length = 500)
     private String mesaj;
 
     @Column(name = "moment_client", updatable = false)
@@ -71,6 +71,12 @@ public class ActiuneOffline {
         this.mesaj = mesaj;
         this.momentClient = momentClient;
         this.procesataLa = procesataLa;
+    }
+
+    /** Rezultatul final al acțiunii, scris în aceeași tranzacție în care s-a inserat evidența. */
+    public void inregistreazaRezultat(boolean succes, String mesaj) {
+        this.succes = succes;
+        this.mesaj = mesaj;
     }
 
     public Long getId() {

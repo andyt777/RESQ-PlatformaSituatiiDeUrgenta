@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import ro.upb.resq.model.entity.MiscareStoc;
 import ro.upb.resq.model.enums.TipMiscare;
+import ro.upb.resq.repository.raport.CantitatePeResursa;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -23,14 +24,18 @@ public interface MiscareStocRepository extends JpaRepository<MiscareStoc, Long> 
                                      @Param("tip") TipMiscare tip,
                                      @Param("deLa") LocalDateTime deLa);
 
-    /** Mișcările de distribuire (IESIRE) dintr-o perioadă (opțional pe județ), pentru rapoarte (SPEC 6.9). */
-    @Query("select m from MiscareStoc m join fetch m.stoc s join fetch s.resursa join fetch s.adapost a join fetch a.judet "
+    /**
+     * Totalul distribuit pe resursă într-o perioadă (opțional pe județ), agregat în bază (SPEC 6.9).
+     * Detaliile resurselor (nume, tip, unitate) se citesc separat: tabela „resursa” are câteva rânduri.
+     */
+    @Query("select new ro.upb.resq.repository.raport.CantitatePeResursa(s.resursa.id, sum(m.cantitate), count(m)) "
+            + "from MiscareStoc m join m.stoc s join s.adapost a "
             + "where m.tip = :tip "
-            + "and (:judetCod is null or upper(a.judet.cod) = :judetCod) "
+            + "and (:judetCod is null or a.judet.cod = :judetCod) "
             + "and m.data >= :de and m.data < :panaExclusiv "
-            + "order by m.data desc")
-    List<MiscareStoc> findIesiriPentruRaport(@Param("tip") TipMiscare tip,
-                                             @Param("judetCod") String judetCod,
-                                             @Param("de") LocalDateTime de,
-                                             @Param("panaExclusiv") LocalDateTime panaExclusiv);
+            + "group by s.resursa.id")
+    List<CantitatePeResursa> totalPeResursaPentruRaport(@Param("tip") TipMiscare tip,
+                                                        @Param("judetCod") String judetCod,
+                                                        @Param("de") LocalDateTime de,
+                                                        @Param("panaExclusiv") LocalDateTime panaExclusiv);
 }

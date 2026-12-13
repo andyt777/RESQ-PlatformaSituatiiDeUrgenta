@@ -18,9 +18,14 @@ public class MlHealthDto implements Serializable {
     }
 
     public static MlHealthDto activ(boolean modeleIncarcate, int versiuneUrgenta) {
+        return activ("ok", modeleIncarcate, versiuneUrgenta);
+    }
+
+    /** Serviciul răspunde; status „ok” sau „degraded” (un model nu s-a încărcat). */
+    public static MlHealthDto activ(String status, boolean modeleIncarcate, int versiuneUrgenta) {
         MlHealthDto dto = new MlHealthDto();
         dto.disponibil = true;
-        dto.status = "ok";
+        dto.status = status;
         dto.modeleIncarcate = modeleIncarcate;
         dto.versiuneUrgenta = versiuneUrgenta;
         return dto;

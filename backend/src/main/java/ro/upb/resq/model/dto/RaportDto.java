@@ -26,6 +26,8 @@ public class RaportDto implements Serializable {
     private double gradMediuOcupare;
     private Map<NivelUrgenta, Long> cereriPeNivel = new LinkedHashMap<>();
     private List<ResursaDistribuitaDto> resurseDistribuite = new ArrayList<>();
+    /** Totalul distribuit pe tip de resursă (APA, ALIMENT, ...), în unități cumulate (SPEC 6.9). */
+    private Map<String, Long> resurseDistribuitePeTip = new LinkedHashMap<>();
     private List<OcupareAdapostDto> adaposturi = new ArrayList<>();
     private Map<String, Integer> stocuriPeJudete = new LinkedHashMap<>();
     private int totalElementeRaportate;
@@ -111,6 +113,14 @@ public class RaportDto implements Serializable {
 
     public void setResurseDistribuite(List<ResursaDistribuitaDto> resurseDistribuite) {
         this.resurseDistribuite = resurseDistribuite;
+    }
+
+    public Map<String, Long> getResurseDistribuitePeTip() {
+        return resurseDistribuitePeTip;
+    }
+
+    public void setResurseDistribuitePeTip(Map<String, Long> resurseDistribuitePeTip) {
+        this.resurseDistribuitePeTip = resurseDistribuitePeTip;
     }
 
     public List<OcupareAdapostDto> getAdaposturi() {

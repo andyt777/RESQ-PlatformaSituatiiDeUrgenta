@@ -60,9 +60,21 @@ class SecuritateAccesTest {
         return json.readTree(raspuns).get("token").asText();
     }
 
+    private static final String ADAPOST_VALID = """
+            {"nume":"Sala Test","adresa":"Str. Test 1","latitudine":45.43,"longitudine":28.0,
+             "capacitate":100,"ocupare":0,"judetCod":"GL"}""";
+
     /** Endpoint protejat: metodă, cale, corp valid (ca validarea să nu răspundă înaintea autorizării), roluri permise. */
     static Stream<Arguments> endpointuriProtejate() {
         return Stream.of(
+                Arguments.of(HttpMethod.POST, "/api/auth/logout", null, Set.of(Rol.values())),
+                Arguments.of(HttpMethod.PUT, "/api/cereri/duplicate/1", "{\"respinge\":true}", Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.POST, "/api/adaposturi", ADAPOST_VALID, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.PUT, "/api/adaposturi/1", ADAPOST_VALID, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.PUT, "/api/alerte/1/citita", null, Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.PUT, "/api/misiuni/1/finalizare", "{\"codConfirmare\":\"123456\"}", Set.of(Rol.VOLUNTAR)),
+                Arguments.of(HttpMethod.PUT, "/api/misiuni/1/finalizare-manuala",
+                        "{\"motiv\":\"Cetățeanul a pierdut codul\"}", Set.of(Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.GET, "/api/cereri/coada", null, Set.of(Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.PUT, "/api/cereri/1/nivel", "{\"nivelUrgenta\":\"MEDIU\"}", Set.of(Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.POST, "/api/cereri/1/alocare", null, Set.of(Rol.COORDONATOR)),
@@ -206,6 +218,36 @@ class SecuritateAccesTest {
         // Tokenul vechi (cu rolul ADMIN) nu mai poate crea conturi.
         mvc.perform(get("/api/admin/utilizatori").header("Authorization", "Bearer " + tokenAdmin2))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logoutInvalideazaToateTokenurileContuluiSiIntraInJurnal() throws Exception {
+        // Cont separat: logout-ul ar invalida tokenurile partajate ale celorlalte teste.
+        String cont = """
+                {"nume":"Cont Logout","email":"logout@resq.ro","parola":"ParolaLogout1!","rol":"COORDONATOR"}""";
+        mvc.perform(post("/api/admin/utilizatori").header("Authorization", "Bearer " + tokenuri.get(Rol.ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON).content(cont))
+                .andExpect(status().isCreated());
+        String token1 = login("logout@resq.ro", "ParolaLogout1!");
+        String token2 = login("logout@resq.ro", "ParolaLogout1!"); // alt dispozitiv
+        mvc.perform(get("/api/alerte").header("Authorization", "Bearer " + token2)).andExpect(status().isOk());
+
+        mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + token1))
+                .andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/alerte").header("Authorization", "Bearer " + token1)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/alerte").header("Authorization", "Bearer " + token2)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + token1))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/audit").param("actiune", "DECONECTARE")
+                        .header("Authorization", "Bearer " + tokenuri.get(Rol.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.continut[0].actiune").value("DECONECTARE"))
+                .andExpect(jsonPath("$.continut[0].utilizatorNume").value("Cont Logout"));
+
+        // Un login nou funcționează în continuare.
+        String tokenNou = login("logout@resq.ro", "ParolaLogout1!");
+        mvc.perform(get("/api/alerte").header("Authorization", "Bearer " + tokenNou)).andExpect(status().isOk());
     }
 
     @Test

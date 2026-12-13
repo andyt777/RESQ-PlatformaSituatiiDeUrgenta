@@ -5,8 +5,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
 import ro.upb.resq.exception.CaptchaInvalidException;
 import ro.upb.resq.exception.ResursaInexistentaException;
 import ro.upb.resq.exception.TranzitieInvalidaException;
@@ -51,6 +53,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ro.upb.resq.Fixturi.cuId;
 
 @ExtendWith(MockitoExtension.class)
 class CerereServiceTest {
@@ -64,7 +67,8 @@ class CerereServiceTest {
     @Mock private AuditService audit;
     @Mock private UtilizatorCurent utilizatorCurent;
     @Mock private MlClient mlClient;
-    @Mock private DuplicatService duplicatService;
+    @Mock private ApplicationEventPublisher evenimente;
+    @Mock private PlatformTransactionManager transactionManager;
 
     // Implementări reale: vrem să verificăm formatul codurilor și hash-ul BCrypt.
     private final GeneratorCoduri generator = new GeneratorCoduri();
@@ -73,7 +77,8 @@ class CerereServiceTest {
 
     private CerereService service() {
         return new CerereService(cereri, judete, resurse, corecturi, voluntari, generator, encoder, captcha,
-                new PrioritateService(cereri, clock), audit, utilizatorCurent, mlClient, duplicatService, clock);
+                new PrioritateService(cereri, clock), audit, utilizatorCurent, mlClient, evenimente,
+                transactionManager, clock);
     }
 
     @Test
@@ -132,6 +137,55 @@ class CerereServiceTest {
     }
 
     @Test
+    void schimbareaLaAcelasiNivel_nuSalveazaCorecturaSiNuAuditeaza() {
+        CerereAjutor cerere = new CerereAjutor("RQ-7K3P9", "hash", "Pivnița inundată", "adresă", 45.0, 28.0,
+                NivelUrgenta.MEDIU, new Judet("GL", "Galați"));
+        cerere.setDataCreare(LocalDateTime.now(clock));
+        cerere.setNivelSugeratMl(NivelUrgenta.SCAZUT);
+        when(cereri.findByIdPentruActualizare(5L)).thenReturn(Optional.of(cerere));
+
+        service().schimbaNivel(5L, NivelUrgenta.MEDIU);
+
+        verify(corecturi, never()).save(any());
+        verify(audit, never()).inregistreaza(any(), any(), any(), anyMap());
+    }
+
+    @Test
+    void oCorecturaNefolositaExistentaSeActualizeazaNuSeDubleaza() {
+        CerereAjutor cerere = cuId(new CerereAjutor("RQ-7K3P9", "hash", "Pivnița inundată", "adresă", 45.0, 28.0,
+                NivelUrgenta.RIDICAT, new Judet("GL", "Galați")), 5L);
+        cerere.setDataCreare(LocalDateTime.now(clock));
+        cerere.setNivelSugeratMl(NivelUrgenta.SCAZUT);
+        Utilizator coordonator = new Utilizator("Ioana", "c@resq.ro", "h", Rol.COORDONATOR);
+        CorecturaUrgenta existenta = new CorecturaUrgenta(cerere, NivelUrgenta.SCAZUT, NivelUrgenta.RIDICAT, coordonator);
+        when(cereri.findByIdPentruActualizare(5L)).thenReturn(Optional.of(cerere));
+        when(corecturi.findFirstByCerereIdAndFolositaLaAntrenareFalseOrderByIdDesc(5L)).thenReturn(Optional.of(existenta));
+        when(utilizatorCurent.obtine()).thenReturn(coordonator);
+
+        service().schimbaNivel(5L, NivelUrgenta.CRITIC);
+
+        assertThat(existenta.getNivelCorectat()).isEqualTo(NivelUrgenta.CRITIC);
+        verify(corecturi, never()).save(any());
+    }
+
+    @Test
+    void revenireaLaSugestiaMlStergeCorecturaNefolosita() {
+        CerereAjutor cerere = cuId(new CerereAjutor("RQ-7K3P9", "hash", "Pivnița inundată", "adresă", 45.0, 28.0,
+                NivelUrgenta.RIDICAT, new Judet("GL", "Galați")), 5L);
+        cerere.setDataCreare(LocalDateTime.now(clock));
+        cerere.setNivelSugeratMl(NivelUrgenta.SCAZUT);
+        CorecturaUrgenta existenta = new CorecturaUrgenta(cerere, NivelUrgenta.SCAZUT, NivelUrgenta.RIDICAT,
+                new Utilizator("Ioana", "c@resq.ro", "h", Rol.COORDONATOR));
+        when(cereri.findByIdPentruActualizare(5L)).thenReturn(Optional.of(cerere));
+        when(corecturi.findFirstByCerereIdAndFolositaLaAntrenareFalseOrderByIdDesc(5L)).thenReturn(Optional.of(existenta));
+
+        service().schimbaNivel(5L, NivelUrgenta.SCAZUT);
+
+        verify(corecturi).delete(existenta);
+        verify(corecturi, never()).save(any());
+    }
+
+    @Test
     void nivelulUneiCereriRezolvateNuSeMaiSchimba() {
         CerereAjutor cerere = new CerereAjutor("RQ-7K3P9", "hash", "descriere", "adresă", 45.0, 28.0,
                 NivelUrgenta.MEDIU, new Judet("GL", "Galați"));
@@ -179,6 +233,8 @@ class CerereServiceTest {
         assertThat(cerere.getResurseCerute()).hasSize(1);
         assertThat(cerere.getResurseCerute().get(0).getCantitate()).isEqualTo(20);
         assertThat(cerere.getNivelSugeratMl()).isNull();
+        // Detectarea duplicatelor pornește doar printr-un eveniment tratat după commit.
+        verify(evenimente).publishEvent(any(CerereSalvataEvent.class));
     }
 
     @Test
@@ -201,13 +257,13 @@ class CerereServiceTest {
     @Test
     void resursaInexistentaDa404FaraSalvare() {
         when(judete.findByCod("GL")).thenReturn(Optional.of(new Judet("GL", "Galați")));
-        when(cereri.existsByCodUrmarire(anyString())).thenReturn(false);
         when(resurse.findById(42L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().creeaza(formular(List.of(new ResursaCerutaRequest(42L, 1)))))
                 .isInstanceOf(ResursaInexistentaException.class)
                 .hasMessageContaining("42");
         verify(cereri, never()).save(any());
+        verify(mlClient, never()).clasificaUrgenta(anyString()); // resursa greșită oprește cererea înainte de ML
     }
 
     @Test

@@ -30,4 +30,14 @@ public interface VoluntarRepository extends JpaRepository<Voluntar, Long> {
 
     @Query("select v from Voluntar v join fetch v.utilizator join fetch v.judet")
     List<Voluntar> findToateCuDetalii();
+
+    /**
+     * Lista coordonatorului: filtrele opționale (null = fără filtru) se aplică în baza de date.
+     * Codurile de județ sunt salvate cu majuscule (V2, NomenclatorService), deci comparația e directă.
+     */
+    @Query("select v from Voluntar v join fetch v.utilizator u join fetch v.judet j "
+            + "where (:judetCod is null or j.cod = :judetCod) "
+            + "and (:disponibil is null or v.disponibil = :disponibil) "
+            + "order by u.nume, v.id")
+    List<Voluntar> findFiltrati(@Param("judetCod") String judetCod, @Param("disponibil") Boolean disponibil);
 }

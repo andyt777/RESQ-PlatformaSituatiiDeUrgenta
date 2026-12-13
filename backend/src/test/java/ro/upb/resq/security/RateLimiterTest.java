@@ -2,6 +2,7 @@ package ro.upb.resq.security;
 
 import org.junit.jupiter.api.Test;
 import ro.upb.resq.config.ProtectieProperties;
+import ro.upb.resq.exception.PreaMulteCereriException;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -10,6 +11,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RateLimiterTest {
 
@@ -98,5 +101,28 @@ class RateLimiterTest {
         limiter.curata();
 
         assertThat(limiter.numarChei()).isEqualTo(1);
+    }
+
+    @Test
+    void limitaPeUtilizatorSeNumaraPeContNuPeIp() {
+        for (int i = 0; i < RateLimiter.LIMITA_SINCRONIZARE; i++) {
+            limiter.verificaUtilizator("sincronizare", 7L, RateLimiter.LIMITA_SINCRONIZARE);
+        }
+
+        assertThatThrownBy(() -> limiter.verificaUtilizator("sincronizare", 7L, RateLimiter.LIMITA_SINCRONIZARE))
+                .isInstanceOf(PreaMulteCereriException.class);
+        assertThatCode(() -> limiter.verificaUtilizator("sincronizare", 8L, RateLimiter.LIMITA_SINCRONIZARE))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void limitaPeUtilizatorRespectaComutatorulGeneral() {
+        RateLimiter oprit = new RateLimiter(new ProtectieProperties(false, Duration.ofMinutes(10),
+                5, 60, 30, 10, true, Duration.ofMinutes(5)), ceas, null);
+
+        for (int i = 0; i < RateLimiter.LIMITA_SINCRONIZARE + 5; i++) {
+            oprit.verificaUtilizator("sincronizare", 7L, RateLimiter.LIMITA_SINCRONIZARE);
+        }
+        assertThat(oprit.numarChei()).isZero();
     }
 }

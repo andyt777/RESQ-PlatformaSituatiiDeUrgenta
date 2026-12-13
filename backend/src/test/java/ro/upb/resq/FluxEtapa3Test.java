@@ -29,6 +29,7 @@ import ro.upb.resq.repository.GrupDuplicatRepository;
 import ro.upb.resq.repository.JurnalAuditRepository;
 import ro.upb.resq.service.CaptchaService;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -280,9 +281,14 @@ class FluxEtapa3Test {
     @Test
     @Order(9)
     void fiecareTipDeActiuneAreCelPutinOIntrareInJurnal() throws Exception {
+        // Reantrenarea se auditează și când serviciul ML e oprit (ca în profilul de test).
+        mvc.perform(cu(post("/api/ml/reantrenare/urgenta"), admin)).andExpect(status().isOk());
+
         Set<TipActiune> inregistrate = jurnal.findAll().stream().map(JurnalAudit::getActiune).collect(Collectors.toSet());
 
-        assertThat(inregistrate).containsExactlyInAnyOrder(TipActiune.values());
+        // DECONECTARE (POST /api/auth/logout) nu face parte din acest flux; are testele ei.
+        assertThat(inregistrate).containsExactlyInAnyOrderElementsOf(
+                EnumSet.complementOf(EnumSet.of(TipActiune.DECONECTARE)));
 
         // Filtrarea din endpoint-ul de audit.
         mvc.perform(cu(get("/api/admin/audit").param("actiune", "MISCARE_STOC").param("dimensiune", "5"), admin))

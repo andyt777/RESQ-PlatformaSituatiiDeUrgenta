@@ -19,6 +19,8 @@ import ro.upb.resq.model.dto.MisiuneDto;
 import ro.upb.resq.model.dto.RezultatActiuneOfflineDto;
 import ro.upb.resq.model.dto.SincronizareRequest;
 import ro.upb.resq.model.dto.UtilizatorDto;
+import ro.upb.resq.security.RateLimiter;
+import ro.upb.resq.security.UtilizatorCurent;
 import ro.upb.resq.service.MisiuneService;
 import ro.upb.resq.service.SincronizareService;
 import ro.upb.resq.service.VoluntarService;
@@ -33,12 +35,17 @@ public class MisiuneController {
     private final MisiuneService misiuneService;
     private final VoluntarService voluntarService;
     private final SincronizareService sincronizareService;
+    private final RateLimiter rateLimiter;
+    private final UtilizatorCurent utilizatorCurent;
 
     public MisiuneController(MisiuneService misiuneService, VoluntarService voluntarService,
-                             SincronizareService sincronizareService) {
+                             SincronizareService sincronizareService, RateLimiter rateLimiter,
+                             UtilizatorCurent utilizatorCurent) {
         this.misiuneService = misiuneService;
         this.voluntarService = voluntarService;
         this.sincronizareService = sincronizareService;
+        this.rateLimiter = rateLimiter;
+        this.utilizatorCurent = utilizatorCurent;
     }
 
     // ---------------------------------------------------------------- voluntar
@@ -68,6 +75,7 @@ public class MisiuneController {
     @PreAuthorize("hasRole('VOLUNTAR')")
     @Operation(summary = "Sincronizează în ordine acțiunile făcute offline de voluntar")
     public List<RezultatActiuneOfflineDto> sincronizeaza(@Valid @RequestBody SincronizareRequest cerere) {
+        rateLimiter.verificaUtilizator("sincronizare", utilizatorCurent.id(), RateLimiter.LIMITA_SINCRONIZARE);
         return sincronizareService.sincronizeaza(cerere.getActiuni());
     }
 

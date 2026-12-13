@@ -99,12 +99,15 @@ public class AdapostService {
         return AdapostDto.din(adapost);
     }
 
-    /** Stocurile adăpostului, îmbogățite cu prognoza în zile din serviciul ML (null dacă ML lipsește). */
-    @Transactional(readOnly = true)
+    /**
+     * Stocurile adăpostului, îmbogățite cu prognoza în zile din serviciul ML (null dacă ML lipsește).
+     * Intenționat FĂRĂ @Transactional: apelul HTTP către ML nu trebuie să țină o tranzacție deschisă.
+     * Fiecare citire are tranzacția ei scurtă, iar findByAdapostId încarcă deja resursa și adăpostul.
+     */
     public List<StocDto> stocuri(Long adapostId) {
         gaseste(adapostId);
         List<Stoc> lista = stocuri.findByAdapostId(adapostId);
-        Map<Long, Double> zilePeStoc = prognozaStoc == null ? Map.of() : prognozaStoc.estimeazaZileRamase(lista);
+        Map<Long, Double> zilePeStoc = prognozaStoc.estimeazaZileRamase(lista);
         return lista.stream().map(s -> {
             StocDto dto = StocDto.din(s);
             dto.setZileRamase(zilePeStoc.get(s.getId()));

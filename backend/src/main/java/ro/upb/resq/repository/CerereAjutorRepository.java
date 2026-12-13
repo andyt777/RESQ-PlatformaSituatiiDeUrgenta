@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import ro.upb.resq.model.entity.CerereAjutor;
 import ro.upb.resq.model.enums.StatusCerere;
+import ro.upb.resq.repository.raport.IntervalRezolvare;
+import ro.upb.resq.repository.raport.NumarPeNivel;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -41,12 +43,30 @@ public interface CerereAjutorRepository extends JpaRepository<CerereAjutor, Long
     @Query("select c from CerereAjutor c where c.id = :id")
     Optional<CerereAjutor> findByIdPentruActualizare(@Param("id") Long id);
 
-    /** Cererile create într-un interval (opțional filtrate pe județ), pentru rapoarte (SPEC 6.9). */
-    @Query("select c from CerereAjutor c join fetch c.judet "
-            + "where (:judetCod is null or upper(c.judet.cod) = :judetCod) "
+    /**
+     * Cererile PRIMITE în perioadă, numărate pe nivel de urgență (agregare în bază, SPEC 6.9).
+     * Codurile de județ sunt salvate cu majuscule; apelantul normalizează parametrul.
+     */
+    @Query("select new ro.upb.resq.repository.raport.NumarPeNivel(c.nivelUrgenta, count(c)) "
+            + "from CerereAjutor c "
+            + "where (:judetCod is null or c.judet.cod = :judetCod) "
             + "and c.dataCreare >= :de and c.dataCreare < :panaExclusiv "
-            + "order by c.dataCreare desc")
-    List<CerereAjutor> findPentruRaport(@Param("judetCod") String judetCod,
-                                        @Param("de") LocalDateTime de,
-                                        @Param("panaExclusiv") LocalDateTime panaExclusiv);
+            + "group by c.nivelUrgenta")
+    List<NumarPeNivel> numarPeNivelPentruRaport(@Param("judetCod") String judetCod,
+                                                @Param("de") LocalDateTime de,
+                                                @Param("panaExclusiv") LocalDateTime panaExclusiv);
+
+    /**
+     * Cererile REZOLVATE în perioadă (după data rezolvării, indiferent când au fost create):
+     * doar cele două momente, pentru numărul de cereri rezolvate și timpul mediu de rezolvare.
+     */
+    @Query("select new ro.upb.resq.repository.raport.IntervalRezolvare(c.dataCreare, c.dataRezolvare) "
+            + "from CerereAjutor c "
+            + "where (:judetCod is null or c.judet.cod = :judetCod) "
+            + "and c.status = :status "
+            + "and c.dataRezolvare >= :de and c.dataRezolvare < :panaExclusiv")
+    List<IntervalRezolvare> intervaleRezolvarePentruRaport(@Param("judetCod") String judetCod,
+                                                           @Param("status") StatusCerere status,
+                                                           @Param("de") LocalDateTime de,
+                                                           @Param("panaExclusiv") LocalDateTime panaExclusiv);
 }

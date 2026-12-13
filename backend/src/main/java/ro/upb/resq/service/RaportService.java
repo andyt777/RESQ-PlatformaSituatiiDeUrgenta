@@ -8,12 +8,9 @@ import ro.upb.resq.model.dto.OcupareAdapostDto;
 import ro.upb.resq.model.dto.RaportDto;
 import ro.upb.resq.model.dto.ResursaDistribuitaDto;
 import ro.upb.resq.model.entity.Adapost;
-import ro.upb.resq.model.entity.CerereAjutor;
 import ro.upb.resq.model.entity.Judet;
-import ro.upb.resq.model.entity.MiscareStoc;
 import ro.upb.resq.model.entity.Raportabil;
 import ro.upb.resq.model.entity.Resursa;
-import ro.upb.resq.model.entity.Stoc;
 import ro.upb.resq.model.enums.NivelUrgenta;
 import ro.upb.resq.model.enums.StatusCerere;
 import ro.upb.resq.model.enums.TipMiscare;
@@ -21,7 +18,12 @@ import ro.upb.resq.repository.AdapostRepository;
 import ro.upb.resq.repository.CerereAjutorRepository;
 import ro.upb.resq.repository.JudetRepository;
 import ro.upb.resq.repository.MiscareStocRepository;
+import ro.upb.resq.repository.ResursaRepository;
 import ro.upb.resq.repository.StocRepository;
+import ro.upb.resq.repository.raport.CantitatePeResursa;
+import ro.upb.resq.repository.raport.IntervalRezolvare;
+import ro.upb.resq.repository.raport.NumarPeNivel;
+import ro.upb.resq.repository.raport.StocPeJudet;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -32,51 +34,71 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Generează rapoarte operaționale pe județ și perioadă și exportul CSV manual cu BufferedWriter
  * și DateTimeFormatter, fără biblioteci externe (SPEC 6.9 & 12).
+ *
+ * Indicatorii se calculează în bază (GROUP BY / proiecții), nu prin încărcarea tuturor entităților
+ * din perioadă: un raport pe un an întreg rămâne ieftin.
+ *
+ * Definiții (SPEC 6.9):
+ * - cereri primite: create în perioadă;
+ * - cereri rezolvate: cu status REZOLVATA și data rezolvării în perioadă (indiferent când au fost create),
+ *   deci pot depăși numărul cererilor primite în aceeași perioadă;
+ * - timp mediu de rezolvare: media pe aceleași cereri rezolvate;
+ * - resurse distribuite: mișcările IESIRE din perioadă, pe resursă și totalizate pe tip de resursă.
  */
 @Service
 public class RaportService {
 
+    /** Perioada maximă a unui raport (un an, inclusiv bisect). */
+    static final int ZILE_MAXIME = 366;
+
     private static final DateTimeFormatter FORMAT_DATA = DateTimeFormatter.ofPattern("dd.MM.yyyy");
     private static final DateTimeFormatter FORMAT_DATA_ORA = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
     private static final int ZILE_IMPLICITE = 30;
+    /** Marcajul de ordine a octeților: Excel recunoaște astfel fișierul ca UTF-8 (diacriticele). */
+    private static final char BOM_UTF8 = '﻿';
+    /** RFC 4180: rândurile CSV se termină cu CRLF, indiferent de sistemul de operare. */
+    private static final String SFARSIT_RAND = "\r\n";
+    /** Caracterele cu care o celulă ar fi interpretată ca formulă de Excel/LibreOffice. */
+    private static final String INCEPUT_FORMULA = "=+-@\t\r";
 
     private final CerereAjutorRepository cereri;
     private final MiscareStocRepository miscari;
     private final AdapostRepository adaposturi;
     private final StocRepository stocuri;
     private final JudetRepository judete;
+    private final ResursaRepository resurse;
     private final Clock clock;
 
     public RaportService(CerereAjutorRepository cereri, MiscareStocRepository miscari,
                          AdapostRepository adaposturi, StocRepository stocuri,
-                         JudetRepository judete, Clock clock) {
+                         JudetRepository judete, ResursaRepository resurse, Clock clock) {
         this.cereri = cereri;
         this.miscari = miscari;
         this.adaposturi = adaposturi;
         this.stocuri = stocuri;
         this.judete = judete;
+        this.resurse = resurse;
         this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public RaportDto genereaza(String judetCod, LocalDate de, LocalDate pana) {
-        LocalDate azi = LocalDate.now(clock);
-        LocalDate dataPana = pana == null ? azi : pana;
+        LocalDate dataPana = pana == null ? LocalDate.now(clock) : pana;
         LocalDate dataDe = de == null ? dataPana.minusDays(ZILE_IMPLICITE) : de;
-        if (dataDe.isAfter(dataPana)) {
-            throw new ValidationException("Data de început nu poate fi după data de sfârșit.");
-        }
+        valideazaPerioada(dataDe, dataPana);
 
         String codNormalizat = null;
         String judetNume = "Toate județele";
@@ -91,56 +113,45 @@ public class RaportService {
         LocalDateTime inceput = dataDe.atStartOfDay();
         LocalDateTime sfarsitExclusiv = dataPana.plusDays(1).atStartOfDay();
 
-        List<CerereAjutor> listaCereri = cereri.findPentruRaport(codNormalizat, inceput, sfarsitExclusiv);
-        List<MiscareStoc> iesiri = miscari.findIesiriPentruRaport(
-                TipMiscare.IESIRE, codNormalizat, inceput, sfarsitExclusiv);
-        List<Adapost> listaAdaposturi = codNormalizat == null
-                ? adaposturi.findToateCuJudet()
-                : adaposturi.findDinJudet(codNormalizat);
-
-        // Polimorfism prin interfața Raportabil: numărăm toate elementele raportabile incluse
-        List<Raportabil> elementeRaportabile = new ArrayList<>();
-        elementeRaportabile.addAll(listaCereri);
-        elementeRaportabile.addAll(iesiri);
-        elementeRaportabile.addAll(listaAdaposturi);
-
         RaportDto dto = new RaportDto();
         dto.setJudetCod(codNormalizat == null ? "TOATE" : codNormalizat);
         dto.setJudetNume(judetNume);
         dto.setDe(dataDe);
         dto.setPana(dataPana);
-        dto.setCereriPrimite(listaCereri.size());
-        dto.setTotalElementeRaportate(elementeRaportabile.size());
 
-        // Cereri pe nivel și timp mediu de rezolvare cu java.time.Duration
-        Map<NivelUrgenta, Long> peNivel = new LinkedHashMap<>();
-        for (NivelUrgenta n : NivelUrgenta.values()) {
-            peNivel.put(n, 0L);
-        }
-        long rezolvate = 0;
-        long totalMinuteRezolvare = 0;
-        for (CerereAjutor c : listaCereri) {
-            peNivel.merge(c.getNivelUrgenta(), 1L, Long::sum);
-            if (c.getStatus() == StatusCerere.REZOLVATA) {
-                rezolvate++;
-                if (c.getDataRezolvare() != null) {
-                    long min = Math.max(0, Duration.between(c.getDataCreare(), c.getDataRezolvare()).toMinutes());
-                    totalMinuteRezolvare += min;
-                }
-            }
-        }
+        Map<NivelUrgenta, Long> peNivel = cereriPeNivel(
+                cereri.numarPeNivelPentruRaport(codNormalizat, inceput, sfarsitExclusiv));
+        long primite = peNivel.values().stream().mapToLong(Long::longValue).sum();
         dto.setCereriPeNivel(peNivel);
-        dto.setCereriRezolvate(rezolvate);
-        dto.setTimpMediuRezolvareMinute(
-                rezolvate == 0 ? null : Math.round((totalMinuteRezolvare * 10.0) / rezolvate) / 10.0);
+        dto.setCereriPrimite(primite);
 
-        dto.setResurseDistribuite(calculeazaResurseDistribuite(iesiri));
+        List<IntervalRezolvare> rezolvate = cereri.intervaleRezolvarePentruRaport(
+                codNormalizat, StatusCerere.REZOLVATA, inceput, sfarsitExclusiv);
+        dto.setCereriRezolvate(rezolvate.size());
+        dto.setTimpMediuRezolvareMinute(timpMediuMinute(rezolvate));
+
+        List<CantitatePeResursa> iesiri = miscari.totalPeResursaPentruRaport(
+                TipMiscare.IESIRE, codNormalizat, inceput, sfarsitExclusiv);
+        List<ResursaDistribuitaDto> distribuite = resurseDistribuite(iesiri);
+        dto.setResurseDistribuite(distribuite);
+        dto.setResurseDistribuitePeTip(totalPeTip(distribuite));
+
+        List<Adapost> listaAdaposturi = codNormalizat == null
+                ? adaposturi.findToateCuJudet()
+                : adaposturi.findDinJudet(codNormalizat);
         dto.setAdaposturi(listaAdaposturi.stream()
                 .sorted(Comparator.comparing(Adapost::getNume))
-                .map(OcupareAdapostDto::din)
+                .map(a -> {
+                    OcupareAdapostDto ocupare = OcupareAdapostDto.din(a);
+                    ocupare.setEticheta(eticheta(a));
+                    return ocupare;
+                })
                 .toList());
         dto.setGradMediuOcupare(calculeazaGradMediuOcupare(listaAdaposturi));
-        dto.setStocuriPeJudete(calculeazaStocuriPeJudete(codNormalizat));
+        dto.setStocuriPeJudete(stocuriPeJudete(stocuri.totalPeJudetPentruRaport(codNormalizat)));
+
+        long numarIesiri = iesiri.stream().mapToLong(CantitatePeResursa::miscari).sum();
+        dto.setTotalElementeRaportate((int) Math.min(Integer.MAX_VALUE, primite + numarIesiri + listaAdaposturi.size()));
         return dto;
     }
 
@@ -151,12 +162,26 @@ public class RaportService {
         return scrieCsv(raport, LocalDateTime.now(clock));
     }
 
-    /** Metodă separată (testabilă direct) pentru generarea conținutului CSV cu BufferedWriter. */
+    /** Perioada corectă și limitată: un interval uriaș ar încărca inutil baza (răspuns 400). */
+    static void valideazaPerioada(LocalDate de, LocalDate pana) {
+        if (de.isAfter(pana)) {
+            throw new ValidationException("Data de început nu poate fi după data de sfârșit.");
+        }
+        if (ChronoUnit.DAYS.between(de, pana) > ZILE_MAXIME) {
+            throw new ValidationException("Perioada raportului poate avea cel mult " + ZILE_MAXIME + " de zile.");
+        }
+    }
+
+    /**
+     * Metodă separată (testabilă direct) pentru generarea conținutului CSV cu BufferedWriter.
+     * Începe cu BOM UTF-8 și folosește CRLF; celulele sunt protejate împotriva injecției de formule.
+     */
     static String scrieCsv(RaportDto raport, LocalDateTime generatLa) {
         StringWriter sw = new StringWriter();
         try (BufferedWriter writer = new BufferedWriter(sw)) {
+            writer.write(BOM_UTF8);
             writer.write("Sectiune,Indicator,Valoare,Detalii");
-            writer.newLine();
+            writer.write(SFARSIT_RAND);
 
             scrieLinie(writer, "Sumar", "Judet", raport.getJudetNume() + " (" + raport.getJudetCod() + ")", "");
             scrieLinie(writer, "Sumar", "Perioada",
@@ -174,15 +199,20 @@ public class RaportService {
                 scrieLinie(writer, "Cereri pe nivel", intrare.getKey().name(), String.valueOf(intrare.getValue()), "");
             }
 
+            for (Map.Entry<String, Long> tip : raport.getResurseDistribuitePeTip().entrySet()) {
+                scrieLinie(writer, "Resurse distribuite pe tip", tip.getKey(),
+                        String.valueOf(tip.getValue()), "unitati cumulate");
+            }
+
             for (ResursaDistribuitaDto r : raport.getResurseDistribuite()) {
                 scrieLinie(writer, "Resurse distribuite", r.getResursaNume(),
                         String.valueOf(r.getCantitateDistribuita()), r.getUnitateMasura() + " (" + r.getTipResursa() + ")");
             }
 
             for (OcupareAdapostDto a : raport.getAdaposturi()) {
-                scrieLinie(writer, "Adaposturi", a.getNume(),
-                        a.getOcupare() + "/" + a.getCapacitate(),
-                        String.format(Locale.ROOT, "%.1f%% (%s)", a.getGradOcupare() * 100.0, a.getJudetCod()));
+                String eticheta = a.getEticheta() == null ? a.getNume() : a.getEticheta();
+                scrieLinie(writer, "Adaposturi", eticheta,
+                        String.format(Locale.ROOT, "%.1f%%", a.getGradOcupare() * 100.0), a.getJudetCod());
             }
 
             for (Map.Entry<String, Integer> stocJudet : raport.getStocuriPeJudete().entrySet()) {
@@ -197,35 +227,75 @@ public class RaportService {
         return sw.toString();
     }
 
-    /** HashMap pentru agregarea stocurilor curente pe județe (SPEC 12). */
-    private Map<String, Integer> calculeazaStocuriPeJudete(String judetCod) {
-        Map<String, Integer> stocuriPeJudet = new HashMap<>();
-        for (Stoc s : stocuri.findToateCuDetalii()) {
-            String cod = s.getAdapost().getJudet().getCod();
-            if (judetCod == null || cod.equalsIgnoreCase(judetCod)) {
-                stocuriPeJudet.merge(cod, s.getCantitate(), Integer::sum);
-            }
+    // ---------------------------------------------------------------- calcule
+
+    /** Toate nivelurile apar în raport, cele fără cereri cu 0. */
+    private static Map<NivelUrgenta, Long> cereriPeNivel(List<NumarPeNivel> numarate) {
+        Map<NivelUrgenta, Long> peNivel = new LinkedHashMap<>();
+        for (NivelUrgenta nivel : NivelUrgenta.values()) {
+            peNivel.put(nivel, 0L);
         }
-        Map<String, Integer> ordonat = new LinkedHashMap<>();
-        stocuriPeJudet.entrySet().stream()
+        for (NumarPeNivel rand : numarate) {
+            peNivel.merge(rand.nivel(), rand.numar(), Long::sum);
+        }
+        return peNivel;
+    }
+
+    /** Media timpului de rezolvare cu java.time.Duration, rotunjită la o zecimală; null fără cereri rezolvate. */
+    private static Double timpMediuMinute(List<IntervalRezolvare> rezolvate) {
+        if (rezolvate.isEmpty()) {
+            return null;
+        }
+        long totalMinute = 0;
+        for (IntervalRezolvare interval : rezolvate) {
+            totalMinute += Math.max(0, Duration.between(interval.dataCreare(), interval.dataRezolvare()).toMinutes());
+        }
+        return Math.round((totalMinute * 10.0) / rezolvate.size()) / 10.0;
+    }
+
+    /** Detaliile resurselor (puține rânduri) se citesc o singură dată, după agregarea mișcărilor în bază. */
+    private List<ResursaDistribuitaDto> resurseDistribuite(List<CantitatePeResursa> totaluri) {
+        if (totaluri.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Resursa> resurseDupaId = resurse.findAllById(
+                        totaluri.stream().map(CantitatePeResursa::resursaId).toList()).stream()
+                .collect(Collectors.toMap(Resursa::getId, Function.identity()));
+        return totaluri.stream()
+                .filter(t -> resurseDupaId.containsKey(t.resursaId()))
+                .map(t -> {
+                    Resursa r = resurseDupaId.get(t.resursaId());
+                    return new ResursaDistribuitaDto(r.getId(), r.getNume(), r.getTip(), r.getUnitateMasura(), t.cantitate());
+                })
+                .sorted(Comparator.comparing(ResursaDistribuitaDto::getTipResursa)
+                        .thenComparing(Comparator.comparingLong(ResursaDistribuitaDto::getCantitateDistribuita).reversed()))
+                .toList();
+    }
+
+    /** Gruparea pe tip de resursă (SPEC 6.9) cu HashMap, apoi ordonată alfabetic pentru afișare. */
+    private static Map<String, Long> totalPeTip(List<ResursaDistribuitaDto> distribuite) {
+        Map<String, Long> peTip = new HashMap<>();
+        for (ResursaDistribuitaDto r : distribuite) {
+            peTip.merge(r.getTipResursa(), r.getCantitateDistribuita(), Long::sum);
+        }
+        return ordonatDupaCheie(peTip);
+    }
+
+    /** HashMap pentru agregarea stocurilor curente pe județe (SPEC 12); filtrul de județ e deja în interogare. */
+    private static Map<String, Integer> stocuriPeJudete(List<StocPeJudet> totaluri) {
+        Map<String, Integer> stocuriPeJudet = new HashMap<>();
+        for (StocPeJudet rand : totaluri) {
+            stocuriPeJudet.merge(rand.judetCod(), Math.toIntExact(rand.cantitate()), Integer::sum);
+        }
+        return ordonatDupaCheie(stocuriPeJudet);
+    }
+
+    private static <V> Map<String, V> ordonatDupaCheie(Map<String, V> nesortat) {
+        Map<String, V> ordonat = new LinkedHashMap<>();
+        nesortat.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(e -> ordonat.put(e.getKey(), e.getValue()));
         return ordonat;
-    }
-
-    private static List<ResursaDistribuitaDto> calculeazaResurseDistribuite(List<MiscareStoc> iesiri) {
-        Map<Long, Resursa> resurseDupaId = new LinkedHashMap<>();
-        Map<Long, Integer> totaluri = new HashMap<>();
-        for (MiscareStoc m : iesiri) {
-            Resursa res = m.getStoc().getResursa();
-            resurseDupaId.putIfAbsent(res.getId(), res);
-            totaluri.merge(res.getId(), m.getCantitate(), Integer::sum);
-        }
-        return resurseDupaId.values().stream()
-                .map(r -> new ResursaDistribuitaDto(
-                        r.getId(), r.getNume(), r.getTip(), r.getUnitateMasura(), totaluri.getOrDefault(r.getId(), 0)))
-                .sorted(Comparator.comparingInt(ResursaDistribuitaDto::getCantitateDistribuita).reversed())
-                .toList();
     }
 
     private static double calculeazaGradMediuOcupare(List<Adapost> listaAdaposturi) {
@@ -241,18 +311,35 @@ public class RaportService {
         return Math.round(((double) totalOcupare / totalCapacitate) * 10000.0) / 10000.0;
     }
 
+    // ---------------------------------------------------------------- CSV
+
     private static void scrieLinie(BufferedWriter writer, String c1, String c2, String c3, String c4) throws IOException {
         writer.write(escapeCsv(c1) + "," + escapeCsv(c2) + "," + escapeCsv(c3) + "," + escapeCsv(c4));
-        writer.newLine();
+        writer.write(SFARSIT_RAND);
     }
 
-    private static String escapeCsv(String valoare) {
-        if (valoare == null) {
+    /**
+     * Escape CSV (RFC 4180) plus protecție la injecția de formule (CWE-1236): o valoare care începe cu
+     * = + - @ TAB sau CR primește un apostrof în față (afișată ca text) și se pune între ghilimele.
+     */
+    static String escapeCsv(String valoare) {
+        if (valoare == null || valoare.isEmpty()) {
             return "";
         }
-        if (valoare.contains(",") || valoare.contains("\"") || valoare.contains("\n") || valoare.contains("\r")) {
-            return "\"" + valoare.replace("\"", "\"\"") + "\"";
+        boolean formula = INCEPUT_FORMULA.indexOf(valoare.charAt(0)) >= 0;
+        String text = formula ? "'" + valoare : valoare;
+        if (formula || text.contains(",") || text.contains(";") || text.contains("\"")
+                || text.contains("\n") || text.contains("\r")) {
+            return "\"" + text.replace("\"", "\"\"") + "\"";
         }
-        return valoare;
+        return text;
+    }
+
+    /**
+     * Polimorfism prin interfața Raportabil (SPEC 12): orice entitate din raport (adăpost, cerere,
+     * mișcare de stoc) își dă singură eticheta folosită în exportul CSV.
+     */
+    static String eticheta(Raportabil element) {
+        return element.etichetaRaport();
     }
 }

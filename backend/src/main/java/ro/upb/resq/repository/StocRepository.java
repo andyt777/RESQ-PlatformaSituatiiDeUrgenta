@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import ro.upb.resq.model.entity.Stoc;
+import ro.upb.resq.repository.raport.StocPeJudet;
 
 import java.util.Collection;
 import java.util.List;
@@ -24,6 +25,13 @@ public interface StocRepository extends JpaRepository<Stoc, Long> {
     /** Toate stocurile din adăposturile unui județ: o singură interogare pentru alocare. */
     @Query("select s from Stoc s join fetch s.resursa join fetch s.adapost a where a.judet.id = :judetId")
     List<Stoc> findDinJudet(@Param("judetId") Long judetId);
+
+    /** Stocul curent însumat pe județ (opțional doar județul cerut), pentru rapoarte (SPEC 6.9). */
+    @Query("select new ro.upb.resq.repository.raport.StocPeJudet(j.cod, sum(s.cantitate)) "
+            + "from Stoc s join s.adapost a join a.judet j "
+            + "where (:judetCod is null or j.cod = :judetCod) "
+            + "group by j.cod")
+    List<StocPeJudet> totalPeJudetPentruRaport(@Param("judetCod") String judetCod);
 
     Optional<Stoc> findByAdapostIdAndResursaId(Long adapostId, Long resursaId);
 

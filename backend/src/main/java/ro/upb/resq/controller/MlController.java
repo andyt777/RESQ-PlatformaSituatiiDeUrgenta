@@ -43,7 +43,7 @@ public class MlController {
 
     @GetMapping("/corecturi")
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Corecturile de urgență înregistrate de coordonatori")
+    @Operation(summary = "Corecturile de urgență înregistrate de coordonatori (cele mai recente 500)")
     public List<CorecturaUrgentaDto> corecturi(@RequestParam(defaultValue = "true") boolean nefolosite) {
         return mlService.corecturi(nefolosite);
     }

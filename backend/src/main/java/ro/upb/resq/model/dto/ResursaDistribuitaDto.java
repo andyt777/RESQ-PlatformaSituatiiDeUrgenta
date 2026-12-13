@@ -13,13 +13,13 @@ public class ResursaDistribuitaDto implements Serializable {
     private String resursaNume;
     private String tipResursa;
     private String unitateMasura;
-    private int cantitateDistribuita;
+    private long cantitateDistribuita;
 
     public ResursaDistribuitaDto() {
     }
 
     public ResursaDistribuitaDto(Long resursaId, String resursaNume, String tipResursa,
-                                 String unitateMasura, int cantitateDistribuita) {
+                                 String unitateMasura, long cantitateDistribuita) {
         this.resursaId = resursaId;
         this.resursaNume = resursaNume;
         this.tipResursa = tipResursa;
@@ -59,11 +59,11 @@ public class ResursaDistribuitaDto implements Serializable {
         this.unitateMasura = unitateMasura;
     }
 
-    public int getCantitateDistribuita() {
+    public long getCantitateDistribuita() {
         return cantitateDistribuita;
     }
 
-    public void setCantitateDistribuita(int cantitateDistribuita) {
+    public void setCantitateDistribuita(long cantitateDistribuita) {
         this.cantitateDistribuita = cantitateDistribuita;
     }
 }

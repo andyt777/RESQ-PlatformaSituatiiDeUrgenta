@@ -7,8 +7,10 @@ import org.springframework.transaction.annotation.Transactional;
 import ro.upb.resq.config.Validari;
 import ro.upb.resq.model.dto.LoginDto;
 import ro.upb.resq.model.entity.Utilizator;
+import ro.upb.resq.model.enums.TipActiune;
 import ro.upb.resq.repository.UtilizatorRepository;
 import ro.upb.resq.security.JwtUtil;
+import ro.upb.resq.security.UtilizatorCurent;
 
 import java.time.Clock;
 import java.util.Locale;
@@ -23,14 +25,19 @@ public class AuthService {
     private final PasswordEncoder encoder;
     private final JwtUtil jwtUtil;
     private final Clock clock;
+    private final UtilizatorCurent utilizatorCurent;
+    private final AuditService audit;
     /** Hash fals: când emailul nu există, tot rulăm o verificare BCrypt, ca timpul să fie la fel. */
     private final String hashFals;
 
-    public AuthService(UtilizatorRepository utilizatori, PasswordEncoder encoder, JwtUtil jwtUtil, Clock clock) {
+    public AuthService(UtilizatorRepository utilizatori, PasswordEncoder encoder, JwtUtil jwtUtil, Clock clock,
+                       UtilizatorCurent utilizatorCurent, AuditService audit) {
         this.utilizatori = utilizatori;
         this.encoder = encoder;
         this.jwtUtil = jwtUtil;
         this.clock = clock;
+        this.utilizatorCurent = utilizatorCurent;
+        this.audit = audit;
         this.hashFals = encoder.encode("parola-inexistenta-pentru-egalizarea-timpului");
     }
 
@@ -54,5 +61,16 @@ public class AuthService {
         }
         return new LoginDto(jwtUtil.genereaza(utilizator), jwtUtil.expiraLa(clock.instant()),
                 utilizator.getId(), utilizator.getNume(), utilizator.getEmail(), utilizator.getRol());
+    }
+
+    /**
+     * Deconectare: crește versiunea tokenului, deci TOATE tokenurile JWT emise până acum pentru cont
+     * (inclusiv cele de pe alte dispozitive) devin invalide imediat (JwtFiltru compară versiunea).
+     */
+    @Transactional
+    public void logout() {
+        Utilizator utilizator = utilizatorCurent.obtine();
+        utilizator.invalideazaTokenurile();
+        audit.inregistreaza(TipActiune.DECONECTARE, "Utilizator", utilizator.getId(), AuditService.detalii());
     }
 }
