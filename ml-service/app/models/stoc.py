@@ -26,7 +26,11 @@ CARACTERISTICI_STOC = [
 
 class ModelStoc:
     def __init__(self, cale_model: Path):
-        self.model = joblib.load(cale_model)
+        model = joblib.load(cale_model)
+        coloane = list(getattr(model, "feature_names_in_", []))
+        if coloane != CARACTERISTICI_STOC:
+            raise TypeError(f"Artefact incompatibil în {cale_model.name}: caracteristici {coloane}.")
+        self.model = model
 
     def prezice(self, stocuri: list[StocIntrareItem]) -> list[PredictieStocRezultat]:
         if not stocuri:
@@ -35,11 +39,12 @@ class ModelStoc:
         zi_implicita = datetime.now().weekday()
         randuri = []
         for s in stocuri:
-            istoric = [max(0.0, float(x)) for x in s.istoricIesiri14Zile]
-            media3 = float(np.mean(istoric[-3:])) if istoric else 0.0
-            media7 = float(np.mean(istoric[-7:])) if istoric else 0.0
-            ocupare = max(0, int(s.ocupareCurenta))
-            tip = s.resursaTip.strip().upper()
+            # Schema garantează exact 14 valori finite >= 0 (ordinea: cea mai veche ... ieri)
+            istoric = [float(x) for x in s.istoricIesiri14Zile]
+            media3 = float(np.mean(istoric[-3:]))
+            media7 = float(np.mean(istoric[-7:]))
+            ocupare = int(s.ocupareCurenta)
+            tip = s.resursaTip
             randuri.append({
                 "media3": media3,
                 "media7": media7,
@@ -57,14 +62,21 @@ class ModelStoc:
 
         rezultate: list[PredictieStocRezultat] = []
         for s, consum_brut in zip(stocuri, predictii):
-            consum = max(0.1, float(consum_brut))
-            zile = 0.0 if s.cantitateCurenta <= 0 else float(s.cantitateCurenta) / consum
+            fara_consum = all(x <= 0 for x in s.istoricIesiri14Zile)
+            consum = 0.0 if fara_consum else max(0.0, float(consum_brut))
+            # Fără consum prezis nu există o prognoză a epuizării: zileRamase = null (contract 4)
+            if consum <= 0.0:
+                zile: float | None = None
+            elif s.cantitateCurenta <= 0:
+                zile = 0.0
+            else:
+                zile = round(float(s.cantitateCurenta) / consum, 2)
             rezultate.append(
                 PredictieStocRezultat(
                     stocId=s.stocId,
                     adapostId=s.adapostId,
                     consumZilnicEstimat=round(consum, 2),
-                    zileRamase=round(zile, 2),
+                    zileRamase=zile,
                 )
             )
         return rezultate

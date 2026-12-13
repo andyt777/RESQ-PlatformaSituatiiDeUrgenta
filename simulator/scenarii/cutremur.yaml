@@ -1,15 +1,10 @@
 nume: Cutremur major
 descriere: Seism urban cu clădiri avariate, persoane blocate sau rănite, pene de curent și nevoie de prim ajutor și adăpostire.
 
+# Centrul zonei este centrul judetului ales cu --judet (tabelul CENTRE_JUDETE din ruleaza.py);
+# optional, cheia centre_judete: { GL: [lat, lon] } il poate suprascrie pentru acest scenariu.
 zona_implicita:
-  latitudine: 44.4268
-  longitudine: 26.1025
   raza_km: 10.0
-
-centre_judete:
-  B: [44.4268, 26.1025]
-  GL: [45.4353, 28.0080]
-  CJ: [46.7712, 23.6236]
 
 distributie_urgenta:
   CRITIC: 0.35
@@ -58,8 +53,12 @@ sabloane:
     - "Solicităm pături groase și produse de igienă pentru centrul temporar din parc."
     - "Completare stoc de kituri de igienă și pături, fără persoane rănite."
 
+# Perechi (original, reformulare) folosite la duplicatele intentionate, grupate pe nivelul
+# de urgenta: duplicatul pastreaza nivelul cererii originale.
 perechi_duplicate:
-  - - "Bloc avariat pe bulevardul Unirii dupa cutremur, locatari evacuati cer trusa de prim ajutor si apa potabila."
-    - "Cutremur pe bulevardul Unirii, bloc cu avarii, persoane evacuate au nevoie de prim ajutor si apa potabila."
-  - - "Cladire prabusita partial pe Calea Mosilor, persoane blocate si raniti, solicitam interventie imediata."
-    - "Pe Calea Mosilor o cladire s-a prabusit partial dupa seism, oameni blocati si raniti cer salvare imediata."
+  CRITIC:
+    - - "Cladire prabusita partial pe Calea Mosilor, persoane blocate si raniti, solicitam interventie imediata."
+      - "Pe Calea Mosilor o cladire s-a prabusit partial dupa seism, oameni blocati si raniti cer salvare imediata."
+  RIDICAT:
+    - - "Bloc avariat pe bulevardul Unirii dupa cutremur, locatari evacuati cer trusa de prim ajutor si apa potabila."
+      - "Cutremur pe bulevardul Unirii, bloc cu avarii, persoane evacuate au nevoie de prim ajutor si apa potabila."

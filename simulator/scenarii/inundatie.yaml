@@ -1,15 +1,10 @@
 nume: Inundație severă
 descriere: Viitură rapidă cu curți și drumuri inundate, gospodării izolate și nevoie crescută de apă potabilă și alimente.
 
+# Centrul zonei este centrul judetului ales cu --judet (tabelul CENTRE_JUDETE din ruleaza.py);
+# optional, cheia centre_judete: { GL: [lat, lon] } il poate suprascrie pentru acest scenariu.
 zona_implicita:
-  latitudine: 45.4353
-  longitudine: 28.0080
   raza_km: 12.0
-
-centre_judete:
-  GL: [45.4353, 28.0080]
-  B: [44.4268, 26.1025]
-  CJ: [46.7712, 23.6236]
 
 distributie_urgenta:
   CRITIC: 0.25
@@ -62,10 +57,14 @@ sabloane:
     - "Solicităm pături uscate și kituri de igienă pentru persoanele cazate în sala de sport."
     - "Avem nevoie de produse de igienă personală și pături suplimentare, nu este urgență medicală."
 
+# Perechi (original, reformulare) folosite la duplicatele intentionate, grupate pe nivelul
+# de urgenta: duplicatul pastreaza nivelul cererii originale.
 perechi_duplicate:
-  - - "Apa a intrat in curte pe strada Dunarii, familie blocata cu nevoie urgenta de apa potabila si conserve."
-    - "Inundatie pe strada Dunarii, apa in curte, familie cere urgent apa potabila si conserve."
-  - - "Pod rupt la intrarea in satul Pechea, zece persoane izolate cer apa potabila si paine."
-    - "Satul Pechea izolat dupa ruperea podului, persoane blocate au nevoie de apa potabila si paine."
-  - - "Viitura puternica pe strada Digului, apa creste rapid in curte, solicitam trusa de prim ajutor si evacuare."
-    - "Strada Digului inundata de viitura, apa creste in curte, avem nevoie de prim ajutor si evacuare."
+  CRITIC:
+    - - "Viitura puternica pe strada Digului, apa creste rapid in curte, solicitam trusa de prim ajutor si evacuare."
+      - "Strada Digului inundata de viitura, apa creste in curte, avem nevoie de prim ajutor si evacuare."
+  RIDICAT:
+    - - "Apa a intrat in curte pe strada Dunarii, familie blocata cu nevoie urgenta de apa potabila si conserve."
+      - "Inundatie pe strada Dunarii, apa in curte, familie cere urgent apa potabila si conserve."
+    - - "Pod rupt la intrarea in satul Pechea, zece persoane izolate cer apa potabila si paine."
+      - "Satul Pechea izolat dupa ruperea podului, persoane blocate au nevoie de apa potabila si paine."

@@ -14,7 +14,12 @@ from app.schemas import NivelUrgenta, PredictieUrgentaResponse
 
 class ModelUrgenta:
     def __init__(self, cale_model: Path, versiune: int):
-        self.pipeline: Pipeline = joblib.load(cale_model)
+        pipeline = joblib.load(cale_model)
+        if not isinstance(pipeline, Pipeline) or not {"tfidf", "clf"} <= set(pipeline.named_steps):
+            raise TypeError(f"Artefact incompatibil în {cale_model.name}: se aștepta Pipeline(tfidf, clf).")
+        # Verificare rapidă: un fișier trunchiat/incompatibil eșuează aici, la pornire, nu la prima cerere
+        pipeline.predict_proba(["verificare"])
+        self.pipeline: Pipeline = pipeline
         self.versiune = versiune
 
     def prezice(self, descriere: str, top_k: int = 5) -> PredictieUrgentaResponse:

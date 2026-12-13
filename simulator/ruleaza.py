@@ -3,39 +3,80 @@
 Simulator de scenarii ResQ pentru demonstrații live (SPEC 11).
 
 Trimite cereri reale prin API-ul backendului (profilul `demo`, fără captcha și fără limită
-de rată), generează ~10% duplicate intenționate și, cu `--voluntari`, simulează pornirea și
-finalizarea misiunilor alocate cu codul corect de confirmare.
+de rată), generează ~10% duplicate intenționate (aceeași zonă, descriere reformulată) și, cu
+`--voluntari`, simulează pornirea și finalizarea misiunilor create de simulator, cu codul
+corect de confirmare.
 
 Exemplu:
     python simulator/ruleaza.py --scenariu inundatie --judet GL --durata 10 --rata 6 --voluntari --seed 42
+
+Variabile de mediu opționale:
+    RESQ_SIM_PAROLA_VOLUNTARI  parola conturilor de voluntar de test (implicit parola din datele demo)
 """
 
 from __future__ import annotations
 
 import argparse
 import math
+import os
 from pathlib import Path
 import random
+import re
 import sys
 import threading
 import time
 from typing import Any
+import unicodedata
 
 import requests
 import yaml
 
 SCENARII_DIR = Path(__file__).resolve().parent / "scenarii"
 
-CONTURI_VOLUNTARI = [
-    ("voluntar@resq.ro", "Volunt123!"),
-    ("voluntar2@resq.ro", "Volunt123!"),
-    ("voluntar3@resq.ro", "Volunt123!"),
-    ("voluntar4@resq.ro", "Volunt123!"),
-    ("voluntar5@resq.ro", "Volunt123!"),
-    ("voluntar6@resq.ro", "Volunt123!"),
-    ("voluntar7@resq.ro", "Volunt123!"),
+EMAILURI_VOLUNTARI = [
+    "voluntar@resq.ro",
+    "voluntar2@resq.ro",
+    "voluntar3@resq.ro",
+    "voluntar4@resq.ro",
+    "voluntar5@resq.ro",
+    "voluntar6@resq.ro",
+    "voluntar7@resq.ro",
 ]
-COD_TEST_IMPLICIT = "123456"
+# Parola publică a conturilor de test din profilul dev/demo (DataInitializer.PAROLA_VOLUNTAR)
+PAROLA_VOLUNTARI_IMPLICITA = "Volunt123!"
+
+# Centrele aproximative ale județelor (reședința de județ), pentru cererile generate.
+# Fișierul scenariului poate suprascrie un județ prin cheia `centre_judete`.
+CENTRE_JUDETE: dict[str, tuple[float, float]] = {
+    "AB": (46.0667, 23.5833), "AR": (46.1866, 21.3123), "AG": (44.8565, 24.8692), "BC": (46.5670, 26.9146),
+    "BH": (47.0465, 21.9189), "BN": (47.1357, 24.4900), "BT": (47.7486, 26.6694), "BV": (45.6427, 25.5887),
+    "BR": (45.2692, 27.9575), "B": (44.4268, 26.1025), "BZ": (45.1500, 26.8333), "CS": (45.3008, 21.8892),
+    "CL": (44.2000, 27.3333), "CJ": (46.7712, 23.6236), "CT": (44.1598, 28.6348), "CV": (45.8636, 25.7875),
+    "DB": (44.9254, 25.4567), "DJ": (44.3302, 23.7949), "GL": (45.4353, 28.0080), "GR": (43.9037, 25.9699),
+    "GJ": (45.0379, 23.2747), "HR": (46.3594, 25.8018), "HD": (45.8833, 22.9000), "IL": (44.5667, 27.3667),
+    "IS": (47.1585, 27.6014), "IF": (44.5667, 25.9500), "MM": (47.6567, 23.5850), "MH": (44.6369, 22.6597),
+    "MS": (46.5425, 24.5575), "NT": (46.9275, 26.3708), "OT": (44.4300, 24.3700), "PH": (44.9400, 26.0200),
+    "SM": (47.7900, 22.8900), "SJ": (47.1800, 23.0600), "SB": (45.7983, 24.1256), "SV": (47.6514, 26.2556),
+    "TR": (43.9700, 25.3300), "TM": (45.7489, 21.2087), "TL": (45.1700, 28.8000), "VS": (46.6400, 27.7300),
+    "VL": (45.1000, 24.3667), "VN": (45.7000, 27.1833),
+}
+JUDET_REZERVA = "GL"
+
+# Un duplicat e de obicei reformulat (alt cetățean sau aceeași persoană, alte cuvinte);
+# uneori aceeași persoană retrimite exact textul.
+PROBABILITATE_DUPLICAT = 0.10
+PROBABILITATE_DUPLICAT_IDENTIC = 0.15
+PREFIXE_REFORMULARE = [
+    "Revin cu cererea: ",
+    "Vecinul a anunțat deja, dar repetăm: ",
+    "Încă o dată, ",
+    "Sunăm pentru aceeași problemă: ",
+    "",
+]
+
+# Sondă nedistructivă pentru profilul demo: un județ inexistent face backend-ul să respingă
+# cererea DUPĂ verificarea captcha și ÎNAINTE de a salva ceva.
+JUDET_SONDA = "ZZ"
 
 
 def incarca_scenariu(nume: str) -> dict[str, Any]:
@@ -61,6 +102,24 @@ def coordonate_in_raza(lat: float, lon: float, raza_km: float, rng: random.Rando
     return round(lat + d_lat, 5), round(lon + d_lon, 5)
 
 
+def _fara_diacritice(text: str) -> str:
+    return "".join(ch for ch in unicodedata.normalize("NFD", text) if unicodedata.category(ch) != "Mn")
+
+
+def reformuleaza(text: str, rng: random.Random) -> str:
+    """Reformulare simplă: altă ordine a propozițiilor, alt început, uneori fără diacritice."""
+    parti = [p.strip() for p in re.split(r"[,.;:!]", text) if p.strip()]
+    if len(parti) >= 2:
+        rng.shuffle(parti)
+    # Părțile mutate în interiorul propoziției încep cu literă mică (numele proprii apar rar la început)
+    corp = ", ".join(parti[:1] + [p[0].lower() + p[1:] for p in parti[1:]])
+    prefix = rng.choice(PREFIXE_REFORMULARE)
+    rezultat = f"{prefix}{corp[0].lower()}{corp[1:]}." if prefix else f"{corp[0].upper()}{corp[1:]}."
+    if rng.random() < 0.5:
+        rezultat = _fara_diacritice(rezultat)
+    return rezultat
+
+
 class SimulatorResq:
     def __init__(
         self,
@@ -78,12 +137,17 @@ class SimulatorResq:
         self.durata_sec = max(1.0, durata_min * 60.0)
         self.rata_pe_min = max(0.5, rata_pe_min)
         self.simuleaza_voluntari = simuleaza_voluntari
+        # Generatoare separate: firul voluntarilor nu consumă numere din șirul cererilor,
+        # deci cererile rămân identice la același --seed, cu sau fără --voluntari.
         self.rng = random.Random(seed)
+        self.rng_voluntari = random.Random(None if seed is None else seed + 1)
+        self.parola_voluntari = os.environ.get("RESQ_SIM_PAROLA_VOLUNTARI", PAROLA_VOLUNTARI_IMPLICITA)
 
         self.resurse_dupa_nume: dict[str, int] = {}
         self.toate_resursele: list[int] = []
-        self.coduri_confirmare: dict[str, str] = {}  # codUrmarire -> codConfirmare (6 cifre)
+        self.coduri_confirmare: dict[str, str] = {}  # codUrmarire -> codConfirmare (doar cererile simulatorului)
         self.ultimele_cereri: list[dict[str, Any]] = []
+        self.misiuni_ignorate: set[int] = set()
         self.lock = threading.Lock()
         self.opreste = threading.Event()
 
@@ -94,6 +158,13 @@ class SimulatorResq:
             "cereri_rezolvate": 0,
             "erori": 0,
         }
+
+    def _incrementeaza(self, cheie: str) -> int:
+        with self.lock:
+            self.stats[cheie] += 1
+            return self.stats[cheie]
+
+    # ------------------------------------------------------------------ verificări inițiale
 
     def verifica_backend(self) -> None:
         try:
@@ -110,20 +181,61 @@ class SimulatorResq:
                 self.toate_resursele.append(int(res["id"]))
             if not self.toate_resursele:
                 raise SystemExit("Backend-ul nu are resurse definite.")
+
+            self._verifica_profil_demo()
         except requests.RequestException as ex:
             raise SystemExit(
                 f"Nu pot contacta backend-ul la {self.api}: {ex}\n"
                 "Verifică dacă serverul rulează (docker compose up)."
             )
 
+    def _verifica_profil_demo(self) -> None:
+        """
+        Sondă nedistructivă: o cerere validă ca formă, fără captcha, pentru un județ inexistent.
+        Backend-ul verifică întâi captcha, apoi județul, și abia apoi salvează:
+          - profil demo (captcha oprit)   → 404 ResursaInexistenta, nu se salvează nimic;
+          - alt profil (captcha activ)    → 400 CaptchaInvalid;
+          - limita de rată activă/atinsă → 429 PreaMulteCereri.
+        Orice alt răspuns e neașteptat: afișăm un avertisment și continuăm (oprirea are loc
+        oricum la primul refuz captcha, în trimite_cerere).
+        """
+        payload = {
+            "descriere": "Sonda simulator: verificare profil demo, nu se salveaza.",
+            "adresa": "-",
+            "latitudine": 45.0,
+            "longitudine": 28.0,
+            "nrPersoane": 1,
+            "areVulnerabili": False,
+            "areRaniti": False,
+            "nivelUrgenta": "SCAZUT",
+            "judetCod": JUDET_SONDA,
+            "resurse": [{"resursaId": self.toate_resursele[0], "cantitate": 1}],
+            "captchaId": "",
+            "captchaRaspuns": None,
+            "website": "",
+        }
+        r = requests.post(f"{self.api}/cereri", json=payload, timeout=10)
+        eroare = _cod_eroare(r)
+        if r.status_code == 404 and eroare == "ResursaInexistenta":
+            return
+        if eroare in ("CaptchaInvalid", "PreaMulteCereri") or r.status_code == 429:
+            raise SystemExit(_mesaj_profil_gresit(eroare or str(r.status_code), r.status_code))
+        print(
+            f"[AVERTISMENT] Nu pot confirma profilul demo (sonda a primit {r.status_code} {eroare}). "
+            "Continui; simularea se oprește dacă backend-ul cere captcha."
+        )
+
+    # ------------------------------------------------------------------ generarea cererilor
+
     def _centru_zona(self) -> tuple[float, float, float]:
-        centre = self.scenariu.get("centre_judete", {})
-        if self.judet in centre:
-            lat, lon = centre[self.judet]
+        raza = float(self.scenariu.get("zona_implicita", {}).get("raza_km", 10.0))
+        centre_scenariu = self.scenariu.get("centre_judete", {}) or {}
+        if self.judet in centre_scenariu:
+            lat, lon = centre_scenariu[self.judet]
+        elif self.judet in CENTRE_JUDETE:
+            lat, lon = CENTRE_JUDETE[self.judet]
         else:
-            zona = self.scenariu["zona_implicita"]
-            lat, lon = zona["latitudine"], zona["longitudine"]
-        raza = float(self.scenariu["zona_implicita"].get("raza_km", 10.0))
+            lat, lon = CENTRE_JUDETE[JUDET_REZERVA]
         return float(lat), float(lon), raza
 
     def _construieste_resurse(self) -> list[dict[str, int]]:
@@ -141,35 +253,40 @@ class SimulatorResq:
             rezultat.append({"resursaId": self.rng.choice(self.toate_resursele), "cantitate": self.rng.randint(2, 10)})
         return rezultat
 
-    def _construieste_cerere(self, este_duplicat: bool) -> dict[str, Any]:
-        lat_c, lon_c, raza = self._centru_zona()
-        nivel = alege_ponderat(self.scenariu["distributie_urgenta"], self.rng)
+    def _alege_descriere(self, nivel: str) -> tuple[str, str | None]:
+        """(descriere, reformulare pregătită pentru un eventual duplicat sau None)."""
+        perechi = (self.scenariu.get("perechi_duplicate") or {}).get(nivel, [])
+        if perechi and self.rng.random() < 0.45:
+            p1, p2 = self.rng.choice(perechi)
+            return p1, p2
+        return self.rng.choice(self.scenariu["sabloane"][nivel]), None
 
+    def _construieste_cerere(self, este_duplicat: bool) -> dict[str, Any]:
         if este_duplicat and self.ultimele_cereri:
             baza = self.rng.choice(self.ultimele_cereri[-5:])
-            # Sub 150 m de cererea originală (DBSCAN folosește 500 m)
+            # Sub 150 m de cererea originală (detectarea folosește 500 m) și același nivel de urgență
             lat, lon = coordonate_in_raza(baza["latitudine"], baza["longitudine"], 0.12, self.rng)
             adresa = baza["adresa"]
-            descriere = baza["descriere_duplicat"]
             nivel = baza["nivelUrgenta"]
+            if baza["reformulare"] is not None:
+                descriere = baza["reformulare"]
+            elif self.rng.random() < PROBABILITATE_DUPLICAT_IDENTIC:
+                descriere = baza["descriere"]
+            else:
+                descriere = reformuleaza(baza["descriere"], self.rng)
         else:
+            lat_c, lon_c, raza = self._centru_zona()
+            nivel = alege_ponderat(self.scenariu["distributie_urgenta"], self.rng)
             lat, lon = coordonate_in_raza(lat_c, lon_c, raza, self.rng)
             adresa = self.rng.choice(self.scenariu.get("strazi", ["Str. Principală nr. 1"]))
-            perechi = self.scenariu.get("perechi_duplicate", [])
-            if perechi and self.rng.random() < 0.45:
-                p1, p2 = self.rng.choice(perechi)
-                descriere = p1
-                descriere_dup = p2
-            else:
-                descriere = self.rng.choice(self.scenariu["sabloane"][nivel])
-                descriere_dup = descriere
-
+            descriere, reformulare = self._alege_descriere(nivel)
             self.ultimele_cereri.append({
                 "latitudine": lat,
                 "longitudine": lon,
                 "adresa": adresa,
                 "nivelUrgenta": nivel,
-                "descriere_duplicat": descriere_dup,
+                "descriere": descriere,
+                "reformulare": reformulare,
             })
 
         return {
@@ -188,30 +305,22 @@ class SimulatorResq:
             "website": "",
         }
 
-    def trimite_cerere(self, este_duplicat: bool) -> None:
+    def trimite_cerere(self, sesiune: requests.Session, este_duplicat: bool) -> None:
         payload = self._construieste_cerere(este_duplicat)
         try:
-            r = requests.post(f"{self.api}/cereri", json=payload, timeout=10)
+            r = sesiune.post(f"{self.api}/cereri", json=payload, timeout=10)
         except requests.RequestException as ex:
-            self.stats["erori"] += 1
+            self._incrementeaza("erori")
             print(f"[EROARE rețea] {ex}")
             return
 
         if r.status_code in (400, 429):
-            try:
-                corp = r.json()
-            except ValueError:
-                corp = {}
-            eroare = corp.get("eroare", "")
+            eroare = _cod_eroare(r)
             if eroare in ("CaptchaInvalid", "PreaMulteCereri"):
-                raise SystemExit(
-                    f"\n[OPRIT] Backend-ul a respins cererea cu '{eroare}' ({r.status_code}).\n"
-                    "Simulatorul necesită backend-ul pornit în profilul 'demo' "
-                    "(SPRING_PROFILES_ACTIVE=demo în .env), unde captcha și limita de rată sunt dezactivate."
-                )
+                raise SystemExit(_mesaj_profil_gresit(eroare, r.status_code))
 
         if r.status_code != 201:
-            self.stats["erori"] += 1
+            self._incrementeaza("erori")
             print(f"[EROARE {r.status_code}] {r.text[:160]}")
             return
 
@@ -221,26 +330,33 @@ class SimulatorResq:
         with self.lock:
             self.coduri_confirmare[cod_urm] = cod_conf
             self.stats["cereri_trimise"] += 1
+            numar = self.stats["cereri_trimise"]
             if este_duplicat:
                 self.stats["duplicate_generate"] += 1
 
-        eticheta = "DUPLICAT" if este_duplicat else payload["nivelUrgenta"]
+        eticheta = f"DUPLICAT {payload['nivelUrgenta']}" if este_duplicat else payload["nivelUrgenta"]
         est = f" | est. ML: {date['timpEstimatMinute']} min" if date.get("timpEstimatMinute") else ""
-        print(f"[CERERE #{self.stats['cereri_trimise']}] {cod_urm} ({eticheta}) — {payload['adresa']}{est}")
+        print(f"[CERERE #{numar}] {cod_urm} ({eticheta}) — {payload['adresa']}{est}")
+
+    # ------------------------------------------------------------------ voluntari
 
     def _bucla_voluntari(self) -> None:
-        """Autentifică voluntarii de test și pornește/finalizează misiunile alocate."""
+        """Autentifică voluntarii de test și pornește/finalizează misiunile create de simulator."""
+        sesiune = requests.Session()
         tokenuri: list[tuple[str, str]] = []
-        for email, parola in CONTURI_VOLUNTARI:
+        for email in EMAILURI_VOLUNTARI:
             try:
-                r = requests.post(f"{self.api}/auth/login", json={"email": email, "parola": parola}, timeout=5)
+                r = sesiune.post(
+                    f"{self.api}/auth/login", json={"email": email, "parola": self.parola_voluntari}, timeout=5
+                )
                 if r.status_code == 200:
                     tokenuri.append((email, r.json()["token"]))
             except requests.RequestException:
                 pass
 
         if not tokenuri:
-            print("[VOLUNTARI] Nu s-a putut autentifica niciun cont de voluntar de test.")
+            print("[VOLUNTARI] Nu s-a putut autentifica niciun cont de voluntar de test "
+                  "(verifică RESQ_SIM_PAROLA_VOLUNTARI și profilul backend-ului).")
             return
 
         print(f"[VOLUNTARI] {len(tokenuri)} voluntari simulați activi.")
@@ -248,41 +364,54 @@ class SimulatorResq:
             for email, token in tokenuri:
                 if self.opreste.is_set():
                     break
-                headers = {"Authorization": f"Bearer {token}"}
                 try:
-                    r = requests.get(f"{self.api}/voluntari/misiuni", headers=headers, timeout=5)
-                    if r.status_code != 200:
-                        continue
-                    for m in r.json():
-                        if m.get("blocata"):
-                            continue
-                        status = m.get("status")
-                        misiune_id = m["id"]
-                        cod_urm = m["codUrmarire"]
-                        if status == "ACTIVA":
-                            rp = requests.put(f"{self.api}/misiuni/{misiune_id}/pornire", headers=headers, timeout=5)
-                            if rp.status_code == 200:
-                                with self.lock:
-                                    self.stats["misiuni_pornite"] += 1
-                                print(f"[VOLUNTAR {email}] A pornit misiunea #{misiune_id} ({cod_urm})")
-                        elif status == "IN_LIVRARE":
-                            with self.lock:
-                                cod_conf = self.coduri_confirmare.get(cod_urm, COD_TEST_IMPLICIT)
-                            rf = requests.put(
-                                f"{self.api}/misiuni/{misiune_id}/finalizare",
-                                headers=headers,
-                                json={"codConfirmare": cod_conf},
-                                timeout=5,
-                            )
-                            if rf.status_code == 200:
-                                with self.lock:
-                                    self.stats["cereri_rezolvate"] += 1
-                                print(f"[VOLUNTAR {email}] A finalizat misiunea #{misiune_id} ({cod_urm})")
+                    self._proceseaza_misiuni(sesiune, email, {"Authorization": f"Bearer {token}"})
                 except requests.RequestException:
                     pass
-            self.opreste.wait(timeout=self.rng.uniform(2.5, 5.0))
+            self.opreste.wait(timeout=self.rng_voluntari.uniform(2.5, 5.0))
+
+    def _proceseaza_misiuni(self, sesiune: requests.Session, email: str, headers: dict[str, str]) -> None:
+        r = sesiune.get(f"{self.api}/voluntari/misiuni", headers=headers, timeout=5)
+        if r.status_code != 200:
+            return
+        for m in r.json():
+            if m.get("blocata"):
+                continue
+            misiune_id = m["id"]
+            cod_urm = m["codUrmarire"]
+            with self.lock:
+                cod_conf = self.coduri_confirmare.get(cod_urm)
+            if cod_conf is None:
+                # Misiune care nu provine din această simulare (ex. date demo): nu avem codul
+                # cetățeanului, deci n-o pornim și n-o finalizăm.
+                if misiune_id not in self.misiuni_ignorate:
+                    self.misiuni_ignorate.add(misiune_id)
+                    print(f"[VOLUNTAR {email}] Ignor misiunea #{misiune_id} ({cod_urm}): nu e creată de simulator.")
+                continue
+
+            status = m.get("status")
+            if status == "ACTIVA":
+                rp = sesiune.put(f"{self.api}/misiuni/{misiune_id}/pornire", headers=headers, timeout=5)
+                if rp.status_code == 200:
+                    self._incrementeaza("misiuni_pornite")
+                    print(f"[VOLUNTAR {email}] A pornit misiunea #{misiune_id} ({cod_urm})")
+            elif status == "IN_LIVRARE":
+                rf = sesiune.put(
+                    f"{self.api}/misiuni/{misiune_id}/finalizare",
+                    headers=headers,
+                    json={"codConfirmare": cod_conf},
+                    timeout=5,
+                )
+                if rf.status_code == 200:
+                    self._incrementeaza("cereri_rezolvate")
+                    print(f"[VOLUNTAR {email}] A finalizat misiunea #{misiune_id} ({cod_urm})")
+
+    # ------------------------------------------------------------------ rulare
 
     def ruleaza(self) -> None:
+        if self.judet not in CENTRE_JUDETE and self.judet not in (self.scenariu.get("centre_judete") or {}):
+            print(f"[AVERTISMENT] Nu cunosc centrul județului '{self.judet}'; "
+                  f"cererile se generează în jurul centrului {JUDET_REZERVA}.")
         self.verifica_backend()
         print(
             f"=== Pornire simulator ResQ: {self.scenariu['nume']} | Județ: {self.judet} | "
@@ -296,11 +425,12 @@ class SimulatorResq:
 
         sfarsit = time.monotonic() + self.durata_sec
         interval_mediu = 60.0 / self.rata_pe_min
+        sesiune = requests.Session()
 
         try:
             while time.monotonic() < sfarsit:
-                este_duplicat = len(self.ultimele_cereri) > 0 and self.rng.random() < 0.12
-                self.trimite_cerere(este_duplicat)
+                este_duplicat = len(self.ultimele_cereri) > 0 and self.rng.random() < PROBABILITATE_DUPLICAT
+                self.trimite_cerere(sesiune, este_duplicat)
                 # Variație aleatoare în jurul ratei cerute (±40%)
                 pauza = interval_mediu * self.rng.uniform(0.6, 1.4)
                 ramas = sfarsit - time.monotonic()
@@ -313,13 +443,33 @@ class SimulatorResq:
             self.opreste.set()
             if fir_voluntari is not None:
                 fir_voluntari.join(timeout=3.0)
+            self._afiseaza_rezumat()
 
+    def _afiseaza_rezumat(self) -> None:
+        with self.lock:
+            s = dict(self.stats)
         print("\n=== Rezumat simulare ResQ ===")
-        print(f"  Cereri trimise:            {self.stats['cereri_trimise']}")
-        print(f"  Duplicate intenționate:    {self.stats['duplicate_generate']}")
-        print(f"  Misiuni pornite:           {self.stats['misiuni_pornite']}")
-        print(f"  Cereri rezolvate:          {self.stats['cereri_rezolvate']}")
-        print(f"  Erori:                     {self.stats['erori']}")
+        print(f"  Cereri trimise:            {s['cereri_trimise']}")
+        print(f"  Duplicate intenționate:    {s['duplicate_generate']}")
+        print(f"  Misiuni pornite:           {s['misiuni_pornite']}")
+        print(f"  Cereri rezolvate:          {s['cereri_rezolvate']}")
+        print(f"  Erori:                     {s['erori']}")
+
+
+def _cod_eroare(r: requests.Response) -> str:
+    try:
+        corp = r.json()
+    except ValueError:
+        return ""
+    return str(corp.get("eroare", "")) if isinstance(corp, dict) else ""
+
+
+def _mesaj_profil_gresit(eroare: str, status: int) -> str:
+    return (
+        f"\n[OPRIT] Backend-ul a respins cererea cu '{eroare}' ({status}).\n"
+        "Simulatorul necesită backend-ul pornit în profilul 'demo' "
+        "(SPRING_PROFILES_ACTIVE=demo în .env), unde captcha și limita de rată sunt dezactivate."
+    )
 
 
 def parseaza_argumente(argv: list[str]) -> argparse.Namespace:
@@ -335,6 +485,13 @@ def parseaza_argumente(argv: list[str]) -> argparse.Namespace:
 
 
 def main() -> None:
+    for flux in (sys.stdout, sys.stderr):
+        reconfigure = getattr(flux, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
     args = parseaza_argumente(sys.argv[1:])
     scenariu = incarca_scenariu(args.scenariu)
     sim = SimulatorResq(
