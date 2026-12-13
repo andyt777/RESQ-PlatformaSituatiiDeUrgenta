@@ -16,6 +16,13 @@ alocare, cod de confirmare, offline, ML, simulator), însă nu spun o poveste ș
 3. **Un proiect de Java solid**: proiectul se prezintă la materia de **Java**, deci fiecare feature nou se construiește
    astfel încât să arate concepte Java clare.
 
+**Inspirație din platforme reale de dezastre** (preluăm idei, nu cod): registrul „cine face ce și unde” (3W) din
+platformele open-source de management al dezastrelor; revendicarea cazurilor cu adresa deblocată abia după revendicare,
+din platformele de coordonare între ONG-uri; separarea nevoilor verificate de oferte și pașii scurți și clari, din
+proiectele civice românești pentru refugiați; starea de verificare a informației, din platformele de crowdsourcing de
+criză. Problemele de teren pe care le țintim: donațiile nepotrivite („al doilea dezastru”), zonele fără semnal,
+oamenii fără telefon, alimentele și medicamentele expirate, epuizarea voluntarilor.
+
 ## 2. Obiective, non-obiective, anti-obiective
 
 **Obiective**
@@ -124,6 +131,9 @@ Testcontainers rulează în CI; contrastul culorilor de urgență verificat (WCA
   e salvată și pleacă automat”). Captcha-ul se cere la momentul trimiterii efective (dacă utilizatorul nu mai e pe
   pagină, cererea așteaptă revenirea lui). **Cheie de idempotență** pe `POST /cereri` (header `Idempotency-Key`),
   ca o retrimitere să nu creeze două cereri.
+- **Raportare pentru altcineva:** bifa „Trimit pentru un vecin / o rudă fără telefon” separă **persoana care raportează**
+  (contact) de **beneficiar** (adresă, persoane); codul de confirmare îl primește cel care raportează și i-l transmite
+  beneficiarului; voluntarul vede ambele.
 - **Ecranul „Ești pe munte / nu știi unde ești?”**: trimite la 112 / Salvamont și afișează coordonatele GPS mare.
 - **Multilingv** RO / EN / UA / HU cu `i18next` (texte scoase din componente).
 - **Mod „un deget”**: butoane mari, o întrebare pe ecran.
@@ -150,6 +160,13 @@ dată, după revenirea semnalului; biletul salvat deschide „Pe urme”.
 - **Harta incidentelor** (`/coordonator/harta`, doar COORDONATOR): pe tot ecranul, toate cererile (și cele rezolvate),
   filtre (stare, nivel, perioadă, resursă, incident), **clustering**, panou lateral cu detaliile cererii și acțiuni
   rapide, straturi pentru zone, **hartă termică**.
+- **Starea de verificare a cererii** (`StareVerificare`): `NEVERIFICATA` → `CONFIRMATA_TEREN` → `CONFIRMATA_OFICIAL`.
+  Devine `CONFIRMATA_TEREN` automat când voluntarul pornește misiunea; coordonatorul o poate marca oficial. Pe hartă e
+  filtru și etichetă; **nu scade automat prioritatea**, ca o urgență reală neverificată să nu fie ignorată.
+- **Zone tăcute:** orice localitate din zona unui incident care nu a trimis nicio cerere de peste X ore (configurabil)
+  apare ca „Zonă tăcută — de verificat”, iar Grivei întreabă: „Din satul X nu a venit niciun semnal de 3 ore. Trimitem
+  o echipă în recunoaștere?” Cere lista localităților cu coordonate — importată doar pentru județele de demonstrație
+  (ca graful de drumuri).
 - **Coordonatori pe județ**: un coordonator vede și modifică doar județele atribuite (relație `Utilizator`–`Judet`);
   verificarea se face în servicii, cu teste de acces. **Implicit închis:** un coordonator fără județe nu vede nimic;
   **ADMIN** vede tot; datele de test atribuie explicit județele scenariilor (`coordonator@resq.ro` → GL, B, CJ), ca
@@ -184,6 +201,9 @@ grupate și drumurile blocate; un coordonator din alt județ nu vede nimic din G
   demonstrație (GL și vecinii lui): noduri = localități, muchii = drumuri principale cu distanța, într-un fișier din
   repo. Muchiile din `ZonaHarta.DRUM_BLOCAT` se exclud. În afara grafului rămâne Haversine. Importul OSM pentru toată
   țara e în afara scopului (efort mare + licența ODbL).
+- **FEFO (First Expired, First Out):** data de expirare trece de pe resursă pe **lot de stoc** (`LotStoc`: cantitate,
+  dată de expirare). La alocare și la ieșiri se consumă automat loturile care expiră cel mai curând — `PriorityQueue`
+  cu `Comparator` după dată; alertă pentru loturile care expiră în curând. Folosește `estePerisabila()` existent.
 - **Estimare de epuizare în ore** („Apă: ~4 ore la ritmul actual”) din rata ieșirilor recente — fără ML; e și
   rezerva când ML-ul e oprit.
 - **`CompletableFuture`**: apelurile ML de la o cerere nouă (urgență + timp) în paralel.
@@ -282,6 +302,12 @@ cutremur se deschid offline, cu textul oficial neschimbat.
 - **Înscrierea voluntarilor** printr-un formular public (abilități, zonă, disponibilitate), cu aprobare de la
   coordonator.
 - **Program și ture** (`TuraVoluntar`).
+- **Limita de efort:** un prag de ore lucrate și de misiuni pe tură; alocarea nu mai propune un voluntar peste prag
+  (coordonatorul vede un avertisment și poate forța, cu motiv auditat).
+- **Check-in de siguranță („Sunt bine”):** când un voluntar intră într-o `ZonaHarta` de tip `INUNDATA` sau `EXCLUDERE`
+  în timpul unei misiuni, pornește un timer de confirmare; dacă expiră, dispecerul primește alertă „Voluntar fără
+  confirmare” (nu „în pericol” — poate fi doar lipsă de semnal; confirmarea făcută offline se sincronizează). Locația
+  voluntarului se folosește **doar în timpul misiunii active, cu consimțământ**, și nu se păstrează după misiune.
 - **Notificări push** (Web Push prin PWA) la misiune nouă; **SMS / email** la alocare, prin **outbox** (un worker
   trimite; nimic nu se pierde la o cădere).
 - Butonul **„Navighează”** (deschide adresa în aplicația de hărți a telefonului).
@@ -307,8 +333,18 @@ Construită pe configurarea pe tip din Etapa 2.
 - **Transport la evacuare:** vehicule, locuri libere, potrivire cu cei care nu pot pleca singuri.
 - **Adăpostire pe loc** (accident chimic): instrucțiunile autorităților + zone de excludere.
 - **Refugiați:** cazare, traducere, transport, informații de bază în limba lor.
-- **Anunțuri oficiale publice** + **„De ce avem nevoie”** (lista publică a resurselor care lipsesc, potrivirea cu
-  ofertele de donații).
+- **Anunțuri oficiale publice** + **„De ce avem nevoie”** (lista publică a resurselor care lipsesc). **Nevoile
+  verificate** (din stocuri și cereri) sunt strict separate de **oferte**. Împotriva „celui de-al doilea dezastru”
+  (donații nepotrivite care blochează depozitele): eticheta **„STOP donații”** pe resursele cu depozitul plin („Nu mai
+  aduceți haine — stoc 120%”) și **promisiuni de donație pe interval orar** (`PromisiuneDonatie`), ca transporturile
+  să nu ajungă toate deodată.
+- **3W — cine face ce și unde:** rolul `PARTENER` primește un **registru de acoperire** (organizație → localitate →
+  resursă → perioadă), vizibil pe hartă; ResQ avertizează la suprapuneri („Două organizații duc apă în satul X, satul Y
+  e neacoperit”).
+- **Revendicare de către partenerii ONG:** echipele unei organizații partenere pot **revendica** cereri din zonele lor,
+  ca un canal în plus pe lângă alocarea centrală; coordonatorul vede tot și poate anula, iar o revendicare neîncepută
+  expiră după X ore. **Confidențialitate:** în vederea partenerilor, cererile nerevendicate apar doar cu **zona
+  aproximativă**; adresa exactă și contactul se deblochează abia după revendicare (auditat).
 - **Avertizări meteo publice** preluate automat pentru pregătirea stocurilor.
 - **Check-in cu QR** la intrarea în adăpost (ocupare actualizată automat).
 - **Roluri noi:** `SPITAL`, `PARTENER` (ISU / ONG, doar citire pe ce îi trebuie), `INGINER`.
@@ -354,9 +390,9 @@ Construită pe configurarea pe tip din Etapa 2.
 | 0 | `sealed` + pattern matching, records, enum cu comportament (State), adnotare proprie + AOP, Testcontainers, ArchUnit, teste parametrizate |
 | 1 | idempotență și concurență (chei unice, tranzacții), i18n pe server pentru mesajele de eroare |
 | 2 | Factory, încărcarea și validarea configurării, interogări geografice, autorizare pe date (scoping) |
-| 3 | Strategy, algoritm greedy, Dijkstra (`PriorityQueue`), `CompletableFuture`, virtual threads + SSE, ShedLock |
+| 3 | Strategy, algoritm greedy, Dijkstra (`PriorityQueue`), FEFO (`PriorityQueue` + `Comparator` pe loturi), `CompletableFuture`, virtual threads + SSE, ShedLock |
 | 4 | interfață cu implementări interschimbabile (LLM / rezervă), validarea ieșirilor structurate, clientul HTTP |
-| 5 | outbox + worker programat, Observer (evenimente → notificări) |
+| 5 | outbox + worker programat, Observer (evenimente → notificări), timere programate (check-in de siguranță), reguli în algoritmul de alocare (limita de efort) |
 | 6 | moștenire JPA (`FacilitateCritica`), enum-uri noi, roluri noi |
 | 7 | `AttributeConverter`, criptografie JCA (AES-GCM), lanț de hash-uri, două implementări ale aceleiași interfețe (memorie / Redis) |
 
@@ -364,12 +400,12 @@ Construită pe configurarea pe tip din Etapa 2.
 
 | Etapa | Entități / schimbări |
 |---|---|
-| 1 | cheie de idempotență pentru cereri; consimțământ pe `CerereAjutor` |
-| 2 | `Incident`, `TipIncident` (din configurare), `ZonaHarta`; `CerereAjutor.incident`; relația `Utilizator`–`Judet` pentru coordonatori; vecinătatea județelor; extensia PostGIS |
-| 3 | `RidicareMisiune` (misiune cu mai multe adăposturi); `NotitaMisiune`; graful de drumuri |
+| 1 | cheie de idempotență pentru cereri; consimțământ pe `CerereAjutor`; persoana care raportează separată de beneficiar |
+| 2 | `Incident`, `TipIncident` (din configurare), `ZonaHarta`; `CerereAjutor.incident`; `StareVerificare`; `Localitate` (pentru zonele tăcute, județele de demo); relația `Utilizator`–`Judet` pentru coordonatori; vecinătatea județelor; extensia PostGIS |
+| 3 | `RidicareMisiune` (misiune cu mai multe adăposturi); `NotitaMisiune`; graful de drumuri; `LotStoc` (data de expirare mutată de pe resursă pe lot) |
 | 4 | `FeedbackSugestie`; traducerea și câmpurile extrase pe `CerereAjutor`; `DocumentOficial`, `FragmentDocument` (cu vector), `InstructiuneCetatean` + `TraducereVerificata` (cu tipul incidentului și regulile de context), `RaportPostIncident`; extensia pgvector |
-| 5 | `InscriereVoluntar`, `TuraVoluntar`, `Notificare` (outbox), abonamentele push |
-| 6 | `FacilitateCritica` + subclase, `TipCerere`, `MarcajSiguranta`, `PersoanaDisparuta`, `EvaluareCladire`, `PersoanaVulnerabila`, `AnuntOficial`, `OfertaDonatie`, `Vehicul`; roluri noi în `Rol` |
+| 5 | `InscriereVoluntar`, `TuraVoluntar`, `Notificare` (outbox), abonamentele push; `CheckInSiguranta`; pragurile de efort |
+| 6 | `FacilitateCritica` + subclase, `TipCerere`, `MarcajSiguranta`, `PersoanaDisparuta`, `EvaluareCladire`, `PersoanaVulnerabila`, `AnuntOficial`, `OfertaDonatie`, `PromisiuneDonatie`, `Vehicul`, `OrganizatiePartener`, `AcoperireZona` (3W), `RevendicareCerere`; roluri noi în `Rol` |
 | 7 | coloane criptate, lanțul de hash în `JurnalAudit`, refresh tokens |
 
 Fiecare etapă actualizează SPEC 6.2, 6.3 și 6.8.
