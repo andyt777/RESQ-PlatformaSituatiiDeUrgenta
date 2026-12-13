@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { urmaresteCerere } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
@@ -20,38 +20,50 @@ export function UrmarireCererePage() {
   const [incarca, setIncarca] = useState(false);
   const [eroare, setEroare] = useState<string | null>(null);
 
+  const secventaRef = useRef(0);
+
   const cauta = useCallback(async (codCautat: string) => {
+    const secventa = ++secventaRef.current;
     const curatat = codCautat.trim().toUpperCase();
     if (!/^RQ-[2-9A-HJ-NP-Z]{5}$/.test(curatat)) {
       setEroare('Codul de urmărire trebuie să aibă forma RQ-XXXXX (ex. RQ-7K3P9).');
       setStatus(null);
+      setIncarca(false);
       return;
     }
     setEroare(null);
     setIncarca(true);
     try {
       const date = await urmaresteCerere(curatat);
+      if (secventa !== secventaRef.current) return;
       setStatus(date);
     } catch (err) {
+      if (secventa !== secventaRef.current) return;
       setStatus(null);
       setEroare(extrageMesajEroare(err, 'Cererea nu a fost găsită.'));
     } finally {
-      setIncarca(false);
+      if (secventa === secventaRef.current) setIncarca(false);
     }
   }, []);
 
+  // URL-ul (?cod=...) este singura sursă care declanșează căutarea, deci un submit face o singură cerere.
+  const codDinUrl = searchParams.get('cod');
   useEffect(() => {
-    const codDinUrl = searchParams.get('cod');
     if (codDinUrl) {
       setCod(codDinUrl);
       void cauta(codDinUrl);
     }
-  }, [searchParams, cauta]);
+  }, [codDinUrl, cauta]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    setSearchParams(cod.trim() ? { cod: cod.trim().toUpperCase() } : {});
-    void cauta(cod);
+    const codNou = cod.trim().toUpperCase();
+    if (!codNou || codNou === codDinUrl) {
+      // Același cod (reîmprospătare manuală) sau cod gol: URL-ul nu se schimbă, deci căutăm direct.
+      void cauta(codNou);
+      return;
+    }
+    setSearchParams({ cod: codNou });
   };
 
   const indexCurent = status ? ETAPE_FLUX.findIndex((x) => x.status === status.status) : -1;

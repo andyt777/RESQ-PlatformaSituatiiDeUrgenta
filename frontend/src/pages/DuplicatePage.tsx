@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getGrupuriDuplicate, rezolvaGrupDuplicat } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
-import { BadgeUrgenta } from '../components/Badge';
+import { BadgeUrgenta, EtichetaSugestieAi } from '../components/Badge';
 import type { GrupDuplicatDto } from '../types/api';
 import { formateazaData } from '../utils/format';
 
@@ -100,10 +100,11 @@ export function DuplicatePage() {
             <div key={g.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
-                  <h2 className="text-base font-bold text-slate-900">
+                  <h2 className="flex flex-wrap items-center gap-2 text-base font-bold text-slate-900">
                     Grup #{g.id} ({g.cereri.length} cereri)
+                    <EtichetaSugestieAi titlu="Grup propus automat de modelul ML de detectare a duplicatelor; nimic nu se unește fără decizia ta." />
                   </h2>
-                  <p className="text-xs text-slate-500">Detectat la {formateazaData(g.dataCreare)}</p>
+                  <p className="text-xs text-slate-500">Propus automat la {formateazaData(g.dataCreare)}</p>
                 </div>
                 <div className="flex gap-2">
                   <button

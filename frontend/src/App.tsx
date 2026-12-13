@@ -1,5 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { AlerteProvider } from './alerte/AlerteContext';
 import { AuthProvider, RutaProtejata, rutaAcasaPentruRol, useAuth } from './auth/AuthContext';
+import { ActualizareAplicatie } from './components/ActualizareAplicatie';
 import { Layout } from './components/Layout';
 import { AdaposturiPage } from './pages/AdaposturiPage';
 import { AdminPage } from './pages/AdminPage';
@@ -25,104 +27,107 @@ function RedirectAcasa() {
 export function App() {
   return (
     <AuthProvider>
-      <Layout>
-        <Routes>
-          <Route path="/" element={<RedirectAcasa />} />
-          <Route path="/cerere" element={<CererePublicaPage />} />
-          <Route path="/urmarire" element={<UrmarireCererePage />} />
-          <Route path="/login" element={<LoginPage />} />
+      <AlerteProvider>
+        <Layout>
+          <Routes>
+            <Route path="/" element={<RedirectAcasa />} />
+            <Route path="/cerere" element={<CererePublicaPage />} />
+            <Route path="/urmarire" element={<UrmarireCererePage />} />
+            <Route path="/login" element={<LoginPage />} />
 
-          <Route
-            path="/coordonator"
-            element={
-              <RutaProtejata roluri={['COORDONATOR']}>
-                <DashboardCoordonatorPage />
-              </RutaProtejata>
-            }
-          />
-          <Route
-            path="/coordonator/coada"
-            element={
-              <RutaProtejata roluri={['COORDONATOR']}>
-                <CoadaCereriPage />
-              </RutaProtejata>
-            }
-          />
-          <Route
-            path="/coordonator/alocare/:id"
-            element={
-              <RutaProtejata roluri={['COORDONATOR']}>
-                <AlocarePage />
-              </RutaProtejata>
-            }
-          />
-          <Route
-            path="/coordonator/duplicate"
-            element={
-              <RutaProtejata roluri={['COORDONATOR']}>
-                <DuplicatePage />
-              </RutaProtejata>
-            }
-          />
-          <Route
-            path="/adaposturi"
-            element={
-              <RutaProtejata roluri={['COORDONATOR', 'ADMIN']}>
-                <AdaposturiPage />
-              </RutaProtejata>
-            }
-          />
-          <Route
-            path="/stocuri/:id"
-            element={
-              <RutaProtejata roluri={['COORDONATOR']}>
-                <StocuriPage />
-              </RutaProtejata>
-            }
-          />
-          <Route
-            path="/rapoarte"
-            element={
-              <RutaProtejata roluri={['COORDONATOR']}>
-                <RapoartePage />
-              </RutaProtejata>
-            }
-          />
-          <Route
-            path="/voluntar"
-            element={
-              <RutaProtejata roluri={['VOLUNTAR']}>
-                <VoluntarPage />
-              </RutaProtejata>
-            }
-          />
-          <Route
-            path="/admin"
-            element={
-              <RutaProtejata roluri={['ADMIN']}>
-                <AdminPage />
-              </RutaProtejata>
-            }
-          />
-          <Route
-            path="/admin/audit"
-            element={
-              <RutaProtejata roluri={['ADMIN']}>
-                <AuditPage />
-              </RutaProtejata>
-            }
-          />
-          <Route
-            path="/ml"
-            element={
-              <RutaProtejata roluri={['ADMIN', 'COORDONATOR']}>
-                <ModeleMlPage />
-              </RutaProtejata>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Layout>
+            <Route
+              path="/coordonator"
+              element={
+                <RutaProtejata roluri={['COORDONATOR']}>
+                  <DashboardCoordonatorPage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/coordonator/coada"
+              element={
+                <RutaProtejata roluri={['COORDONATOR']}>
+                  <CoadaCereriPage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/coordonator/alocare/:id"
+              element={
+                <RutaProtejata roluri={['COORDONATOR']}>
+                  <AlocarePage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/coordonator/duplicate"
+              element={
+                <RutaProtejata roluri={['COORDONATOR']}>
+                  <DuplicatePage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/adaposturi"
+              element={
+                <RutaProtejata roluri={['COORDONATOR', 'ADMIN']}>
+                  <AdaposturiPage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/stocuri/:id"
+              element={
+                <RutaProtejata roluri={['COORDONATOR']}>
+                  <StocuriPage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/rapoarte"
+              element={
+                <RutaProtejata roluri={['COORDONATOR']}>
+                  <RapoartePage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/voluntar"
+              element={
+                <RutaProtejata roluri={['VOLUNTAR']}>
+                  <VoluntarPage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <RutaProtejata roluri={['ADMIN']}>
+                  <AdminPage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/admin/audit"
+              element={
+                <RutaProtejata roluri={['ADMIN']}>
+                  <AuditPage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/ml"
+              element={
+                <RutaProtejata roluri={['ADMIN', 'COORDONATOR']}>
+                  <ModeleMlPage />
+                </RutaProtejata>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Layout>
+        <ActualizareAplicatie />
+      </AlerteProvider>
     </AuthProvider>
   );
 }

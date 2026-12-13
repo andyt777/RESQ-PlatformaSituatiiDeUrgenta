@@ -8,8 +8,10 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      // 'prompt': versiunea nouă se activează doar când utilizatorul acceptă (banner în
+      // ActualizareAplicatie), ca pagina să nu se reîncarce cât timp un voluntar tastează un cod.
+      registerType: 'prompt',
+      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'ResQ — Coordonare Situații de Urgență',
         short_name: 'ResQ',
@@ -18,13 +20,14 @@ export default defineConfig({
         background_color: '#f8fafc',
         display: 'standalone',
         start_url: '/voluntar',
+        // Intrări separate pentru 'any' și 'maskable': o iconiță cu colțuri rotunjite tăiată ca
+        // maskable ar pierde marginile; PNG-urile se generează cu scripts/genereaza-iconite.mjs.
         icons: [
-          {
-            src: '/icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'any maskable',
-          },
+          { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icon-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {

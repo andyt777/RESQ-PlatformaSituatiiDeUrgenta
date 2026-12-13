@@ -381,6 +381,7 @@ export interface ResursaDistribuitaDto {
   resursaNume: string;
   tipResursa: string;
   unitateMasura: string;
+  /** Întreg (backend). */
   cantitateDistribuita: number;
 }
 
@@ -391,6 +392,8 @@ export interface OcupareAdapostDto {
   ocupare: number;
   capacitate: number;
   gradOcupare: number;
+  /** Etichetă unică de afișare (backend nou); opțională pentru compatibilitate. */
+  eticheta?: string;
 }
 
 export interface RaportDto {
@@ -406,5 +409,7 @@ export interface RaportDto {
   resurseDistribuite: ResursaDistribuitaDto[];
   adaposturi: OcupareAdapostDto[];
   stocuriPeJudete: Record<string, number>;
+  /** Total distribuit pe tip de resursă (câmp aditiv al backendului nou). */
+  resurseDistribuitePeTip?: Record<string, number>;
   totalElementeRaportate: number;
 }

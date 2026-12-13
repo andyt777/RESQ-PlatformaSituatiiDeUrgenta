@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { getCoadaCereri, getJudete, schimbaNivelCerere } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { BadgeStatusCerere, BadgeSugestieAi, BadgeUrgenta, Paginare } from '../components/Badge';
+import { usePolling } from '../hooks/usePolling';
 import type { CerereCoadaDto, JudetDto, NivelUrgenta, StatusCerere } from '../types/api';
 import { ETICHETE_NIVEL, formateazaMinute } from '../utils/format';
 
@@ -20,44 +21,42 @@ export function CoadaCereriPage() {
   const [sortAsc, setSortAsc] = useState(false);
   const [pagina, setPagina] = useState(0);
 
-  const [cereri, setCereri] = useState<CerereCoadaDto[]>([]);
-  const [incarca, setIncarca] = useState(true);
-  const [eroare, setEroare] = useState<string | null>(null);
+  const [eroareActiune, setEroareActiune] = useState<string | null>(null);
   const [mesaj, setMesaj] = useState<string | null>(null);
+  // Modificări locale (schimbare de nivel) aplicate peste ultimul răspuns până la următorul polling
+  const [suprascrieri, setSuprascrieri] = useState<Record<number, { cerere: CerereCoadaDto; la: number }>>({});
 
-  const incarcaCoada = useCallback(async () => {
-    try {
-      const lista = await getCoadaCereri({ judet: judet || undefined, nivel, status });
-      setCereri(lista);
-      setEroare(null);
-    } catch (err) {
-      setEroare(extrageMesajEroare(err));
-    } finally {
-      setIncarca(false);
-    }
-  }, [judet, nivel, status]);
+  // Identitatea funcției se schimbă cu filtrele; usePolling ignoră răspunsurile pentru filtrele vechi.
+  const incarcaCoada = useCallback(
+    (semnal: AbortSignal) => getCoadaCereri({ judet: judet || undefined, nivel, status }, semnal),
+    [judet, nivel, status],
+  );
+  const { date, eroare: eroarePolling, incarca, ultimaActualizare, reincarca } = usePolling(incarcaCoada, 10_000);
+
+  const cereri = useMemo(() => {
+    const momentDate = ultimaActualizare?.getTime() ?? 0;
+    return (date ?? []).map((c) => {
+      const s = suprascrieri[c.id];
+      return s && s.la > momentDate ? s.cerere : c;
+    });
+  }, [date, ultimaActualizare, suprascrieri]);
+
+  const eroare = eroareActiune ?? (eroarePolling ? extrageMesajEroare(eroarePolling) : null);
 
   useEffect(() => {
     void getJudete().then(setJudete).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    setIncarca(true);
-    setPagina(0);
-    void incarcaCoada();
-    const timer = window.setInterval(() => void incarcaCoada(), 10000);
-    return () => window.clearInterval(timer);
-  }, [incarcaCoada]);
-
   const handleSchimbaNivel = async (id: number, nivelNou: NivelUrgenta) => {
     setMesaj(null);
-    setEroare(null);
+    setEroareActiune(null);
     try {
       const actualizata = await schimbaNivelCerere(id, nivelNou);
-      setCereri((prev) => prev.map((c) => (c.id === id ? actualizata : c)));
+      setSuprascrieri((prev) => ({ ...prev, [id]: { cerere: actualizata, la: Date.now() } }));
       setMesaj(`Nivelul cererii ${actualizata.codUrmarire} a fost schimbat în ${ETICHETE_NIVEL[nivelNou]}.`);
+      void reincarca();
     } catch (err) {
-      setEroare(extrageMesajEroare(err));
+      setEroareActiune(extrageMesajEroare(err));
     }
   };
 
@@ -102,7 +101,7 @@ export function CoadaCereriPage() {
         </div>
         <button
           type="button"
-          onClick={() => void incarcaCoada()}
+          onClick={() => void reincarca()}
           className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
         >
           Reîmprospătează
@@ -119,11 +118,16 @@ export function CoadaCereriPage() {
             setPagina(0);
           }}
           placeholder="Caută după cod, descriere sau adresă..."
+          aria-label="Caută după cod, descriere sau adresă"
           className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
         />
         <select
           value={judet}
-          onChange={(e) => setJudet(e.target.value)}
+          onChange={(e) => {
+            setJudet(e.target.value);
+            setPagina(0);
+          }}
+          aria-label="Filtru județ"
           className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
         >
           <option value="">Toate județele</option>
@@ -135,7 +139,11 @@ export function CoadaCereriPage() {
         </select>
         <select
           value={nivel}
-          onChange={(e) => setNivel(e.target.value as NivelUrgenta | '')}
+          onChange={(e) => {
+            setNivel(e.target.value as NivelUrgenta | '');
+            setPagina(0);
+          }}
+          aria-label="Filtru nivel de urgență"
           className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
         >
           <option value="">Toate nivelurile</option>
@@ -146,7 +154,11 @@ export function CoadaCereriPage() {
         </select>
         <select
           value={status}
-          onChange={(e) => setStatus(e.target.value as StatusCerere)}
+          onChange={(e) => {
+            setStatus(e.target.value as StatusCerere);
+            setPagina(0);
+          }}
+          aria-label="Filtru status"
           className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
         >
           <option value="NOUA">Status: Nouă</option>
@@ -286,7 +298,7 @@ export function CoadaCereriPage() {
                     <div>{formateazaMinute(c.minuteAsteptare)}</div>
                     {c.timpEstimatMinute !== null && (
                       <div className="mt-1 text-[11px] text-purple-700">
-                        Est. AI: {formateazaMinute(c.timpEstimatMinute)}
+                        Sugestie AI · timp estimat: {formateazaMinute(c.timpEstimatMinute)}
                       </div>
                     )}
                   </td>

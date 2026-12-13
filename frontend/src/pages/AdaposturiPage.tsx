@@ -10,7 +10,7 @@ import {
 import { extrageMesajEroare } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { HartaLeaflet } from '../components/HartaLeaflet';
-import { Paginare } from '../components/Badge';
+import { EtichetaSugestieAi, Paginare } from '../components/Badge';
 import type { AdapostDto, AdapostRequest, JudetDto, StocDto } from '../types/api';
 import { CENTRU_ROMANIA, COORDONATE_JUDETE, formateazaData } from '../utils/format';
 
@@ -455,7 +455,7 @@ export function AdaposturiPage() {
                     <th className="px-3 py-2.5">Cantitate</th>
                     <th className="px-3 py-2.5">Prag alertă</th>
                     <th className="px-3 py-2.5">Expirare</th>
-                    <th className="px-3 py-2.5">Prognoză AI</th>
+                    <th className="px-3 py-2.5">Zile rămase (prognoză)</th>
                     <th className="px-3 py-2.5">Actualizat</th>
                     {utilizator?.rol === 'COORDONATOR' && <th className="px-3 py-2.5 text-right">Mișcări</th>}
                   </tr>
@@ -483,11 +483,14 @@ export function AdaposturiPage() {
                       </td>
                       <td className="px-3 py-2.5 text-xs">
                         {s.zileRamase !== null ? (
-                          <span className="rounded-full bg-purple-100 px-2 py-0.5 font-semibold text-purple-800">
-                            ~{s.zileRamase.toFixed(1)} zile
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold text-purple-800">~{s.zileRamase.toFixed(1)} zile</span>
+                            <EtichetaSugestieAi titlu="Prognoză de consum generată de modelul ML; estimare, nu valoare sigură." />
                           </span>
                         ) : (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-slate-400" title="Fără prognoză (consum estimat zero sau model indisponibil)">
+                            —
+                          </span>
                         )}
                       </td>
                       <td className="px-3 py-2.5 text-xs text-slate-500">{formateazaData(s.dataActualizare)}</td>

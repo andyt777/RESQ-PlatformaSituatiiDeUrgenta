@@ -58,6 +58,18 @@ export function BadgeSugestieAi({
   );
 }
 
+/** Eticheta standard pentru orice rezultat ML (SPEC 7.2): sugestie, nu dată sigură. */
+export function EtichetaSugestieAi({ titlu }: { titlu?: string }) {
+  return (
+    <span
+      title={titlu ?? 'Sugestie generată automat de un model ML; verifică înainte de a decide.'}
+      className="inline-flex items-center rounded-full border border-purple-300 bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-800"
+    >
+      Sugestie AI
+    </span>
+  );
+}
+
 export function Paginare({
   pagina,
   totalPagini,

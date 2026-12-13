@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  getAdaposturi,
-  getAlerte,
-  getCoadaCereri,
-  getJudete,
-  getMlHealth,
-  getStocuriAdapost,
-} from '../api/endpoints';
+import { getAdaposturi, getCoadaCereri, getJudete, getMlHealth, getStocuriAdapost } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
+import { useAlerte } from '../alerte/AlerteContext';
 import { HartaLeaflet, type StareStocAdapost } from '../components/HartaLeaflet';
 import { BadgeUrgenta } from '../components/Badge';
-import type { AdapostDto, AlertaDto, CerereCoadaDto, JudetDto, MlHealthDto, StocDto } from '../types/api';
+import { usePolling } from '../hooks/usePolling';
+import type { AdapostDto, CerereCoadaDto, JudetDto, MlHealthDto, StocDto } from '../types/api';
 import { CENTRU_ROMANIA, COORDONATE_JUDETE, ETICHETE_ALERTA, formateazaData } from '../utils/format';
 
 function evalueazaStareStoc(stocuri: StocDto[]): StareStocAdapost {
@@ -24,69 +19,64 @@ function evalueazaStareStoc(stocuri: StocDto[]): StareStocAdapost {
   return 'verde';
 }
 
+interface DateDashboard {
+  cereriNoi: CerereCoadaDto[];
+  cereriAlocate: CerereCoadaDto[];
+  cereriInLivrare: CerereCoadaDto[];
+  adaposturi: AdapostDto[];
+  stareStocuri: Record<number, StareStocAdapost>;
+}
+
+const FARA_CERERI: CerereCoadaDto[] = [];
+const FARA_ADAPOSTURI: AdapostDto[] = [];
+const FARA_STARI: Record<number, StareStocAdapost> = {};
+
 export function DashboardCoordonatorPage() {
   const navigate = useNavigate();
   const [judete, setJudete] = useState<JudetDto[]>([]);
   const [judetCod, setJudetCod] = useState<string>('GL');
-  const [cereriNoi, setCereriNoi] = useState<CerereCoadaDto[]>([]);
-  const [cereriAlocate, setCereriAlocate] = useState<CerereCoadaDto[]>([]);
-  const [cereriInLivrare, setCereriInLivrare] = useState<CerereCoadaDto[]>([]);
-  const [adaposturi, setAdaposturi] = useState<AdapostDto[]>([]);
-  const [stareStocuri, setStareStocuri] = useState<Record<number, StareStocAdapost>>({});
-  const [alerte, setAlerte] = useState<AlertaDto[]>([]);
   const [mlHealth, setMlHealth] = useState<MlHealthDto | null>(null);
-  const [incarca, setIncarca] = useState(true);
-  const [eroare, setEroare] = useState<string | null>(null);
-  const [ultimaActualizare, setUltimaActualizare] = useState<Date | null>(null);
+  // Alertele vin din AlerteProvider (același polling ca header-ul), nu dintr-o cerere separată.
+  const { alerte } = useAlerte();
 
-  const incarcaDate = useCallback(async () => {
-    try {
+  const incarcaDate = useCallback(
+    async (semnal: AbortSignal): Promise<DateDashboard> => {
       const filtruJudet = judetCod || undefined;
-      const [noi, alocate, inLivrare, listaAdaposturi, listaAlerte] = await Promise.all([
-        getCoadaCereri({ judet: filtruJudet, status: 'NOUA' }),
-        getCoadaCereri({ judet: filtruJudet, status: 'ALOCATA' }),
-        getCoadaCereri({ judet: filtruJudet, status: 'IN_LIVRARE' }),
-        getAdaposturi(filtruJudet),
-        getAlerte(),
+      const [cereriNoi, cereriAlocate, cereriInLivrare, adaposturi] = await Promise.all([
+        getCoadaCereri({ judet: filtruJudet, status: 'NOUA' }, semnal),
+        getCoadaCereri({ judet: filtruJudet, status: 'ALOCATA' }, semnal),
+        getCoadaCereri({ judet: filtruJudet, status: 'IN_LIVRARE' }, semnal),
+        getAdaposturi(filtruJudet, semnal),
       ]);
-      setCereriNoi(noi);
-      setCereriAlocate(alocate);
-      setCereriInLivrare(inLivrare);
-      setAdaposturi(listaAdaposturi);
-      setAlerte(listaAlerte);
 
       // Evaluăm starea stocurilor fiecărui adăpost (verde/galben/roșu pe hartă)
       const perechi = await Promise.all(
-        listaAdaposturi.map(async (a) => {
+        adaposturi.map(async (a) => {
           try {
-            const stocuri = await getStocuriAdapost(a.id);
+            const stocuri = await getStocuriAdapost(a.id, semnal);
             return [a.id, evalueazaStareStoc(stocuri)] as const;
           } catch {
             return [a.id, 'verde'] as const;
           }
         }),
       );
-      setStareStocuri(Object.fromEntries(perechi));
-      setUltimaActualizare(new Date());
-      setEroare(null);
-    } catch (err) {
-      setEroare(extrageMesajEroare(err));
-    } finally {
-      setIncarca(false);
-    }
-  }, [judetCod]);
+      return { cereriNoi, cereriAlocate, cereriInLivrare, adaposturi, stareStocuri: Object.fromEntries(perechi) };
+    },
+    [judetCod],
+  );
+
+  const { date, eroare: eroarePolling, incarca, ultimaActualizare } = usePolling(incarcaDate, 10_000);
+  const eroare = eroarePolling ? extrageMesajEroare(eroarePolling) : null;
+  const cereriNoi = date?.cereriNoi ?? FARA_CERERI;
+  const cereriAlocate = date?.cereriAlocate ?? FARA_CERERI;
+  const cereriInLivrare = date?.cereriInLivrare ?? FARA_CERERI;
+  const adaposturi = date?.adaposturi ?? FARA_ADAPOSTURI;
+  const stareStocuri = date?.stareStocuri ?? FARA_STARI;
 
   useEffect(() => {
     void getJudete().then(setJudete).catch(() => {});
     void getMlHealth().then(setMlHealth).catch(() => setMlHealth(null));
   }, []);
-
-  useEffect(() => {
-    setIncarca(true);
-    void incarcaDate();
-    const timer = window.setInterval(() => void incarcaDate(), 10000);
-    return () => window.clearInterval(timer);
-  }, [incarcaDate]);
 
   const toateCererileActive = useMemo(
     () => [...cereriNoi, ...cereriAlocate, ...cereriInLivrare],
@@ -103,18 +93,20 @@ export function DashboardCoordonatorPage() {
     [adaposturi],
   );
 
+  // Centrul hărții depinde doar de județ, nu de datele care se reîmprospătează la fiecare polling,
+  // ca harta să nu sară înapoi în timp ce coordonatorul o mută. Pentru un județ fără coordonate
+  // cunoscute folosim primul adăpost (valoarea se schimbă doar dacă se schimbă acel adăpost).
+  const primLat = adaposturi[0]?.latitudine;
+  const primLon = adaposturi[0]?.longitudine;
   const centruHarta = useMemo<[number, number]>(() => {
-    if (judetCod && COORDONATE_JUDETE[judetCod]) {
-      return COORDONATE_JUDETE[judetCod];
-    }
-    if (adaposturi.length > 0) {
-      return [adaposturi[0].latitudine, adaposturi[0].longitudine];
-    }
-    if (toateCererileActive.length > 0) {
-      return [toateCererileActive[0].latitudine, toateCererileActive[0].longitudine];
-    }
+    if (!judetCod) return CENTRU_ROMANIA;
+    if (COORDONATE_JUDETE[judetCod]) return COORDONATE_JUDETE[judetCod];
+    if (primLat !== undefined && primLon !== undefined) return [primLat, primLon];
     return CENTRU_ROMANIA;
-  }, [judetCod, adaposturi, toateCererileActive]);
+  }, [judetCod, primLat, primLon]);
+
+  const onClickCerere = useCallback((id: number) => navigate(`/coordonator/alocare/${id}`), [navigate]);
+  const onClickAdapost = useCallback((id: number) => navigate(`/adaposturi?selectat=${id}`), [navigate]);
 
   return (
     <div className="space-y-6">
@@ -141,6 +133,7 @@ export function DashboardCoordonatorPage() {
           <p className="mt-0.5 text-xs text-slate-500">
             Actualizare automată la 10 secunde
             {ultimaActualizare ? ` • Ultima actualizare: ${ultimaActualizare.toLocaleTimeString('ro-RO')}` : ''}
+            {eroare && ultimaActualizare ? ' • datele pot fi învechite' : ''}
           </p>
         </div>
 
@@ -212,20 +205,21 @@ export function DashboardCoordonatorPage() {
             </div>
           </div>
 
-          {incarca && adaposturi.length === 0 ? (
-            <div className="flex h-96 items-center justify-center text-sm text-slate-500">Se încarcă harta...</div>
-          ) : (
-            <HartaLeaflet
-              centru={centruHarta}
-              zoom={judetCod ? 11 : 7}
-              inaltime="h-[420px]"
-              adaposturi={adaposturi}
-              stareStocAdaposturi={stareStocuri}
-              cereri={toateCererileActive}
-              onClickCerere={(id) => navigate(`/coordonator/alocare/${id}`)}
-              onClickAdapost={(id) => navigate(`/adaposturi?selectat=${id}`)}
-            />
+          {incarca && (
+            <p role="status" className="mb-2 text-xs text-slate-500">
+              Se încarcă datele hărții...
+            </p>
           )}
+          <HartaLeaflet
+            centru={centruHarta}
+            zoom={judetCod ? 11 : 7}
+            inaltime="h-[420px]"
+            adaposturi={adaposturi}
+            stareStocAdaposturi={stareStocuri}
+            cereri={toateCererileActive}
+            onClickCerere={onClickCerere}
+            onClickAdapost={onClickAdapost}
+          />
         </div>
 
         <div className="space-y-6">

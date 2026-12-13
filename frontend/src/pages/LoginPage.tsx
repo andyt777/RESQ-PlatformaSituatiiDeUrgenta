@@ -1,11 +1,22 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { rutaAcasaPentruRol, useAuth } from '../auth/AuthContext';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { rutaAcasaPentruRol, useAuth, type StareLocatieLogin } from '../auth/AuthContext';
 import { extrageMesajEroare } from '../api/client';
+
+/** Acceptă doar căi interne relative (fără open redirect către alt domeniu). */
+function destinatieSigura(from: unknown): string | null {
+  if (typeof from !== 'string') return null;
+  if (!from.startsWith('/') || from.startsWith('//') || from.startsWith('/\\')) return null;
+  if (from === '/login' || from.startsWith('/login?')) return null;
+  return from;
+}
 
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const stareLocatie = (location.state ?? null) as StareLocatieLogin | null;
+  const sesiuneExpirata = stareLocatie?.motiv === 'expirat';
 
   const [email, setEmail] = useState('');
   const [parola, setParola] = useState('');
@@ -22,7 +33,8 @@ export function LoginPage() {
     setIncarca(true);
     try {
       const sesiune = await login(email.trim(), parola);
-      navigate(rutaAcasaPentruRol(sesiune.rol), { replace: true });
+      // RutaProtejata redirecționează oricum spre pagina de acasă dacă rolul nu are acces la `from`.
+      navigate(destinatieSigura(stareLocatie?.from) ?? rutaAcasaPentruRol(sesiune.rol), { replace: true });
     } catch (err) {
       setEroare(extrageMesajEroare(err, 'Email sau parolă greșite.'));
     } finally {
@@ -38,8 +50,18 @@ export function LoginPage() {
           Acces pentru administratori, coordonatori și voluntari.
         </p>
 
+        {sesiuneExpirata && !eroare && (
+          <div
+            role="status"
+            className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            Sesiunea a expirat. Autentifică-te din nou. Acțiunile offline nesincronizate au fost păstrate pe acest
+            dispozitiv și se trimit după autentificare.
+          </div>
+        )}
+
         {eroare && (
-          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             {eroare}
           </div>
         )}

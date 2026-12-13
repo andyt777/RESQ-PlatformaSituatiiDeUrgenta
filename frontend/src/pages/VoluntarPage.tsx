@@ -1,187 +1,135 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  finalizeazaMisiune,
-  getMisiunileMele,
-  getProfilVoluntar,
-  pornesteMisiune,
-  schimbaDisponibilitate,
-  sincronizeazaOffline,
-} from '../api/endpoints';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { getMisiunileMele, getProfilVoluntar, schimbaDisponibilitate } from '../api/endpoints';
 import { esteEroareDeRetea, extrageMesajEroare } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { BadgeStatusMisiune, BadgeUrgenta } from '../components/Badge';
 import {
-  adaugaActiuneOffline,
-  citesteCoadaOffline,
   citesteMisiuniCache,
   citesteProfilCache,
   salveazaMisiuniCache,
   salveazaProfilCache,
-  stergeActiuniOffline,
-  type ActiuneInCoada,
 } from '../offline/db';
-import type { MisiuneDto, RezultatActiuneOfflineDto, UtilizatorDto } from '../types/api';
+import type { RaportSincronizare } from '../offline/sincronizare';
+import { useOfflineSync } from '../offline/useOfflineSync';
+import type { MisiuneDto, TipActiuneOffline, UtilizatorDto } from '../types/api';
 import { formateazaData } from '../utils/format';
 
+interface MisiuneAfisata extends MisiuneDto {
+  /** Pornire pusă în coadă, încă nesincronizată. */
+  pornirePendinta: boolean;
+  /** Finalizare pusă în coadă: codul nu a fost încă verificat de server. */
+  finalizarePendinta: boolean;
+}
+
 export function VoluntarPage() {
-  const { utilizator } = useAuth();
+  const { utilizator, sesiuneExpirata } = useAuth();
   const utilizatorId = utilizator?.id ?? 0;
 
-  const [online, setOnline] = useState<boolean>(navigator.onLine);
   const [misiuni, setMisiuni] = useState<MisiuneDto[]>([]);
   const [profil, setProfil] = useState<UtilizatorDto | null>(null);
-  const [coadaOffline, setCoadaOffline] = useState<ActiuneInCoada[]>([]);
   const [ultimaActualizareCache, setUltimaActualizareCache] = useState<string | null>(null);
 
   const [coduri, setCoduri] = useState<Record<number, string>>({});
   const [incarca, setIncarca] = useState(true);
-  const [sincronizeazaInCurs, setSincronizeazaInCurs] = useState(false);
   const [actiuneInCurs, setActiuneInCurs] = useState<number | null>(null);
   const [schimbaDispInCurs, setSchimbaDispInCurs] = useState(false);
   const [eroare, setEroare] = useState<string | null>(null);
   const [mesaj, setMesaj] = useState<string | null>(null);
-  const [rezultateSync, setRezultateSync] = useState<RezultatActiuneOfflineDto[]>([]);
-  const syncInCursRef = useRef(false);
 
-  const reincarcaCoadaLocala = useCallback(async () => {
-    if (!utilizatorId) return [];
-    const lista = await citesteCoadaOffline(utilizatorId);
-    setCoadaOffline(lista);
-    return lista;
+  const incarcaDinCache = useCallback(async () => {
+    const [cacheMisiuni, cacheProfil] = await Promise.all([
+      citesteMisiuniCache(utilizatorId),
+      citesteProfilCache(utilizatorId),
+    ]);
+    if (cacheMisiuni) {
+      setMisiuni(cacheMisiuni.misiuni);
+      setUltimaActualizareCache(cacheMisiuni.actualizatLa);
+    }
+    if (cacheProfil) setProfil(cacheProfil);
   }, [utilizatorId]);
 
-  const incarcaDate = useCallback(async () => {
-    if (!utilizatorId) return;
-    await reincarcaCoadaLocala();
-
-    if (!navigator.onLine) {
-      const [cacheMisiuni, cacheProfil] = await Promise.all([
-        citesteMisiuniCache(utilizatorId),
-        citesteProfilCache(utilizatorId),
-      ]);
-      if (cacheMisiuni) {
-        setMisiuni(cacheMisiuni.misiuni);
-        setUltimaActualizareCache(cacheMisiuni.actualizatLa);
-      }
-      if (cacheProfil) setProfil(cacheProfil);
-      setIncarca(false);
-      return;
-    }
-
-    try {
-      const [listaMisiuni, profilNou] = await Promise.all([getMisiunileMele(), getProfilVoluntar()]);
-      setMisiuni(listaMisiuni);
-      setProfil(profilNou);
-      setUltimaActualizareCache(new Date().toISOString());
-      await Promise.all([
-        salveazaMisiuniCache(utilizatorId, listaMisiuni),
-        salveazaProfilCache(utilizatorId, profilNou),
-      ]);
-      setEroare(null);
-    } catch (err) {
-      if (esteEroareDeRetea(err)) {
-        setOnline(false);
-        const [cacheMisiuni, cacheProfil] = await Promise.all([
-          citesteMisiuniCache(utilizatorId),
-          citesteProfilCache(utilizatorId),
-        ]);
-        if (cacheMisiuni) {
-          setMisiuni(cacheMisiuni.misiuni);
-          setUltimaActualizareCache(cacheMisiuni.actualizatLa);
+  // Referința stabilă către „marchează offline” vine din hook; o folosim prin parametru
+  // ca incarcaDate să nu depindă de obiectul întreg returnat de useOfflineSync.
+  const incarcaDate = useCallback(
+    async (laEroareRetea?: () => void) => {
+      if (!utilizatorId) return;
+      try {
+        if (!navigator.onLine || sesiuneExpirata) {
+          await incarcaDinCache();
+          return;
         }
-        if (cacheProfil) setProfil(cacheProfil);
-      } else {
-        setEroare(extrageMesajEroare(err));
+        const [listaMisiuni, profilNou] = await Promise.all([getMisiunileMele(), getProfilVoluntar()]);
+        setMisiuni(listaMisiuni);
+        setProfil(profilNou);
+        setUltimaActualizareCache(new Date().toISOString());
+        await Promise.all([
+          salveazaMisiuniCache(utilizatorId, listaMisiuni),
+          salveazaProfilCache(utilizatorId, profilNou),
+        ]);
+        setEroare(null);
+      } catch (err) {
+        if (esteEroareDeRetea(err)) {
+          laEroareRetea?.();
+          await incarcaDinCache().catch(() => undefined);
+        } else {
+          setEroare(extrageMesajEroare(err));
+        }
+      } finally {
+        setIncarca(false);
       }
-    } finally {
-      setIncarca(false);
-    }
-  }, [utilizatorId, reincarcaCoadaLocala]);
+    },
+    [utilizatorId, sesiuneExpirata, incarcaDinCache],
+  );
 
-  const ruleazaSincronizare = useCallback(async () => {
-    if (!utilizatorId || !navigator.onLine || syncInCursRef.current) return;
-    const inAsteptare = await citesteCoadaOffline(utilizatorId);
-    if (inAsteptare.length === 0) return;
-
-    syncInCursRef.current = true;
-    setSincronizeazaInCurs(true);
-    setEroare(null);
-    try {
-      const rezultate = await sincronizeazaOffline(
-        inAsteptare.map((a) => ({
-          id: a.id,
-          tip: a.tip,
-          misiuneId: a.misiuneId,
-          codConfirmare: a.codConfirmare,
-          moment: a.moment,
-        })),
-      );
-      await stergeActiuniOffline(inAsteptare.map((a) => a.id));
-      setRezultateSync(rezultate);
+  // După o sincronizare: aplicăm imediat misiunile întoarse de server, apoi reîncărcăm lista.
+  const laSincronizare = useCallback(
+    async (raport: RaportSincronizare) => {
+      const actualizate = new Map<number, MisiuneDto>();
+      for (const r of raport.rezultate) {
+        if (r.misiune) actualizate.set(r.misiune.id, r.misiune);
+      }
+      if (actualizate.size > 0) {
+        setMisiuni((prev) => prev.map((m) => actualizate.get(m.id) ?? m));
+      }
       await incarcaDate();
-    } catch (err) {
-      if (esteEroareDeRetea(err)) {
-        setOnline(false);
-      } else {
-        setEroare(extrageMesajEroare(err, 'Eroare la sincronizarea acțiunilor offline.'));
-      }
-    } finally {
-      syncInCursRef.current = false;
-      setSincronizeazaInCurs(false);
-      await reincarcaCoadaLocala();
-    }
-  }, [utilizatorId, incarcaDate, reincarcaCoadaLocala]);
+    },
+    [incarcaDate],
+  );
+
+  const sync = useOfflineSync(utilizatorId, laSincronizare);
+  const { marcheazaOffline } = sync;
 
   useEffect(() => {
-    const laOnline = () => {
-      setOnline(true);
-      void ruleazaSincronizare();
-    };
-    const laOffline = () => setOnline(false);
+    void incarcaDate(marcheazaOffline);
+  }, [incarcaDate, marcheazaOffline]);
 
-    window.addEventListener('online', laOnline);
-    window.addEventListener('offline', laOffline);
-    return () => {
-      window.removeEventListener('online', laOnline);
-      window.removeEventListener('offline', laOffline);
-    };
-  }, [ruleazaSincronizare]);
-
-  useEffect(() => {
-    void (async () => {
-      await incarcaDate();
-      if (navigator.onLine) {
-        await ruleazaSincronizare();
-      }
-    })();
-  }, [incarcaDate, ruleazaSincronizare]);
-
-  // Aplicăm vizual acțiunile offline din coadă peste misiunile din cache
-  const misiuniAfisate = useMemo(() => {
-    const copie = misiuni.map((m) => ({ ...m }));
-    for (const act of coadaOffline) {
-      const m = copie.find((x) => x.id === act.misiuneId);
-      if (!m) continue;
-      if (act.tip === 'PORNIRE' && m.status === 'ACTIVA') {
-        m.status = 'IN_LIVRARE';
-      } else if (act.tip === 'FINALIZARE' && m.status === 'IN_LIVRARE') {
-        m.status = 'FINALIZATA';
-      }
-    }
-    return copie;
-  }, [misiuni, coadaOffline]);
+  // Aplicăm vizual acțiunile din coadă peste misiunile din cache
+  const misiuniAfisate = useMemo<MisiuneAfisata[]>(() => {
+    return misiuni.map((m) => {
+      const actiuni = sync.coada.filter((a) => a.misiuneId === m.id);
+      const pornirePendinta = m.status === 'ACTIVA' && actiuni.some((a) => a.tip === 'PORNIRE');
+      const finalizarePendinta =
+        (m.status === 'IN_LIVRARE' || pornirePendinta) && actiuni.some((a) => a.tip === 'FINALIZARE');
+      return {
+        ...m,
+        status: pornirePendinta ? 'IN_LIVRARE' : m.status,
+        pornirePendinta,
+        finalizarePendinta,
+      };
+    });
+  }, [misiuni, sync.coada]);
 
   const actiuniPeMisiune = useMemo(() => {
     const map: Record<number, number> = {};
-    for (const a of coadaOffline) {
+    for (const a of sync.coada) {
       map[a.misiuneId] = (map[a.misiuneId] ?? 0) + 1;
     }
     return map;
-  }, [coadaOffline]);
+  }, [sync.coada]);
 
   const handleDisponibilitate = async () => {
     if (!profil) return;
-    if (!online) {
+    if (!sync.online || sesiuneExpirata) {
       setEroare('Schimbarea disponibilității necesită conexiune la internet.');
       return;
     }
@@ -200,90 +148,54 @@ export function VoluntarPage() {
     }
   };
 
-  const handlePorneste = async (misiuneId: number) => {
+  /**
+   * Orice pornire/finalizare (online sau offline) intră întâi în coada locală cu un UUID și
+   * se trimite prin endpointul idempotent de sincronizare. Acțiunea iese din coadă doar după
+   * ce serverul a răspuns pentru ea, deci o pierdere de semnal la mijloc nu o pierde.
+   */
+  const executaActiune = async (tip: TipActiuneOffline, misiuneId: number, cod?: string) => {
     setActiuneInCurs(misiuneId);
     setEroare(null);
     setMesaj(null);
-
-    if (!navigator.onLine) {
-      await adaugaActiuneOffline(utilizatorId, { tip: 'PORNIRE', misiuneId });
-      await reincarcaCoadaLocala();
-      setMesaj(`Pornirea misiunii #${misiuneId} a fost salvată offline și se va sincroniza la reconectare.`);
-      setActiuneInCurs(null);
-      return;
-    }
-
+    const eticheta = tip === 'PORNIRE' ? 'Pornirea' : 'Finalizarea';
     try {
-      const actualizata = await pornesteMisiune(misiuneId);
-      const listaNoua = misiuni.map((m) => (m.id === misiuneId ? actualizata : m));
-      setMisiuni(listaNoua);
-      await salveazaMisiuniCache(utilizatorId, listaNoua);
-      setMesaj(`Misiunea #${misiuneId} este acum ÎN LIVRARE.`);
-    } catch (err) {
-      if (esteEroareDeRetea(err)) {
-        setOnline(false);
-        await adaugaActiuneOffline(utilizatorId, { tip: 'PORNIRE', misiuneId });
-        await reincarcaCoadaLocala();
-        setMesaj(`Fără semnal: pornirea misiunii #${misiuneId} a intrat în coada offline.`);
-      } else {
-        setEroare(extrageMesajEroare(err));
+      const { rezultat } = await sync.inregistreazaActiune(tip, misiuneId, cod);
+      if (tip === 'FINALIZARE') {
+        setCoduri((prev) => ({ ...prev, [misiuneId]: '' }));
       }
+      if (!rezultat && navigator.onLine) {
+        setMesaj(
+          `${eticheta} misiunii #${misiuneId} a rămas în coada locală (serverul nu a confirmat-o încă) și se retrimite automat.`,
+        );
+      } else if (!rezultat) {
+        setMesaj(
+          tip === 'PORNIRE'
+            ? `Pornirea misiunii #${misiuneId} a fost salvată pe dispozitiv și se va sincroniza la reconectare.`
+            : `Finalizarea misiunii #${misiuneId} a fost salvată pe dispozitiv; codul va fi verificat la reconectare.`,
+        );
+      } else if (rezultat.succes) {
+        setMesaj(
+          tip === 'PORNIRE'
+            ? `Misiunea #${misiuneId} este acum ÎN LIVRARE.`
+            : `Misiunea #${misiuneId} a fost finalizată și confirmată!`,
+        );
+      } else {
+        setEroare(`${eticheta} misiunii #${misiuneId} a fost respinsă: ${rezultat.mesaj}`);
+      }
+    } catch (err) {
+      setEroare(extrageMesajEroare(err, 'Acțiunea nu a putut fi salvată pe dispozitiv.'));
     } finally {
       setActiuneInCurs(null);
     }
   };
 
-  const handleFinalizeaza = async (misiuneId: number) => {
+  const handleFinalizeaza = (misiuneId: number) => {
     const cod = (coduri[misiuneId] ?? '').trim();
     if (!/^\d{6}$/.test(cod)) {
       setEroare('Codul de confirmare trebuie să conțină exact 6 cifre.');
       return;
     }
-
-    setActiuneInCurs(misiuneId);
-    setEroare(null);
-    setMesaj(null);
-
-    if (!navigator.onLine) {
-      await adaugaActiuneOffline(utilizatorId, {
-        tip: 'FINALIZARE',
-        misiuneId,
-        codConfirmare: cod,
-      });
-      await reincarcaCoadaLocala();
-      setCoduri((prev) => ({ ...prev, [misiuneId]: '' }));
-      setMesaj(`Finalizarea misiunii #${misiuneId} a fost salvată offline și va fi verificată la reconectare.`);
-      setActiuneInCurs(null);
-      return;
-    }
-
-    try {
-      const actualizata = await finalizeazaMisiune(misiuneId, cod);
-      const listaNoua = misiuni.map((m) => (m.id === misiuneId ? actualizata : m));
-      setMisiuni(listaNoua);
-      await salveazaMisiuniCache(utilizatorId, listaNoua);
-      setCoduri((prev) => ({ ...prev, [misiuneId]: '' }));
-      setMesaj(`Misiunea #${misiuneId} a fost finalizată și confirmată!`);
-      void incarcaDate();
-    } catch (err) {
-      if (esteEroareDeRetea(err)) {
-        setOnline(false);
-        await adaugaActiuneOffline(utilizatorId, {
-          tip: 'FINALIZARE',
-          misiuneId,
-          codConfirmare: cod,
-        });
-        await reincarcaCoadaLocala();
-        setCoduri((prev) => ({ ...prev, [misiuneId]: '' }));
-        setMesaj(`Fără semnal: finalizarea misiunii #${misiuneId} a intrat în coada offline.`);
-      } else {
-        setEroare(extrageMesajEroare(err));
-        // Reîncărcăm misiunile ca să reflectăm numărul real de încercări rămase / blocarea
-        void incarcaDate();
-      }
-    } finally {
-      setActiuneInCurs(null);
-    }
+    void executaActiune('FINALIZARE', misiuneId, cod);
   };
 
   return (
@@ -296,15 +208,15 @@ export function VoluntarPage() {
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold ${
-                  online ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'
+                  sync.online ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'
                 }`}
               >
-                <span className={`h-2 w-2 rounded-full ${online ? 'bg-emerald-600' : 'bg-amber-600'}`} />
-                {online ? 'Online' : 'Mod offline'}
+                <span className={`h-2 w-2 rounded-full ${sync.online ? 'bg-emerald-600' : 'bg-amber-600'}`} aria-hidden="true" />
+                {sync.online ? 'Online' : 'Mod offline'}
               </span>
 
               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700">
-                Acțiuni în așteptare: <strong>{coadaOffline.length}</strong>
+                Acțiuni în așteptare: <strong>{sync.coada.length}</strong>
               </span>
 
               {ultimaActualizareCache && (
@@ -314,14 +226,14 @@ export function VoluntarPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {coadaOffline.length > 0 && online && (
+            {sync.coada.length > 0 && sync.online && !sesiuneExpirata && (
               <button
                 type="button"
-                disabled={sincronizeazaInCurs}
-                onClick={() => void ruleazaSincronizare()}
+                disabled={sync.sincronizeazaInCurs}
+                onClick={() => void sync.sincronizeaza()}
                 className="rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
-                {sincronizeazaInCurs ? 'Se sincronizează...' : `Sincronizează (${coadaOffline.length})`}
+                {sync.sincronizeazaInCurs ? 'Se sincronizează...' : `Sincronizează (${sync.coada.length})`}
               </button>
             )}
 
@@ -343,7 +255,14 @@ export function VoluntarPage() {
         </div>
       </div>
 
-      {!online && (
+      {sesiuneExpirata && (
+        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          Sesiunea ta a expirat. Poți continua să lucrezi offline: acțiunile rămân pe dispozitiv. Când revine conexiunea
+          vei fi rugat să te autentifici din nou, apoi acțiunile se trimit automat.
+        </div>
+      )}
+
+      {!sync.online && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
           Lucrezi <strong>offline</strong>. Lista misiunilor este afișată din cache-ul local (IndexedDB). Poți porni sau
           finaliza misiuni, iar acțiunile se vor trimite automat în ordine când revine conexiunea.
@@ -351,42 +270,66 @@ export function VoluntarPage() {
       )}
 
       {mesaj && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
           {mesaj}
         </div>
       )}
       {eroare && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {eroare}
+        </div>
+      )}
+      {sync.eroareSync && (
+        <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {sync.eroareSync}
+        </div>
       )}
 
-      {rezultateSync.length > 0 && (
-        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4">
+      {sync.rezultate.length > 0 && (
+        <section
+          aria-labelledby="titlu-rezultate-sync"
+          className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4"
+        >
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-indigo-950">Rezultate sincronizare offline</h2>
+            <h2 id="titlu-rezultate-sync" className="text-sm font-bold text-indigo-950">
+              Rezultatele ultimelor sincronizări
+            </h2>
             <button
               type="button"
-              onClick={() => setRezultateSync([])}
+              onClick={() => void sync.inchideRezultate()}
               className="text-xs text-indigo-700 hover:underline"
             >
-              Închide
+              Șterge lista
             </button>
           </div>
-          <ul className="mt-2 space-y-1.5 text-xs">
-            {rezultateSync.map((r) => (
+          <ul className="mt-2 max-h-64 space-y-1.5 overflow-y-auto text-xs">
+            {sync.rezultate.map((r) => (
               <li
                 key={r.id}
                 className={`rounded-lg px-3 py-2 ${
                   r.succes ? 'bg-emerald-100 text-emerald-900' : 'bg-red-100 text-red-900'
                 }`}
               >
-                <strong>
-                  {r.tip} misiune #{r.misiuneId}:
-                </strong>{' '}
-                {r.mesaj}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <strong>
+                    {r.tip === 'PORNIRE' ? 'Pornire' : 'Finalizare'} misiune #{r.misiuneId}:
+                  </strong>
+                  <span>{r.succes ? 'reușită' : 'eșuată'}</span>
+                  {r.duplicat && (
+                    <span
+                      title="Serverul primise deja această acțiune; nu a fost aplicată a doua oară."
+                      className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-semibold text-slate-700"
+                    >
+                      duplicat — deja procesată
+                    </span>
+                  )}
+                  <span className="ml-auto text-[10px] opacity-70">{formateazaData(r.primitLa)}</span>
+                </div>
+                {r.mesaj && <div className="mt-0.5">{r.mesaj}</div>}
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
 
       {incarca ? (
@@ -418,7 +361,13 @@ export function VoluntarPage() {
                       Misiune #{m.id} • {m.codUrmarire}
                     </span>
                     <BadgeUrgenta nivel={m.nivelUrgenta} />
-                    <BadgeStatusMisiune status={m.status} blocata={m.blocata} />
+                    {m.finalizarePendinta ? (
+                      <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                        Finalizare în așteptarea verificării
+                      </span>
+                    ) : (
+                      <BadgeStatusMisiune status={m.status} blocata={m.blocata} />
+                    )}
                     {inAsteptare > 0 && (
                       <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
                         În așteptare sincronizare ({inAsteptare})
@@ -464,12 +413,17 @@ export function VoluntarPage() {
                   <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800">
                     Misiunea a fost blocată după 5 coduri greșite. Contactează coordonatorul pentru deblocare sau finalizare manuală.
                   </div>
+                ) : m.finalizarePendinta ? (
+                  <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-900">
+                    Finalizare în așteptarea verificării: codul introdus va fi verificat de server la sincronizare.
+                    Misiunea apare ca finalizată doar după confirmarea serverului.
+                  </div>
                 ) : m.status === 'ACTIVA' ? (
                   <div className="mt-4">
                     <button
                       type="button"
                       disabled={actiuneInCurs === m.id}
-                      onClick={() => void handlePorneste(m.id)}
+                      onClick={() => void executaActiune('PORNIRE', m.id)}
                       className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 sm:w-auto sm:px-6"
                     >
                       {actiuneInCurs === m.id ? 'Se procesează...' : 'Pornește livrarea'}
@@ -481,12 +435,20 @@ export function VoluntarPage() {
                       <span className="font-semibold text-slate-800">
                         Confirmă livrarea cu codul de 6 cifre de la cetățean
                       </span>
-                      <span className="text-slate-500">Încercări rămase: {m.incercariRamase}</span>
+                      <span className="text-slate-500">
+                        {m.pornirePendinta ? 'Pornire în așteptarea sincronizării • ' : ''}
+                        Încercări rămase: {m.incercariRamase}
+                      </span>
                     </div>
                     <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+                      <label htmlFor={`cod-misiune-${m.id}`} className="sr-only">
+                        Cod de confirmare pentru misiunea #{m.id}
+                      </label>
                       <input
+                        id={`cod-misiune-${m.id}`}
                         type="text"
                         inputMode="numeric"
+                        autoComplete="off"
                         maxLength={6}
                         value={coduri[m.id] ?? ''}
                         onChange={(e) =>
@@ -501,17 +463,19 @@ export function VoluntarPage() {
                       <button
                         type="button"
                         disabled={actiuneInCurs === m.id}
-                        onClick={() => void handleFinalizeaza(m.id)}
+                        onClick={() => handleFinalizeaza(m.id)}
                         className="rounded-xl bg-emerald-700 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                       >
                         {actiuneInCurs === m.id ? 'Se verifică...' : 'Finalizează misiunea'}
                       </button>
                     </div>
                   </div>
-                ) : (
+                ) : m.status === 'FINALIZATA' ? (
                   <div className="mt-3 text-xs text-emerald-700">
                     Finalizată la {formateazaData(m.dataFinalizare)}
                   </div>
+                ) : (
+                  <div className="mt-3 text-xs text-slate-500">Misiune anulată.</div>
                 )}
               </div>
             );

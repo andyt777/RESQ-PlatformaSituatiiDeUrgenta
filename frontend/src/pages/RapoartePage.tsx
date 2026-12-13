@@ -1,61 +1,84 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { descarcaRaportCsv, getJudete, getRaport } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import type { JudetDto, NivelUrgenta, RaportDto } from '../types/api';
 import { ETICHETE_NIVEL, formateazaMinute } from '../utils/format';
 
-function dataIso(offsetZile: number): string {
+/** Data calendaristică LOCALĂ (YYYY-MM-DD); toISOString() ar da data UTC (greșită după miezul nopții în România). */
+function dataLocala(offsetZile: number): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetZile);
-  return d.toISOString().slice(0, 10);
+  const an = d.getFullYear();
+  const luna = String(d.getMonth() + 1).padStart(2, '0');
+  const zi = String(d.getDate()).padStart(2, '0');
+  return `${an}-${luna}-${zi}`;
+}
+
+interface FiltreRaport {
+  judet: string;
+  de: string;
+  pana: string;
+}
+
+function parametri(f: FiltreRaport) {
+  return { judet: f.judet || undefined, de: f.de || undefined, pana: f.pana || undefined };
 }
 
 export function RapoartePage() {
   const [judete, setJudete] = useState<JudetDto[]>([]);
+  // Filtrele din formular (ciornă) și cele aplicate efectiv; raportul se cere doar la „Aplică”.
   const [judet, setJudet] = useState('GL');
-  const [de, setDe] = useState(() => dataIso(-30));
-  const [pana, setPana] = useState(() => dataIso(0));
+  const [de, setDe] = useState(() => dataLocala(-30));
+  const [pana, setPana] = useState(() => dataLocala(0));
+  const [aplicate, setAplicate] = useState<FiltreRaport>(() => ({ judet: 'GL', de: dataLocala(-30), pana: dataLocala(0) }));
 
   const [raport, setRaport] = useState<RaportDto | null>(null);
   const [incarca, setIncarca] = useState(true);
   const [exporta, setExporta] = useState(false);
   const [eroare, setEroare] = useState<string | null>(null);
+  const secventaRef = useRef(0);
 
   useEffect(() => {
     void getJudete().then(setJudete).catch(() => {});
   }, []);
 
-  const incarcaRaport = useCallback(async () => {
-    setIncarca(true);
-    try {
-      const date = await getRaport({
-        judet: judet || undefined,
-        de: de || undefined,
-        pana: pana || undefined,
-      });
-      setRaport(date);
-      setEroare(null);
-    } catch (err) {
-      setEroare(extrageMesajEroare(err));
-    } finally {
-      setIncarca(false);
-    }
-  }, [judet, de, pana]);
-
   useEffect(() => {
-    void incarcaRaport();
-  }, [incarcaRaport]);
+    const secventa = ++secventaRef.current;
+    setIncarca(true);
+    getRaport(parametri(aplicate))
+      .then((date) => {
+        if (secventa !== secventaRef.current) return;
+        setRaport(date);
+        setEroare(null);
+      })
+      .catch((err: unknown) => {
+        if (secventa !== secventaRef.current) return;
+        setEroare(extrageMesajEroare(err));
+      })
+      .finally(() => {
+        if (secventa === secventaRef.current) setIncarca(false);
+      });
+  }, [aplicate]);
+
+  const filtreModificate = judet !== aplicate.judet || de !== aplicate.de || pana !== aplicate.pana;
+
+  const handleAplica = (e: FormEvent) => {
+    e.preventDefault();
+    if (de && pana && de > pana) {
+      setEroare('Data de început trebuie să fie înainte de data de sfârșit.');
+      return;
+    }
+    setEroare(null);
+    setAplicate({ judet, de, pana });
+  };
 
   const handleExportCsv = async () => {
     setExporta(true);
     setEroare(null);
     try {
-      await descarcaRaportCsv({
-        judet: judet || undefined,
-        de: de || undefined,
-        pana: pana || undefined,
-      });
+      // Exportul folosește filtrele aplicate, ca CSV-ul să corespundă graficelor afișate.
+      await descarcaRaportCsv(parametri(aplicate));
     } catch (err) {
       setEroare(extrageMesajEroare(err, 'Nu s-a putut descărca fișierul CSV.'));
     } finally {
@@ -84,7 +107,8 @@ export function RapoartePage() {
   const dateAdaposturi = useMemo(
     () =>
       (raport?.adaposturi ?? []).map((a) => ({
-        nume: a.nume.length > 18 ? `${a.nume.slice(0, 18)}…` : a.nume,
+        // `eticheta` (backend nou) e unică per adăpost; nu o trunchiem ca axa să nu comaseze adăposturi omonime.
+        nume: a.eticheta ?? (a.nume.length > 18 ? `${a.nume.slice(0, 18)}…` : a.nume),
         ocupare: a.ocupare,
         capacitate: a.capacitate,
       })),
@@ -112,7 +136,10 @@ export function RapoartePage() {
       </div>
 
       {/* Filtre */}
-      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3">
+      <form
+        onSubmit={handleAplica}
+        className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-4 sm:items-end"
+      >
         <div>
           <label className="block text-xs font-semibold text-slate-600" htmlFor="rap-judet">
             Județ
@@ -155,7 +182,14 @@ export function RapoartePage() {
             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
           />
         </div>
-      </div>
+        <button
+          type="submit"
+          disabled={incarca && !filtreModificate}
+          className="rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+        >
+          {filtreModificate ? 'Aplică filtrele' : 'Reîncarcă'}
+        </button>
+      </form>
 
       {eroare && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>

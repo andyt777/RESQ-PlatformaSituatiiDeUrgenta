@@ -38,6 +38,10 @@ import type {
 export const loginApi = (email: string, parola: string) =>
   api.post<LoginDto>('/auth/login', { email, parola }).then((r) => r.data);
 
+/** Invalidează pe server toate tokenurile utilizatorului (best effort; apelantul ignoră erorile). */
+export const logoutApi = () =>
+  api.post<void>('/auth/logout', undefined, { timeout: 5000 }).then(() => undefined);
+
 export const getCaptcha = () =>
   api.get<CaptchaDto>('/captcha').then((r) => r.data);
 
@@ -55,16 +59,19 @@ export const urmaresteCerere = (cod: string) =>
 
 // ---- Coordonator: Coadă, Alocare, Duplicate ----
 
-export const getCoadaCereri = (params?: {
-  judet?: string;
-  nivel?: NivelUrgenta | '';
-  status?: StatusCerere | '';
-}) => {
+export const getCoadaCereri = (
+  params?: {
+    judet?: string;
+    nivel?: NivelUrgenta | '';
+    status?: StatusCerere | '';
+  },
+  semnal?: AbortSignal,
+) => {
   const query: Record<string, string> = {};
   if (params?.judet) query.judet = params.judet;
   if (params?.nivel) query.nivel = params.nivel;
   if (params?.status) query.status = params.status;
-  return api.get<CerereCoadaDto[]>('/cereri/coada', { params: query }).then((r) => r.data);
+  return api.get<CerereCoadaDto[]>('/cereri/coada', { params: query, signal: semnal }).then((r) => r.data);
 };
 
 export const schimbaNivelCerere = (id: number, nivelUrgenta: NivelUrgenta) =>
@@ -86,8 +93,8 @@ export const rezolvaGrupDuplicat = (
 
 // ---- Adăposturi & Stocuri ----
 
-export const getAdaposturi = (judet?: string) =>
-  api.get<AdapostDto[]>('/adaposturi', { params: judet ? { judet } : {} }).then((r) => r.data);
+export const getAdaposturi = (judet?: string, semnal?: AbortSignal) =>
+  api.get<AdapostDto[]>('/adaposturi', { params: judet ? { judet } : {}, signal: semnal }).then((r) => r.data);
 
 export const getAdapost = (id: number) =>
   api.get<AdapostDto>(`/adaposturi/${id}`).then((r) => r.data);
@@ -98,8 +105,8 @@ export const creeazaAdapost = (req: AdapostRequest) =>
 export const editeazaAdapost = (id: number, req: AdapostRequest) =>
   api.put<AdapostDto>(`/adaposturi/${id}`, req).then((r) => r.data);
 
-export const getStocuriAdapost = (adapostId: number) =>
-  api.get<StocDto[]>(`/adaposturi/${adapostId}/stocuri`).then((r) => r.data);
+export const getStocuriAdapost = (adapostId: number, semnal?: AbortSignal) =>
+  api.get<StocDto[]>(`/adaposturi/${adapostId}/stocuri`, { signal: semnal }).then((r) => r.data);
 
 export const getMiscariStoc = (stocId: number) =>
   api.get<MiscareStocDto[]>(`/stocuri/${stocId}/miscari`).then((r) => r.data);
@@ -109,8 +116,8 @@ export const inregistreazaMiscareStoc = (stocId: number, tip: TipMiscare, cantit
 
 // ---- Alerte ----
 
-export const getAlerte = () =>
-  api.get<AlertaDto[]>('/alerte').then((r) => r.data);
+export const getAlerte = (semnal?: AbortSignal) =>
+  api.get<AlertaDto[]>('/alerte', { signal: semnal }).then((r) => r.data);
 
 export const marcheazaAlertaCitita = (id: number) =>
   api.put<AlertaDto>(`/alerte/${id}/citita`).then((r) => r.data);
