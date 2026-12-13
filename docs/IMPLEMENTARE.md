@@ -304,6 +304,12 @@ cutremur se deschid offline, cu textul oficial neschimbat.
 - **Program și ture** (`TuraVoluntar`).
 - **Limita de efort:** un prag de ore lucrate și de misiuni pe tură; alocarea nu mai propune un voluntar peste prag
   (coordonatorul vede un avertisment și poate forța, cu motiv auditat).
+- **Grivei la închiderea misiunii:** după finalizarea cu codul, Grivei apare în ipostaza `multumit` cu un mesaj scurt
+  și uman, construit din datele misiunii („Misiune încheiată — 4 persoane au primit apă”). Dacă voluntarul e pe tură
+  de multe ore (aproape de pragul de efort), urmează un mesaj calm care îi amintește să ia o pauză. **În timpul
+  livrării Grivei nu apare deloc** — voluntarul are nevoie doar de adresă, navigare și codul de confirmare. Funcționează
+  și offline (mesajul se compune local; la o finalizare offline, Grivei spune „Misiune încheiată — se confirmă când
+  revine semnalul”).
 - **Check-in de siguranță („Sunt bine”):** când un voluntar intră într-o `ZonaHarta` de tip `INUNDATA` sau `EXCLUDERE`
   în timpul unei misiuni, pornește un timer de confirmare; dacă expiră, dispecerul primește alertă „Voluntar fără
   confirmare” (nu „în pericol” — poate fi doar lipsă de semnal; confirmarea făcută offline se sincronizează). Locația
