@@ -18,8 +18,21 @@ services:
 
   ml:
     build: ./ml-service
-    ports:
-      - "8000:8000"
+    environment:
+      # Acelasi token il trimite backend-ul in antetul X-Internal-Token (doar /health e public).
+      ML_INTERNAL_TOKEN: ${ML_INTERNAL_TOKEN:?lipseste ML_INTERNAL_TOKEN in .env}
+      # Optional: ML_URGENTA_VERSIUNE=<n> fixeaza versiunea modelului de urgenta (rollback).
+      ML_URGENTA_VERSIUNE: ${ML_URGENTA_VERSIUNE:-}
+    # Fara port publicat pe host: doar backend-ul il apeleaza, prin reteaua interna Docker.
+    expose:
+      - "8000"
+    volumes:
+      # Modelele reantrenate (urgenta_vN) si metricile supravietuiesc recrearii containerului.
+      # La primul pornire volumul gol se populeaza din imagine (modelele antrenate la build).
+      # Dupa o schimbare a codului de antrenare, volumul vechi pastreaza artefactele vechi:
+      # `docker compose down` + `docker volume rm <proiect>_ml-artifacts` pentru a le regenera.
+      - ml-artifacts:/app/artifacts
+    # Healthcheck-ul (GET /health) este definit in ml-service/Dockerfile.
 
   backend:
     build: ./backend
@@ -29,13 +42,18 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?lipseste JWT_SECRET in .env}
       ML_BASE_URL: http://ml:8000
-      # Profilul se alege explicit: dev/demo incarca date de test cu parole publice.
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?alege profilul in .env (dev sau demo)}
+      ML_INTERNAL_TOKEN: ${ML_INTERNAL_TOKEN:?lipseste ML_INTERNAL_TOKEN in .env}
+      # Profilul se alege explicit: dev/demo incarca date de test cu parole publice;
+      # prod = fara date de test, cu limita de rata si captcha active, Swagger oprit.
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?alege profilul in .env (dev, demo sau prod)}
     ports:
-      - "8080:8080"
+      # Doar local: in browser API-ul se foloseste prin frontend (nginx); local, pentru
+      # Swagger/simulator, ramane accesibil pe 127.0.0.1:8080.
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:
       db:
         condition: service_healthy
+      # Backend-ul functioneaza si fara ML (SPEC 8.8), deci nu asteapta ca ML sa fie "healthy".
       ml:
         condition: service_started
 
@@ -48,3 +66,4 @@ services:
 
 volumes:
   db-data:
+  ml-artifacts:
