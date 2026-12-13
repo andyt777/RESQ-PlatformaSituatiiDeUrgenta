@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { AdapostDto, CerereCoadaDto } from '../types/api';
 import { CENTRU_ROMANIA, CULORI_NIVEL_HEX, ETICHETE_NIVEL } from '../utils/format';
+import { OPTIUNI_TILE_OSM, URL_TILE_OSM } from './tileOsm';
 
 export type StareStocAdapost = 'verde' | 'galben' | 'rosu';
 
@@ -117,10 +118,7 @@ export function HartaLeaflet({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
     const map = L.map(containerRef.current).setView(centru, zoom);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19,
-    }).addTo(map);
+    L.tileLayer(URL_TILE_OSM, OPTIUNI_TILE_OSM).addTo(map);
 
     const group = L.layerGroup().addTo(map);
     mapRef.current = map;
