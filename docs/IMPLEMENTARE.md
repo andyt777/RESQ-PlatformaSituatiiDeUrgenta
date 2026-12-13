@@ -223,6 +223,48 @@ Feature-uri LLM:
 - **Rezumatul turei și al incidentului** în limbaj natural.
 - **Explicații în cuvinte** pentru scor, alocare și duplicate.
 
+**RAG agentic** (căutare în documente + agentul care alege sursa), cu **pgvector** în PostgreSQL-ul existent, în
+backend-ul Java:
+
+- **Proceduri pentru coordonatori:** ghidurile oficiale (ISU, planurile locale de urgență, procedurile ONG-urilor),
+  încărcate **doar de admin**, împărțite în fragmente indexate. Copilotul răspunde la întrebări de tipul „Care e
+  procedura de evacuare a unui cămin de bătrâni?” **cu citare** (document, secțiune). Agentul combină sursele: datele
+  operaționale le citește din bază prin instrumente (nu se indexează — se schimbă din minut în minut), cunoștințele le
+  caută în documente. Ex.: „Avem destulă apă pentru adăpostul din Tecuci conform normelor?” → stocul real + norma din
+  ghid, ambele citate.
+- **Instrucțiuni pentru cetățeni** (ce faci la cutremur, cum te adăpostești de fum): **LLM-ul nu scrie și nu
+  reformulează** instrucțiunile. Fiecare instrucțiune oficială are **traduceri verificate de un om** (RO / EN / UA / HU);
+  sistemul doar **alege** fragmentul potrivit și îl afișează **cuvânt cu cuvânt**, cu sursa. Fără traducere verificată
+  → originalul în română. Instrucțiunile pentru fiecare tip de incident sunt **precache-uite în PWA** și se deschid
+  **offline**, fără server și fără AI.
+- **Lecții din incidentele trecute:** la închiderea unui incident, coordonatorul completează un **raport post-incident**
+  (ce a mers, ce nu, ce schimbăm). Rapoartele, notițele misiunilor și rezumatele de tură se **anonimizează înainte de
+  indexare** și se caută cu trimiteri la incidentele concrete („Ce a mers prost la inundația din 2026?”). Acces doar
+  pentru coordonatorii județelor respective; retenția de 90 de zile se aplică și indexului.
+- **Siguranță și calitate:** fiecare răspuns are citări; fără sursă găsită → „nu știu”, nu inventează; documentele
+  sunt curatoriate (doar adminul le încarcă — un document otrăvit ar putea strecura instrucțiuni); un set de întrebări
+  de test măsoară automat calitatea (răspunsul corect găsit, citarea corectă); fără cheie API, documentele rămân
+  disponibile prin căutare clasică.
+
+**Sfaturile lui Grivei.** Grivei e **vocea și fața** sfaturilor; **conținutul vine din sursa oficială** (instrucțiunile
+verificate de mai sus). Grivei alege sfatul potrivit momentului și îl spune scurt, cu link spre sursă; nu inventează.
+
+- **Cât așteaptă cetățeanul** (după trimitere și pe „Pe urme”): cartonașe scurte, unul pe rând, pe tipul
+  incidentului — un sfat, o acțiune, ton calm, cu sursa; disponibile offline.
+- **Sfaturi declanșate de context**, fără AI, din reguli simple: descrierea conține „fum” → sfatul despre fum; GPS-ul
+  într-o zonă de excludere → „Rămâi în casă, închide geamurile”; noapte + pană de curent → „Folosește lanterna, nu
+  lumânări”.
+- **„Întreabă-l pe Grivei”** (cetățean): întrebare liberă → Grivei caută în instrucțiunile oficiale și răspunde cu
+  cartonașul potrivit, cuvânt cu cuvânt; dacă nu găsește: „Nu știu sigur — sună la 112”.
+- **Rucsacul lui Grivei:** listă interactivă pentru trusa de urgență de acasă (apă pentru 3 zile, lanternă, documente,
+  medicamente), salvată local; face aplicația utilă și în afara crizelor.
+- **La voluntar, înainte de misiune:** sfaturile de siguranță pentru zona și tipul incidentului („Zonă inundată: nu
+  intra în apă mai sus de genunchi — poate fi curent electric”).
+- **La coordonator:** la declararea unui incident similar cu unul trecut, Grivei aduce lecția („La inundația din 2026,
+  pompele s-au terminat în ziua 2 — verifici stocul?”); la situații speciale arată procedura, cu citare.
+- **Ton:** cetățean în criză — scurt și calm, fără glume; pregătire și succes — cald, încurajator; coordonator —
+  colegial, la obiect. Sfaturile se pot închide sau dezactiva.
+
 ML clasic:
 
 - **Ce i-a „dat de bănuit” la duplicate:** distanța, timpul și cuvintele comune evidențiate.
@@ -231,7 +273,9 @@ ML clasic:
 - **Sugestii de mutare a stocurilor** între adăposturi (cu confirmare umană).
 
 **Criterii de acceptare:** din „suntem 4, bunicul e rănit, nu mai avem apă” formularul se completează corect; fără
-cheie API, totul merge ca înainte; un text ostil nu schimbă nicio decizie (test automat).
+cheie API, totul merge ca înainte; un text ostil nu schimbă nicio decizie (test automat); copilotul răspunde la o
+întrebare de procedură cu citarea corectă, iar la una fără sursă spune „nu știu”; cartonașele lui Grivei pentru
+cutremur se deschid offline, cu textul oficial neschimbat.
 
 ### Etapa 5 — Voluntarii pe teren
 
@@ -323,7 +367,7 @@ Construită pe configurarea pe tip din Etapa 2.
 | 1 | cheie de idempotență pentru cereri; consimțământ pe `CerereAjutor` |
 | 2 | `Incident`, `TipIncident` (din configurare), `ZonaHarta`; `CerereAjutor.incident`; relația `Utilizator`–`Judet` pentru coordonatori; vecinătatea județelor; extensia PostGIS |
 | 3 | `RidicareMisiune` (misiune cu mai multe adăposturi); `NotitaMisiune`; graful de drumuri |
-| 4 | `FeedbackSugestie`; traducerea și câmpurile extrase pe `CerereAjutor` |
+| 4 | `FeedbackSugestie`; traducerea și câmpurile extrase pe `CerereAjutor`; `DocumentOficial`, `FragmentDocument` (cu vector), `InstructiuneCetatean` + `TraducereVerificata` (cu tipul incidentului și regulile de context), `RaportPostIncident`; extensia pgvector |
 | 5 | `InscriereVoluntar`, `TuraVoluntar`, `Notificare` (outbox), abonamentele push |
 | 6 | `FacilitateCritica` + subclase, `TipCerere`, `MarcajSiguranta`, `PersoanaDisparuta`, `EvaluareCladire`, `PersoanaVulnerabila`, `AnuntOficial`, `OfertaDonatie`, `Vehicul`; roluri noi în `Rol` |
 | 7 | coloane criptate, lanțul de hash în `JurnalAudit`, refresh tokens |
@@ -342,7 +386,7 @@ Fiecare etapă actualizează SPEC 6.2, 6.3 și 6.8.
 | 1 | `i18next` + `react-i18next` | multilingv |
 | 2 | PostGIS (imagine Docker), Hibernate Spatial, `leaflet.markercluster`, `leaflet.heat` | zone, clustering, hartă termică |
 | 3 | ShedLock | joburi programate pe mai multe instanțe |
-| 4 | SDK-ul Anthropic pentru Java (sau client HTTP propriu) | LLM prin backend |
+| 4 | SDK-ul Anthropic pentru Java (sau client HTTP propriu); pgvector; un framework RAG pentru Java (Spring AI sau LangChain4j — ales cu `ai-engineer`) | LLM și RAG prin backend |
 | 5 | o bibliotecă Web Push pentru Java; un furnizor de SMS / email | notificări |
 | 7 | Redis, TanStack Query, Storybook, `openapi-typescript` | scalare, frontend, contract |
 
