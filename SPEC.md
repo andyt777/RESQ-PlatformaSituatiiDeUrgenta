@@ -45,7 +45,7 @@ Containere: `db` (PostgreSQL 16), `backend` (port 8080), `ml` (port 8000), `fron
 | Frontend | React + TypeScript, Vite, React Router, Axios, Tailwind CSS, Leaflet + OpenStreetMap, Recharts, vite-plugin-pwa, idb (IndexedDB) |
 | ML | Python, FastAPI, scikit-learn, pandas, numpy, joblib |
 | Simulator | Python, requests |
-| Testare | JUnit 5, Mockito, MockMvc (backend); pytest (ML); Postman (manual) |
+| Testare | JUnit 5, Mockito, MockMvc (backend); Vitest + fake-indexeddb (frontend, logica offline); pytest (ML); Postman (manual) |
 | Unelte | Git + GitHub, GitHub Actions (CI), Docker + Docker Compose |
 
 ## 5. Roluri
@@ -85,7 +85,8 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 - `Rol`: ADMIN, COORDONATOR, VOLUNTAR.
 - `Abilitate`: SOFER, PRIM_AJUTOR, LOGISTICA.
 - `TipAlerta`: STOC_SUB_PRAG, PROGNOZA_EPUIZARE, MISIUNE_BLOCATA.
-- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, COD_CONFIRMARE_GRESIT, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR.
+- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, COD_CONFIRMARE_GRESIT, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR, REANTRENARE_ML, DECONECTARE.
+- `TipActiuneOffline`: PORNIRE, FINALIZARE (acțiunile din coada offline a voluntarului, 7.3).
 
 ### 6.3 Modelul de date
 
@@ -105,6 +106,8 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 | `GrupDuplicat` | id, dataCreare, cerereReprezentativa | 1–N `CerereAjutor` |
 | `JurnalAudit` | id, actiune (`TipActiune`), entitate, entitateId, detalii (JSON text), data | N–1 `Utilizator` |
 | `CorecturaUrgenta` | id, descriere, nivelSugerat, nivelCorectat, data, folositaLaAntrenare | N–1 `CerereAjutor`, N–1 `Utilizator` |
+| `DuplicatRespins` | id, cerereA, cerereB (pereche ordonată, A < B, unică), data | N–1 `CerereAjutor` (de două ori) |
+| `ActiuneOffline` | id, codActiune (generat pe telefon), tip (`TipActiuneOffline`), succes, mesaj, procesataLa | N–1 `Voluntar`, N–1 `Misiune`; unic pe (voluntar, codActiune) |
 
 Detalii:
 
@@ -115,7 +118,8 @@ Detalii:
 - Toate enum-urile se salvează ca `STRING`, nu ca număr.
 - Câmpurile `*Ml` din `CerereAjutor` pot fi `null` (serviciul ML poate lipsi).
 - `codUrmarire` (ex. `RQ-7K3P9`) servește la urmărire. `codConfirmare` este separat: 6 cifre, generat cu `SecureRandom`, salvat criptat (BCrypt), arătat cetățeanului o singură dată la trimiterea cererii (vezi 6.13).
-- `JurnalAudit` și `CorecturaUrgenta` nu se modifică și nu se șterg după creare.
+- `JurnalAudit` nu se modifică și nu se șterge după creare. O `CorecturaUrgenta` nefolosită la antrenare se actualizează dacă coordonatorul schimbă din nou nivelul aceleiași cereri (nu se adaugă o a doua) și se șterge dacă nivelul revine la sugestia ML; după folosirea la antrenare nu se mai modifică.
+- `ActiuneOffline` ține evidența acțiunilor sincronizate (idempotență, 7.3); înregistrările mai vechi de 30 de zile se șterg de un job zilnic.
 - `CerereAjutor`, `Voluntar` și `Stoc` au un câmp `versiune` cu `@Version` (blocare optimistă): o actualizare făcută pe date citite înainte de o modificare concurentă eșuează cu 409, în loc să o suprascrie. Peste el, operațiile critice (alocare, mișcări de stoc, finalizare) folosesc și blocare pesimistă.
 - `Utilizator.versiuneToken` crește la schimbarea rolului sau a parolei; tokenurile JWT emise înainte devin invalide (6.11).
 
@@ -197,6 +201,7 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | Metodă | Endpoint | Ce face | Acces |
 |---|---|---|---|
 | POST | `/auth/login` | autentificare, returnează JWT | public |
+| POST | `/auth/logout` | invalidează toate tokenurile utilizatorului (crește `versiuneToken`), 204 | orice utilizator autentificat |
 | GET | `/captcha` | generează o întrebare captcha | public, cu limită de rată |
 | GET | `/judete` | lista județelor (pentru formularul public) | public |
 | GET | `/resurse` | lista resurselor (pentru formularul public) | public |
@@ -221,7 +226,7 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | PUT | `/misiuni/{id}/finalizare` | închide misiunea; corpul conține `codConfirmare` | VOLUNTAR |
 | PUT | `/misiuni/{id}/deblocare` | deblochează o misiune blocată după 5 coduri greșite | COORDONATOR |
 | PUT | `/misiuni/{id}/finalizare-manuala` | finalizează fără cod; corpul conține `motiv` (obligatoriu) | COORDONATOR |
-| POST | `/voluntari/sincronizare` | primește acțiunile făcute offline, în ordine | VOLUNTAR |
+| POST | `/voluntari/sincronizare` | primește acțiunile făcute offline, în ordine (limită: 30 de cereri / 10 minute pe utilizator) | VOLUNTAR |
 | PUT | `/voluntari/disponibilitate` | schimbă disponibilitatea | VOLUNTAR |
 | GET | `/rapoarte?judet=&de=&pana=` | raport pe județ și perioadă | COORDONATOR |
 | GET | `/rapoarte/csv?judet=&de=&pana=` | același raport, ca fișier CSV | COORDONATOR |
@@ -229,16 +234,22 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET | `/admin/audit?utilizator=&actiune=&de=&pana=` | jurnalul de audit, paginat | ADMIN |
 | GET | `/ml/health` | verifică dacă serviciul ML este activ (pentru indicatorul din dashboard) | ADMIN, COORDONATOR |
 | GET | `/ml/metrici` | performanța modelelor (preluată de la serviciul ML) | ADMIN, COORDONATOR |
-| GET | `/ml/corecturi?nefolosite=true` | corecturile de urgență, pentru reantrenare | ADMIN |
+| GET | `/ml/corecturi?nefolosite=true` | corecturile de urgență, pentru reantrenare (cel mult cele mai recente 500) | ADMIN |
 | POST | `/ml/reantrenare/urgenta` | pornește reantrenarea modelului de urgență | ADMIN |
 
-La `POST /cereri`, backendul apelează serviciul ML pentru urgență și timp estimat și salvează rezultatele în câmpurile `*Ml`. Dacă ML nu răspunde, cererea se salvează oricum.
+La `POST /cereri`, backendul apelează serviciul ML pentru urgență și timp estimat și salvează rezultatele în câmpurile `*Ml`. Dacă ML nu răspunde, cererea se salvează oricum. Apelurile ML se fac înainte de tranzacția de salvare, ca să nu țină o conexiune la bază. Detectarea duplicatelor rulează după commit (`@TransactionalEventListener(AFTER_COMMIT)`, în tranzacții proprii), așa că o eroare acolo nu poate anula cererea cetățeanului.
 
-La `PUT /cereri/{id}/nivel`, dacă nivelul nou diferă de `nivelSugeratMl`, se salvează o `CorecturaUrgenta`.
+La `PUT /cereri/{id}/nivel`, dacă nivelul nou diferă de `nivelSugeratMl`, se salvează o `CorecturaUrgenta` (sau se actualizează cea nefolosită existentă; vezi 6.3). Dacă nivelul nou e egal cu cel curent, nu se schimbă nimic.
 
 ### 6.9 Rapoarte
 
 Pentru un județ și o perioadă: cereri primite, cereri rezolvate, timp mediu de rezolvare, resurse distribuite pe tip (din mișcările IESIRE), grad de ocupare al adăposturilor. Exportul CSV se scrie manual cu `BufferedWriter` (fără bibliotecă), cu datele formatate prin `DateTimeFormatter`.
+
+- Perioada are cel mult 366 de zile (altfel 400).
+- „Cereri rezolvate” = cererile cu status REZOLVATA și `dataRezolvare` în perioadă (indiferent când au fost create); timpul mediu de rezolvare se calculează pe aceleași cereri.
+- Resursele distribuite apar pe resursă și totalizate pe tip (`resurseDistribuitePeTip`).
+- Indicatorii se calculează cu interogări agregate, nu prin încărcarea entităților.
+- CSV-ul începe cu BOM UTF-8, folosește `\r\n` și neutralizează formulele: o valoare care începe cu `= + - @`, tab sau CR primește prefixul `'` și se pune între ghilimele.
 
 ### 6.10 Excepții și validare
 
@@ -254,6 +265,9 @@ Pentru un județ și o perioadă: cereri primite, cereri rezolvate, timp mediu d
 - Autorizare pe rol cu `@PreAuthorize`.
 - CORS permis pentru originea frontendului.
 - Secretul JWT vine din variabilă de mediu, nu din cod.
+- `POST /auth/logout` invalidează imediat tokenurile utilizatorului (prin `versiuneToken`).
+- În spatele proxy-ului nginx, adresa clientului vine din `X-Forwarded-For` (`server.forward-headers-strategy: native`, cu proxy-uri de încredere doar din rețele private); nginx suprascrie antetul cu `$remote_addr`, deci clientul nu îl poate falsifica.
+- Profilul `prod`: fără date de test, cu limită de rată și captcha active, fără Swagger.
 
 #### Protecția formularului public
 
@@ -264,7 +278,7 @@ Pentru un județ și o perioadă: cereri primite, cereri rezolvate, timp mediu d
 
 ### 6.12 Date inițiale
 
-La pornire (profilul `dev`), un `CommandLineRunner` încarcă datele dacă baza e goală:
+La pornire (profilurile `dev` și `demo`, niciodată în `prod`), un `CommandLineRunner` încarcă datele dacă baza e goală:
 
 - toate cele 41 de județe plus București, cu codurile auto;
 - 3 utilizatori de test (admin, coordonator, voluntar) cu parole cunoscute, trecute în README;
@@ -335,7 +349,11 @@ Aplicație single-page React + TypeScript, responsive (voluntarii o folosesc pe 
 - Lista misiunilor voluntarului se salvează în IndexedDB la fiecare încărcare reușită și se afișează din cache când nu există conexiune.
 - Pornirea și finalizarea unei misiuni făcute offline intră într-o coadă locală în IndexedDB, cu id-ul acțiunii, tipul, misiunea, codul de confirmare și momentul.
 - Când revine conexiunea (evenimentul `online`), coada se trimite la `POST /voluntari/sincronizare`, în ordine. Backendul răspunde pentru fiecare acțiune cu succes sau eroare (ex. cod greșit), iar interfața arată rezultatul.
-- Fiecare acțiune are un id unic generat pe telefon. Backendul ignoră o acțiune deja procesată, ca retrimiterile să nu dubleze nimic.
+- Fiecare acțiune are un id unic generat pe telefon. Backendul ignoră o acțiune deja procesată, ca retrimiterile să nu dubleze nimic. Înregistrarea acțiunii și execuția ei sunt în aceeași tranzacție (cheia unică acționează ca blocare), deci și două retrimiteri simultane execută acțiunea o singură dată. O acțiune deja aplicată (misiunea e deja în starea cerută) se raportează ca succes.
+- Și acțiunile făcute online trec prin aceeași coadă și același endpoint, cu id generat pe telefon, ca un timeout să nu ducă la o retrimitere cu alt id.
+- Un rezultat „Conflict temporar…” sau un răspuns 429/5xx lasă acțiunea în coadă pentru o nouă încercare; celelalte erori sunt definitive și se afișează.
+- Cu tokenul expirat și fără conexiune, voluntarul vede în continuare misiunile din cache și poate adăuga acțiuni în coadă; la revenirea conexiunii este trimis la login, iar coada se păstrează.
+- La deconectare se șterg datele locale ale utilizatorului (misiuni, profil, rezultate); dacă există acțiuni nesincronizate, utilizatorul confirmă explicit.
 - Modul offline acoperă doar ecranele voluntarului. Ecranele coordonatorului cer conexiune.
 
 ## 8. Serviciul ML
@@ -356,15 +374,15 @@ ml-service/
 └── requirements.txt
 ```
 
-Modelele se antrenează o dată (`python training/antreneaza.py`) și se încarcă la pornirea serviciului. Generatorul folosește un seed fix, ca rezultatele să fie reproductibile.
+Modelele se antrenează o dată (`python -m training.antreneaza` sau `python training/antreneaza.py`) și se încarcă la pornirea serviciului. Nu se antrenează niciodată în timpul unei cereri: dacă un model nu se poate încărca, serviciul pornește `degraded`, iar endpoint-urile lui răspund 503. Generatorul folosește un seed fix, ca rezultatele să fie reproductibile.
 
 ### 8.2 Prognoza consumului de stoc
 
 - **Scop:** câte zile mai ajunge fiecare resursă dintr-un adăpost.
-- **Intrare:** adapostId, resursa (tip), cantitateCurenta, ocupareCurenta, istoricul de ieșiri zilnice din ultimele 14 zile.
+- **Intrare:** adapostId, resursa (tip), cantitateCurenta, ocupareCurenta, istoricul de ieșiri zilnice din ultimele 14 zile complete (exact 14 valori ≥ 0; ziua curentă nu intră).
 - **Caracteristici:** media consumului pe 3 și 7 zile, consum pe persoană, ocupare, ziua săptămânii, tipul resursei.
 - **Model:** `GradientBoostingRegressor` care prezice consumul zilnic. `zileRamase = cantitateCurenta / consumPrezis`.
-- **Ieșire:** `{ consumZilnicEstimat, zileRamase }`.
+- **Ieșire:** `{ consumZilnicEstimat, zileRamase }`. `zileRamase` este `null` când consumul prezis e ≤ 0 sau istoricul e doar zerouri; atunci nu se emite alertă. Backendul nu trimite stocurile fără nicio ieșire în fereastră.
 - **Endpoint:** `POST /predict/stoc` (acceptă o listă de stocuri, pentru jobul orar).
 - **Date simulate:** consum proporțional cu ocuparea, cu zgomot, vârfuri în primele zile după o urgență și variație pe zilele săptămânii.
 
@@ -389,11 +407,13 @@ Modelele se antrenează o dată (`python training/antreneaza.py`) și se încarc
 ### 8.5 Detectarea cererilor duplicate
 
 - **Scop:** grupează cererile care probabil descriu aceeași situație.
-- **Intrare:** lista cererilor NOUA dintr-un județ (id, lat, lon, dataCreare, descriere).
+- **Intrare:** lista cererilor NOUA dintr-un județ (id, lat, lon, dataCreare, descriere): cel mult cele mai recente 200 din ultimele 48 de ore.
 - **Metodă:** `DBSCAN` pe distanța în spațiu și timp (implicit la mai puțin de 500 m și 2 ore), apoi se confirmă în fiecare grup similaritatea textului (cosinus pe TF-IDF peste 0,5).
 - **Ieșire:** listă de grupuri `{ cereriIds, scorSimilaritate }`.
 - **Endpoint:** `POST /detect/duplicate`.
+- Fiecare pereche din grup respectă toate condițiile (distanță, timp, similaritate); grupurile nu se suprapun.
 - Backendul îl apelează când intră o cerere nouă și creează `GrupDuplicat`. Coordonatorul confirmă sau respinge unirea. Nimic nu se unește automat.
+- O respingere este definitivă: perechile respinse se salvează (`DuplicatRespins`), iar un grup format doar din perechi respinse nu se mai propune.
 
 ### 8.6 Învățare din corecturile coordonatorului
 
@@ -401,21 +421,26 @@ Modelele se antrenează o dată (`python training/antreneaza.py`) și se încarc
 - `POST /api/ml/reantrenare/urgenta` din backend trimite corecturile nefolosite la `POST /retrain/urgenta` din serviciul ML.
 - Serviciul reantrenează modelul pe datele simulate plus corecturi. Corecturile primesc pondere mai mare (`sample_weight`, implicit 3), pentru că sunt etichete reale.
 - Modelul nou se evaluează pe același set de test ca cel vechi. Înlocuiește modelul vechi **doar dacă** scorul F1 macro nu scade. Altfel se păstrează cel vechi, iar răspunsul spune de ce.
-- Modelele vechi se păstrează în `artifacts/` cu versiune (`urgenta_v1.joblib`, `urgenta_v2.joblib`), ca să se poată reveni.
-- După o reantrenare reușită, backendul marchează corecturile ca `folositaLaAntrenare = true`.
+- Modelele vechi se păstrează în `artifacts/` cu versiune (`urgenta_v1.joblib`, `urgenta_v2.joblib`), ca să se poată reveni: se păstrează ultimele 5 versiuni (v1 și versiunea activă nu se șterg), iar `ML_URGENTA_VERSIUNE` fixează versiunea încărcată la pornire. În Docker, `artifacts/` este un volum (`ml-artifacts`), ca versiunile să supraviețuiască recreării containerului.
+- Reantrenarea rulează una câte una (o a doua cerere simultană primește 409); fișierele se scriu atomic (fișier temporar + `os.replace`).
+- Backendul trimite corecturile cu id; serviciul ML le deduplică după id, deci o retrimitere după timeout nu le dublează.
+- După o reantrenare reușită, backendul marchează corecturile ca `folositaLaAntrenare = true`, într-o tranzacție scurtă, separată de apelul ML. Reantrenarea apare în jurnalul de audit (`REANTRENARE_ML`).
 
 ### 8.7 Raportul de performanță
 
 - `antreneaza.py` și reantrenarea scriu `artifacts/metrici.json`, cu versiunea și data fiecărui model.
 - Metrici: pentru urgență, acuratețe, F1 pe clase și F1 macro, matricea de confuzie; pentru prognoza de stoc și timpul de rezolvare, MAE, RMSE și R²; pentru duplicate, precizie și recall pe un set simulat cu grupuri cunoscute.
 - Fiecare model se compară cu o variantă de bază simplă (ex. media consumului pe 7 zile pentru stoc, cea mai frecventă clasă pentru urgență), ca să se vadă cât aduce modelul în plus.
+- Pentru urgență se raportează în plus o evaluare pe situații nevăzute la antrenare (split grupat), ca scorul să nu măsoare doar memorarea șabloanelor; pentru timpul de rezolvare, acoperirea empirică a intervalului.
 - `GET /metrici` în serviciul ML returnează fișierul. Backendul îl expune la `GET /api/ml/metrici`.
 
 ### 8.8 Integrarea cu backendul
 
-- Clientul `MlClient` din backend folosește `RestClient` cu timeout de 2 secunde. URL-ul vine din configurare (`ml.base-url`).
+- Clientul `MlClient` din backend folosește `RestClient` cu timeout de conectare de 500 ms și de citire de 2 secunde (reantrenarea are un client separat, cu 120 de secunde). Configurarea e sub `resq.ml` (`base-url`, `token`, `connect-timeout`, `read-timeout`, `reantrenare-timeout`).
+- Serviciul ML este intern: nu are port publicat în Docker Compose, iar toate endpoint-urile în afară de `/health` cer antetul `X-Internal-Token` cu valoarea din `ML_INTERNAL_TOKEN` (aceeași variabilă la backend și la ML). Documentația FastAPI (`/docs`) e oprită, cu excepția `ML_ENABLE_DOCS=true`.
+- Listele trimise la ML au limite (stocuri ≤ 2000, cereri ≤ 500, corecturi ≤ 5000); valorile NaN/infinit sunt respinse cu 422.
 - Dacă serviciul ML nu răspunde, aplicația continuă: câmpurile `*Ml` rămân `null`, prognoza lipsește, duplicatele nu se detectează. Se scrie un warning în log, nu se aruncă eroare către utilizator.
-- `GET /health` în serviciul ML. Backendul îl poate folosi ca să afișeze în dashboard dacă ML e activ.
+- `GET /health` în serviciul ML (`status`: `ok` sau `degraded`). Backendul îl poate folosi ca să afișeze în dashboard dacă ML e activ.
 - Teste pytest pentru fiecare endpoint și un test de backend care verifică funcționarea fără ML (`MlClient` mock-uit să arunce excepție).
 
 ## 9. Integrare continuă (GitHub Actions)
@@ -423,10 +448,10 @@ Modelele se antrenează o dată (`python training/antreneaza.py`) și se încarc
 Fișierul `.github/workflows/ci.yml` rulează la fiecare push și la fiecare pull request, cu trei joburi în paralel:
 
 - **backend:** Java 21, `mvn -B verify` (compilare, teste, migrări Flyway pe H2);
-- **frontend:** Node LTS, `npm ci`, `npm run lint`, `npm run build`;
+- **frontend:** Node LTS, `npm ci`, `npm run lint`, `npm test` (Vitest), `npm run build`;
 - **ml:** Python 3.11, `pip install -r requirements.txt`, antrenare rapidă pe un set mic de date simulate, `pytest`.
 
-Dependențele Maven, npm și pip se păstrează în cache între rulări. Branch-ul `main` se protejează în GitHub: un pull request se poate uni doar dacă toate cele trei joburi trec. README-ul afișează badge-ul de status al CI.
+Workflow-ul rulează cu permisiuni minime (`permissions: contents: read`). Dependențele Maven, npm și pip se păstrează în cache între rulări. Branch-ul `main` se protejează în GitHub: un pull request se poate uni doar dacă toate cele trei joburi trec. README-ul afișează badge-ul de status al CI.
 
 ## 10. Etape de implementare
 
@@ -456,10 +481,11 @@ python simulator/ruleaza.py --scenariu inundatie --judet GL --durata 10 --rata 6
 - `--scenariu`: `inundatie`, `cutremur` sau `incendiu`. Fiecare are fișierul lui de configurare (`scenarii/inundatie.yaml`) cu distribuția nivelurilor de urgență, resursele cerute tipic, șabloanele de descriere și zona afectată (centru și rază).
 - `--judet`, `--durata` (minute), `--rata` (cereri pe minut, cu variație aleatoare).
 - Cererile se generează în jurul centrului zonei, cu nivelul de urgență și resursele luate din configurarea scenariului.
-- Aproximativ 10% din cereri sunt duplicate intenționate (aceeași zonă, descriere reformulată), ca detectarea duplicatelor să aibă ce găsi.
+- Aproximativ 10% din cereri sunt duplicate intenționate (aceeași zonă, descriere reformulată, același nivel de urgență), ca detectarea duplicatelor să aibă ce găsi.
 - Opțiunea `--voluntari` simulează și voluntarii: se autentifică cu conturile de test, pornesc și finalizează misiunile alocate după un timp aleator, cu codul de confirmare corect.
 - La sfârșit, scriptul afișează un rezumat: cereri trimise, duplicate generate, cereri rezolvate.
-- Rulează pe backendul pornit cu profilul `demo` (fără limită de rată și captcha, vezi 6.11). Dacă backendul nu e în profilul `demo`, scriptul se oprește cu un mesaj clar.
+- Rulează pe backendul pornit cu profilul `demo` (fără limită de rată și captcha, vezi 6.11). Scriptul verifică profilul înainte de a începe (o cerere fără captcha către un județ inexistent, care nu salvează nimic) și, dacă backendul nu e în `demo`, se oprește cu un mesaj clar.
+- Voluntarii simulați finalizează doar misiunile ale căror coduri le cunosc (cele create de simulator), ca să nu blocheze misiuni reale cu coduri greșite.
 - Seed fix opțional (`--seed`), ca demonstrația să se poată repeta identic.
 
 ## 12. Concepte Java care trebuie să apară în cod
