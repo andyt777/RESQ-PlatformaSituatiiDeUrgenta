@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -28,13 +29,16 @@ import ro.upb.resq.model.dto.MisiuneDto;
 import ro.upb.resq.model.dto.NivelRequest;
 import ro.upb.resq.model.dto.PropunereAlocareDto;
 import ro.upb.resq.model.dto.StatusCerereDto;
+import ro.upb.resq.model.dto.VerificareRequest;
 import ro.upb.resq.model.enums.NivelUrgenta;
+import ro.upb.resq.model.enums.StareVerificare;
 import ro.upb.resq.model.enums.StatusCerere;
 import ro.upb.resq.service.AlocareService;
 import ro.upb.resq.service.CerereService;
 import ro.upb.resq.service.DuplicatService;
 import ro.upb.resq.service.PrioritateService;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -90,11 +94,33 @@ public class CerereController {
         return prioritateService.coada(judet, nivel, status);
     }
 
+    @GetMapping("/harta")
+    @PreAuthorize("hasRole('COORDONATOR')")
+    @Operation(summary = "Toate cererile (inclusiv REZOLVATA) pentru Harta incidentelor, cu filtre combinate")
+    public List<CerereCoadaDto> harta(
+            @RequestParam(required = false) String judet,
+            @RequestParam(required = false) StatusCerere status,
+            @RequestParam(required = false) NivelUrgenta nivel,
+            @RequestParam(required = false) StareVerificare stareVerificare,
+            @RequestParam(required = false) Long resursaId,
+            @RequestParam(required = false) Long incidentId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate de,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate pana) {
+        return cerereService.harta(judet, status, nivel, stareVerificare, resursaId, incidentId, de, pana);
+    }
+
     @PutMapping("/{id}/nivel")
     @PreAuthorize("hasRole('COORDONATOR')")
     @Operation(summary = "Schimbă nivelul de urgență (salvează o corectură dacă diferă de sugestia ML)")
     public CerereCoadaDto schimbaNivel(@PathVariable Long id, @Valid @RequestBody NivelRequest cerere) {
         return cerereService.schimbaNivel(id, cerere.getNivelUrgenta());
+    }
+
+    @PutMapping("/{id}/verificare")
+    @PreAuthorize("hasRole('COORDONATOR')")
+    @Operation(summary = "Actualizează starea de verificare a unei cereri fără a-i scădea scorul")
+    public CerereCoadaDto actualizeazaVerificare(@PathVariable Long id, @Valid @RequestBody VerificareRequest request) {
+        return cerereService.actualizeazaVerificare(id, request.stareVerificare());
     }
 
     @PostMapping("/{id}/alocare")

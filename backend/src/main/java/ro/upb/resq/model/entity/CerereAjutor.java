@@ -15,6 +15,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import ro.upb.resq.model.enums.NivelUrgenta;
+import ro.upb.resq.model.enums.StareVerificare;
 import ro.upb.resq.model.enums.StatusCerere;
 
 import java.time.Duration;
@@ -123,6 +124,14 @@ public class CerereAjutor implements Raportabil {
     @JoinColumn(name = "grup_duplicat_id")
     private GrupDuplicat grupDuplicat;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "incident_id")
+    private Incident incident;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "stare_verificare", nullable = false, length = 25)
+    private StareVerificare stareVerificare = StareVerificare.NEVERIFICATA;
+
     @OneToMany(mappedBy = "cerere", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ResursaCeruta> resurseCerute = new ArrayList<>();
 
@@ -154,6 +163,7 @@ public class CerereAjutor implements Raportabil {
         this.nivelUrgenta = nivelUrgenta;
         this.judet = judet;
         this.status = StatusCerere.NOUA;
+        this.stareVerificare = StareVerificare.NEVERIFICATA;
         this.dataCreare = LocalDateTime.now();
         this.incercariConfirmare = 0;
     }
@@ -382,6 +392,22 @@ public class CerereAjutor implements Raportabil {
 
     public void setGrupDuplicat(GrupDuplicat grupDuplicat) {
         this.grupDuplicat = grupDuplicat;
+    }
+
+    public Incident getIncident() {
+        return incident;
+    }
+
+    public void setIncident(Incident incident) {
+        this.incident = incident;
+    }
+
+    public StareVerificare getStareVerificare() {
+        return stareVerificare;
+    }
+
+    public void setStareVerificare(StareVerificare stareVerificare) {
+        this.stareVerificare = stareVerificare;
     }
 
     /** Listă needitabilă din exterior; modificările trec prin adaugaResursaCeruta. */

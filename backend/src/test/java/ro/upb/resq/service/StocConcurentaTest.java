@@ -25,6 +25,7 @@ import ro.upb.resq.repository.UtilizatorRepository;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -57,10 +58,11 @@ class StocConcurentaTest {
 
     @Test
     void iesiriSimultaneNuPierdActualizari() throws Exception {
-        Utilizator coordonator = utilizatori.save(
-                new Utilizator("Coord", "coord-concurenta@resq.ro", "hash", Rol.COORDONATOR));
-        Adapost adapost = adaposturi.save(new Adapost("Sala", "Str. 1", 45.4, 28.0, 100,
-                judete.findByCod("GL").orElseThrow()));
+        var gl = judete.findByCod("GL").orElseThrow();
+        Utilizator coordNou = new Utilizator("Coord", "coord-concurenta@resq.ro", "hash", Rol.COORDONATOR);
+        coordNou.inlocuiesteJudete(Set.of(gl));
+        Utilizator coordonator = utilizatori.save(coordNou);
+        Adapost adapost = adaposturi.save(new Adapost("Sala", "Str. 1", 45.4, 28.0, 100, gl));
         Stoc stoc = stocuri.save(new Stoc(adapost, resurse.findAll().get(0), FIRE));
 
         ExecutorService executor = Executors.newFixedThreadPool(FIRE);

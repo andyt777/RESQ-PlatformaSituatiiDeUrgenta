@@ -1,5 +1,6 @@
 package ro.upb.resq.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ro.upb.resq.exception.ResursaInexistentaException;
@@ -12,6 +13,7 @@ import ro.upb.resq.security.UtilizatorCurent;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 @Service
 public class VoluntarService {
@@ -19,11 +21,19 @@ public class VoluntarService {
     private final VoluntarRepository voluntari;
     private final MisiuneRepository misiuni;
     private final UtilizatorCurent utilizatorCurent;
+    private final ScopingJudetService scoping;
 
-    public VoluntarService(VoluntarRepository voluntari, MisiuneRepository misiuni, UtilizatorCurent utilizatorCurent) {
+    @Autowired
+    public VoluntarService(VoluntarRepository voluntari, MisiuneRepository misiuni,
+                           UtilizatorCurent utilizatorCurent, ScopingJudetService scoping) {
         this.voluntari = voluntari;
         this.misiuni = misiuni;
         this.utilizatorCurent = utilizatorCurent;
+        this.scoping = scoping;
+    }
+
+    VoluntarService(VoluntarRepository voluntari, MisiuneRepository misiuni, UtilizatorCurent utilizatorCurent) {
+        this(voluntari, misiuni, utilizatorCurent, null);
     }
 
     /** Profilul voluntarului logat (inclusiv disponibilitatea curentă, pentru comutatorul din interfață). */
@@ -39,7 +49,12 @@ public class VoluntarService {
     @Transactional(readOnly = true)
     public List<UtilizatorDto> lista(String judetCod, Boolean disponibil) {
         String cod = judetCod == null || judetCod.isBlank() ? null : judetCod.strip().toUpperCase(Locale.ROOT);
+        Set<String> permise = scoping == null ? null : scoping.rezolvaFiltruJudet(cod);
+        if (permise != null && permise.isEmpty()) {
+            return List.of();
+        }
         return voluntari.findFiltrati(cod, disponibil).stream()
+                .filter(v -> ScopingJudetService.permiteCod(permise, v.getJudet().getCod()))
                 .map(v -> UtilizatorDto.din(v.getUtilizator(), v))
                 .toList();
     }

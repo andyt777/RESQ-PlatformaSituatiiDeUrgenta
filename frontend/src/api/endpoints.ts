@@ -8,8 +8,11 @@ import type {
   CerereCoadaDto,
   CerereCreataDto,
   CerereRequest,
+  ConfigurareIncidentDto,
   CorecturaUrgentaDto,
   GrupDuplicatDto,
+  IncidentDto,
+  IncidentRequest,
   JudetDto,
   JurnalAuditDto,
   LoginDto,
@@ -24,6 +27,8 @@ import type {
   ReantrenareRezultatDto,
   ResursaDto,
   RezultatActiuneOfflineDto,
+  StareIncident,
+  StareVerificare,
   StatusCerere,
   StatusCerereDto,
   StocDto,
@@ -31,6 +36,9 @@ import type {
   TipMiscare,
   UtilizatorDto,
   UtilizatorRequest,
+  ZonaHartaDto,
+  ZonaHartaRequest,
+  ZonaTacutaDto,
 } from '../types/api';
 
 // ---- Public & Autentificare ----
@@ -80,6 +88,70 @@ export const getCoadaCereri = (
 
 export const schimbaNivelCerere = (id: number, nivelUrgenta: NivelUrgenta) =>
   api.put<CerereCoadaDto>(`/cereri/${id}/nivel`, { nivelUrgenta }).then((r) => r.data);
+
+export const actualizeazaVerificareCerere = (id: number, stareVerificare: StareVerificare) =>
+  api.put<CerereCoadaDto>(`/cereri/${id}/verificare`, { stareVerificare }).then((r) => r.data);
+
+export const getHartaCereri = (
+  params?: {
+    judet?: string;
+    status?: StatusCerere | '';
+    nivel?: NivelUrgenta | '';
+    stareVerificare?: StareVerificare | '';
+    resursaId?: number | '';
+    incidentId?: number | '';
+    de?: string;
+    pana?: string;
+  },
+  semnal?: AbortSignal,
+) => {
+  const query: Record<string, string | number> = {};
+  if (params?.judet) query.judet = params.judet;
+  if (params?.status) query.status = params.status;
+  if (params?.nivel) query.nivel = params.nivel;
+  if (params?.stareVerificare) query.stareVerificare = params.stareVerificare;
+  if (params?.resursaId !== '' && params?.resursaId !== undefined) query.resursaId = params.resursaId;
+  if (params?.incidentId !== '' && params?.incidentId !== undefined) query.incidentId = params.incidentId;
+  if (params?.de) query.de = params.de;
+  if (params?.pana) query.pana = params.pana;
+  return api.get<CerereCoadaDto[]>('/cereri/harta', { params: query, signal: semnal }).then((r) => r.data);
+};
+
+// ---- Incidente, zone de hartă & Zone tăcute (Etapa 2) ----
+
+export const getConfigurariIncidente = () =>
+  api.get<ConfigurareIncidentDto[]>('/incidente/configurari').then((r) => r.data);
+
+export const getIncidente = (params?: { stare?: StareIncident | ''; judet?: string }) => {
+  const query: Record<string, string> = {};
+  if (params?.stare) query.stare = params.stare;
+  if (params?.judet) query.judet = params.judet;
+  return api.get<IncidentDto[]>('/incidente', { params: query }).then((r) => r.data);
+};
+
+export const creeazaIncident = (req: IncidentRequest) =>
+  api.post<IncidentDto>('/incidente', req).then((r) => r.data);
+
+export const inchideIncident = (id: number) =>
+  api.put<IncidentDto>(`/incidente/${id}/inchidere`).then((r) => r.data);
+
+export const ataseazaCerereLaIncident = (incidentId: number, cerereId: number) =>
+  api.put<void>(`/incidente/${incidentId}/cereri/${cerereId}`).then(() => undefined);
+
+export const detaseazaCerereDeLaIncident = (incidentId: number, cerereId: number) =>
+  api.delete<void>(`/incidente/${incidentId}/cereri/${cerereId}`).then(() => undefined);
+
+export const getZoneIncident = (incidentId: number) =>
+  api.get<ZonaHartaDto[]>(`/incidente/${incidentId}/zone`).then((r) => r.data);
+
+export const adaugaZonaIncident = (incidentId: number, req: ZonaHartaRequest) =>
+  api.post<ZonaHartaDto>(`/incidente/${incidentId}/zone`, req).then((r) => r.data);
+
+export const stergeZonaIncident = (zonaId: number) =>
+  api.delete<void>(`/incidente/zone/${zonaId}`).then(() => undefined);
+
+export const getZoneTacute = (incidentId: number, ore?: number) =>
+  api.get<ZonaTacutaDto[]>(`/incidente/${incidentId}/zone-tacute`, { params: ore ? { ore } : {} }).then((r) => r.data);
 
 export const propuneAlocare = (cerereId: number) =>
   api.post<PropunereAlocareDto>(`/cereri/${cerereId}/alocare`).then((r) => r.data);
@@ -209,19 +281,26 @@ export const reantreneazaUrgentaApi = () =>
 
 // ---- Rapoarte ----
 
-export const getRaport = (params: { judet?: string; de?: string; pana?: string }) => {
-  const query: Record<string, string> = {};
+export const getRaport = (params: { judet?: string; de?: string; pana?: string; incidentId?: number | '' }) => {
+  const query: Record<string, string | number> = {};
   if (params.judet) query.judet = params.judet;
   if (params.de) query.de = params.de;
   if (params.pana) query.pana = params.pana;
+  if (params.incidentId !== '' && params.incidentId !== undefined) query.incidentId = params.incidentId;
   return api.get<RaportDto>('/rapoarte', { params: query }).then((r) => r.data);
 };
 
-export const descarcaRaportCsv = async (params: { judet?: string; de?: string; pana?: string }) => {
-  const query: Record<string, string> = {};
+export const descarcaRaportCsv = async (params: {
+  judet?: string;
+  de?: string;
+  pana?: string;
+  incidentId?: number | '';
+}) => {
+  const query: Record<string, string | number> = {};
   if (params.judet) query.judet = params.judet;
   if (params.de) query.de = params.de;
   if (params.pana) query.pana = params.pana;
+  if (params.incidentId !== '' && params.incidentId !== undefined) query.incidentId = params.incidentId;
   const response = await api.get<Blob>('/rapoarte/csv', {
     params: query,
     responseType: 'blob',

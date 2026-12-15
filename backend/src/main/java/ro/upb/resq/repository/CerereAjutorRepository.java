@@ -33,10 +33,18 @@ public interface CerereAjutorRepository extends JpaRepository<CerereAjutor, Long
 
     long countByJudetIdAndStatusIn(Long judetId, Collection<StatusCerere> statusuri);
 
-    /** Filtrele cozii (județ, nivel, status), cu județul încărcat în aceeași interogare. */
+    /** Filtrele cozii și ale hărții, cu județul și incidentul încărcate în aceeași interogare. */
     @Override
-    @EntityGraph(attributePaths = "judet")
+    @EntityGraph(attributePaths = {"judet", "incident"})
     List<CerereAjutor> findAll(Specification<CerereAjutor> specificatie);
+
+    List<CerereAjutor> findByIncidentId(Long incidentId);
+
+    long countByIncidentId(Long incidentId);
+
+    List<CerereAjutor> findByJudetCodAndIncidentIsNullAndStatusIn(String judetCod, Collection<StatusCerere> statusuri);
+
+    List<CerereAjutor> findByJudetCodAndDataCreareGreaterThanEqual(String judetCod, LocalDateTime de);
 
     /** Blochează cererea până la finalul tranzacției: doi coordonatori nu o pot aloca simultan. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -69,4 +77,30 @@ public interface CerereAjutorRepository extends JpaRepository<CerereAjutor, Long
                                                            @Param("status") StatusCerere status,
                                                            @Param("de") LocalDateTime de,
                                                            @Param("panaExclusiv") LocalDateTime panaExclusiv);
+
+    /** Variantă de raport cu scoping pe județe permise și filtrare opțională pe incident (Etapa 2). */
+    @Query("select new ro.upb.resq.repository.raport.NumarPeNivel(c.nivelUrgenta, count(c)) "
+            + "from CerereAjutor c "
+            + "where (:toateJudetele = true or c.judet.cod in :judetePermise) "
+            + "and (:incidentId is null or c.incident.id = :incidentId) "
+            + "and c.dataCreare >= :de and c.dataCreare < :panaExclusiv "
+            + "group by c.nivelUrgenta")
+    List<NumarPeNivel> numarPeNivelPentruRaportCuScoping(@Param("toateJudetele") boolean toateJudetele,
+                                                         @Param("judetePermise") Collection<String> judetePermise,
+                                                         @Param("incidentId") Long incidentId,
+                                                         @Param("de") LocalDateTime de,
+                                                         @Param("panaExclusiv") LocalDateTime panaExclusiv);
+
+    @Query("select new ro.upb.resq.repository.raport.IntervalRezolvare(c.dataCreare, c.dataRezolvare) "
+            + "from CerereAjutor c "
+            + "where (:toateJudetele = true or c.judet.cod in :judetePermise) "
+            + "and (:incidentId is null or c.incident.id = :incidentId) "
+            + "and c.status = :status "
+            + "and c.dataRezolvare >= :de and c.dataRezolvare < :panaExclusiv")
+    List<IntervalRezolvare> intervaleRezolvarePentruRaportCuScoping(@Param("toateJudetele") boolean toateJudetele,
+                                                                    @Param("judetePermise") Collection<String> judetePermise,
+                                                                    @Param("incidentId") Long incidentId,
+                                                                    @Param("status") StatusCerere status,
+                                                                    @Param("de") LocalDateTime de,
+                                                                    @Param("panaExclusiv") LocalDateTime panaExclusiv);
 }

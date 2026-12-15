@@ -9,6 +9,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
 import ro.upb.resq.model.dto.AdapostDto;
 import ro.upb.resq.model.dto.AdapostRequest;
 import ro.upb.resq.model.entity.Resursa;
@@ -38,9 +39,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 class PostgresTestcontainersTest {
 
+    private static final DockerImageName IMAGINE_POSTGIS = DockerImageName
+            .parse("postgis/postgis:16-3.4-alpine")
+            .asCompatibleSubstituteFor("postgres");
+
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(IMAGINE_POSTGIS);
 
     @Autowired
     private JudetRepository judete;

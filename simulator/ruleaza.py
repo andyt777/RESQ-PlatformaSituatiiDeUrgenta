@@ -17,6 +17,7 @@ Variabile de mediu opționale:
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
 from pathlib import Path
@@ -44,6 +45,14 @@ EMAILURI_VOLUNTARI = [
 ]
 # Parola publică a conturilor de test din profilul dev/demo (DataInitializer.PAROLA_VOLUNTAR)
 PAROLA_VOLUNTARI_IMPLICITA = "Volunt123!"
+EMAIL_COORDONATOR_IMPLICIT = "coordonator@resq.ro"
+PAROLA_COORDONATOR_IMPLICITA = "Coord123!"
+
+TIP_INCIDENT_SCENARIU: dict[str, str] = {
+    "inundatie": "INUNDATIE",
+    "cutremur": "CUTREMUR",
+    "incendiu": "INCENDIU",
+}
 
 # Centrele aproximative ale județelor (reședința de județ), pentru cererile generate.
 # Fișierul scenariului poate suprascrie un județ prin cheia `centre_judete`.
@@ -130,9 +139,13 @@ class SimulatorResq:
         rata_pe_min: float,
         simuleaza_voluntari: bool,
         seed: int | None,
+        nume_scenariu: str = "inundatie",
+        creeaza_incident: bool = True,
     ):
         self.api = base_url.rstrip("/") + "/api"
         self.scenariu = scenariu
+        self.nume_scenariu = nume_scenariu
+        self.creeaza_incident = creeaza_incident
         self.judet = judet.strip().upper()
         self.durata_sec = max(1.0, durata_min * 60.0)
         self.rata_pe_min = max(0.5, rata_pe_min)
@@ -142,6 +155,9 @@ class SimulatorResq:
         self.rng = random.Random(seed)
         self.rng_voluntari = random.Random(None if seed is None else seed + 1)
         self.parola_voluntari = os.environ.get("RESQ_SIM_PAROLA_VOLUNTARI", PAROLA_VOLUNTARI_IMPLICITA)
+        self.email_coordonator = os.environ.get("RESQ_SIM_EMAIL_COORDONATOR", EMAIL_COORDONATOR_IMPLICIT)
+        self.parola_coordonator = os.environ.get("RESQ_SIM_PAROLA_COORDONATOR", PAROLA_COORDONATOR_IMPLICITA)
+        self.incident_id: int | None = None
 
         self.resurse_dupa_nume: dict[str, int] = {}
         self.toate_resursele: list[int] = []
@@ -225,6 +241,99 @@ class SimulatorResq:
             "Continui; simularea se oprește dacă backend-ul cere captcha."
         )
 
+    def _creeaza_incident_scenariu(self) -> None:
+        """
+        Etapa 2 (IMPLEMENTARE.md): creează un incident activ care acoperă aria scenariului
+        și o zonă demo pe hartă, ca cererile generate să se atașeze automat la incident.
+        """
+        if not self.creeaza_incident:
+            return
+        try:
+            r_login = requests.post(
+                f"{self.api}/auth/login",
+                json={"email": self.email_coordonator, "parola": self.parola_coordonator},
+                timeout=5,
+            )
+            if r_login.status_code != 200:
+                print("[INCIDENT] Nu m-am putut autentifica ca coordonator; continui fără a crea incident.")
+                return
+            headers = {"Authorization": f"Bearer {r_login.json()['token']}"}
+            lat_c, lon_c, raza_km = self._centru_zona()
+            marja_km = max(raza_km * 1.35, 6.0)
+            d_lat = marja_km / 111.0
+            d_lon = marja_km / (111.0 * max(0.2, math.cos(math.radians(lat_c))))
+            poligon = {
+                "type": "Polygon",
+                "coordinates": [[
+                    [round(lon_c - d_lon, 5), round(lat_c - d_lat, 5)],
+                    [round(lon_c + d_lon, 5), round(lat_c - d_lat, 5)],
+                    [round(lon_c + d_lon, 5), round(lat_c + d_lat, 5)],
+                    [round(lon_c - d_lon, 5), round(lat_c + d_lat, 5)],
+                    [round(lon_c - d_lon, 5), round(lat_c - d_lat, 5)],
+                ]],
+            }
+            tip_incident = TIP_INCIDENT_SCENARIU.get(self.nume_scenariu, "INUNDATIE")
+            payload = {
+                "tip": tip_incident,
+                "nume": f"{self.scenariu['nume']} ({self.judet}) — simulare",
+                "descriere": f"Incident creat automat de simulator pentru scenariul '{self.nume_scenariu}'.",
+                "judetCod": self.judet,
+                "poligonGeojson": json.dumps(poligon),
+            }
+            r_inc = requests.post(f"{self.api}/incidente", json=payload, headers=headers, timeout=8)
+            if r_inc.status_code != 201:
+                print(f"[INCIDENT] Nu am putut crea incidentul ({r_inc.status_code}); continui fără el.")
+                return
+            inc = r_inc.json()
+            self.incident_id = int(inc["id"])
+            print(f"[INCIDENT #{self.incident_id}] Creat automat: {inc['nume']}")
+
+            # Adăugăm o zonă de risc și un drum blocat pentru vizualizare imediată pe Harta incidentelor.
+            tip_zona = "INUNDATA" if tip_incident == "INUNDATIE" else "EXCLUDERE"
+            z_lat = d_lat * 0.35
+            z_lon = d_lon * 0.35
+            poligon_zona = {
+                "type": "Polygon",
+                "coordinates": [[
+                    [round(lon_c - z_lon, 5), round(lat_c - z_lat, 5)],
+                    [round(lon_c + z_lon * 0.5, 5), round(lat_c - z_lat, 5)],
+                    [round(lon_c + z_lon * 0.5, 5), round(lat_c + z_lat * 0.6, 5)],
+                    [round(lon_c - z_lon, 5), round(lat_c + z_lat * 0.6, 5)],
+                    [round(lon_c - z_lon, 5), round(lat_c - z_lat, 5)],
+                ]],
+            }
+            requests.post(
+                f"{self.api}/incidente/{self.incident_id}/zone",
+                json={
+                    "tip": tip_zona,
+                    "nume": f"Zonă afectată ({self.judet})",
+                    "descriere": "Perimetru generat automat la pornirea scenariului.",
+                    "geometrieGeojson": json.dumps(poligon_zona),
+                },
+                headers=headers,
+                timeout=5,
+            )
+            drum_blocat = {
+                "type": "LineString",
+                "coordinates": [
+                    [round(lon_c - z_lon * 0.8, 5), round(lat_c + z_lat * 0.2, 5)],
+                    [round(lon_c + z_lon * 0.8, 5), round(lat_c + z_lat * 0.4, 5)],
+                ],
+            }
+            requests.post(
+                f"{self.api}/incidente/{self.incident_id}/zone",
+                json={
+                    "tip": "DRUM_BLOCAT",
+                    "nume": "Arteră blocată (simulare)",
+                    "descriere": "Acces restricționat în zona scenariului.",
+                    "geometrieGeojson": json.dumps(drum_blocat),
+                },
+                headers=headers,
+                timeout=5,
+            )
+        except requests.RequestException as ex:
+            print(f"[INCIDENT] Eroare la crearea incidentului ({ex}); continui simularea.")
+
     # ------------------------------------------------------------------ generarea cererilor
 
     def _centru_zona(self) -> tuple[float, float, float]:
@@ -299,6 +408,7 @@ class SimulatorResq:
             "areRaniti": nivel == "CRITIC" and self.rng.random() < 0.65,
             "nivelUrgenta": nivel,
             "judetCod": self.judet,
+            "consimtamantGdpr": True,
             "resurse": self._construieste_resurse(),
             "captchaId": "",
             "captchaRaspuns": None,
@@ -417,6 +527,7 @@ class SimulatorResq:
             f"=== Pornire simulator ResQ: {self.scenariu['nume']} | Județ: {self.judet} | "
             f"Durată: {self.durata_sec / 60:.1f} min | Rată: ~{self.rata_pe_min}/min ==="
         )
+        self._creeaza_incident_scenariu()
 
         fir_voluntari: threading.Thread | None = None
         if self.simuleaza_voluntari:
@@ -480,6 +591,7 @@ def parseaza_argumente(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--rata", type=float, default=6.0, help="Număr mediu de cereri pe minut")
     parser.add_argument("--voluntari", action="store_true", help="Simulează și pornirea/finalizarea misiunilor")
     parser.add_argument("--seed", type=int, default=None, help="Seed fix pentru demonstrații repetabile")
+    parser.add_argument("--fara-incident", action="store_true", help="Nu crea automat un incident la pornire")
     parser.add_argument("--url", default="http://localhost:8080", help="URL-ul de bază al backendului")
     return parser.parse_args(argv)
 
@@ -502,6 +614,8 @@ def main() -> None:
         rata_pe_min=args.rata,
         simuleaza_voluntari=args.voluntari,
         seed=args.seed,
+        nume_scenariu=args.scenariu,
+        creeaza_incident=not args.fara_incident,
     )
     sim.ruleaza()
 

@@ -24,24 +24,31 @@ import ro.upb.resq.model.dto.ResursaCerutaRequest;
 import ro.upb.resq.model.dto.StatusCerereDto;
 import ro.upb.resq.model.entity.CerereAjutor;
 import ro.upb.resq.model.entity.CorecturaUrgenta;
+import ro.upb.resq.model.entity.Incident;
 import ro.upb.resq.model.entity.Judet;
 import ro.upb.resq.model.entity.Resursa;
 import ro.upb.resq.model.enums.NivelUrgenta;
+import ro.upb.resq.model.enums.StareVerificare;
 import ro.upb.resq.model.enums.StatusCerere;
 import ro.upb.resq.model.enums.TipActiune;
 import ro.upb.resq.repository.CerereAjutorRepository;
+import ro.upb.resq.repository.CerereSpecificatii;
 import ro.upb.resq.repository.CorecturaUrgentaRepository;
 import ro.upb.resq.repository.JudetRepository;
 import ro.upb.resq.repository.ResursaRepository;
 import ro.upb.resq.repository.VoluntarRepository;
 import ro.upb.resq.security.UtilizatorCurent;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static ro.upb.resq.service.AuditService.detalii;
 
@@ -73,6 +80,8 @@ public class CerereService {
     private final TransactionTemplate tranzactie;
     private final Clock clock;
     private final IdempotentaCerereService idempotenta;
+    private final IncidentService incidentService;
+    private final ScopingJudetService scoping;
 
     @Autowired
     public CerereService(CerereAjutorRepository cereri, JudetRepository judete, ResursaRepository resurse,
@@ -81,7 +90,8 @@ public class CerereService {
                          PrioritateService prioritate, AuditService audit, UtilizatorCurent utilizatorCurent,
                          MlClient mlClient, ApplicationEventPublisher evenimente,
                          PlatformTransactionManager transactionManager, Clock clock,
-                         IdempotentaCerereService idempotenta) {
+                         IdempotentaCerereService idempotenta, IncidentService incidentService,
+                         ScopingJudetService scoping) {
         this.cereri = cereri;
         this.judete = judete;
         this.resurse = resurse;
@@ -98,6 +108,8 @@ public class CerereService {
         this.tranzactie = new TransactionTemplate(transactionManager);
         this.clock = clock;
         this.idempotenta = idempotenta;
+        this.incidentService = incidentService;
+        this.scoping = scoping;
     }
 
     CerereService(CerereAjutorRepository cereri, JudetRepository judete, ResursaRepository resurse,
@@ -107,7 +119,7 @@ public class CerereService {
                   MlClient mlClient, ApplicationEventPublisher evenimente,
                   PlatformTransactionManager transactionManager, Clock clock) {
         this(cereri, judete, resurse, corecturi, voluntari, generator, encoder, captcha,
-                prioritate, audit, utilizatorCurent, mlClient, evenimente, transactionManager, clock, null);
+                prioritate, audit, utilizatorCurent, mlClient, evenimente, transactionManager, clock, null, null, null);
     }
 
     /**
@@ -156,6 +168,13 @@ public class CerereService {
                         formular.getLatitudine(), formular.getLongitudine(), formular.getNrPersoane(),
                         formular.isAreVulnerabili(), formular.isAreRaniti(), formular.getNivelUrgenta(), judet);
                 aplicaDateEtapa1(cerere, formular, acum);
+                if (incidentService != null) {
+                    Incident incidentActiv = incidentService.gasesteIncidentActivPentruPunct(
+                            judet.getCod(), formular.getLatitudine(), formular.getLongitudine());
+                    if (incidentActiv != null) {
+                        cerere.setIncident(incidentActiv);
+                    }
+                }
                 resurseCerute.forEach(e -> cerere.adaugaResursaCeruta(e.getKey(), e.getValue()));
                 sugestii.aplicaPe(cerere);
                 CerereAjutor salvata = cereri.save(cerere);
@@ -285,6 +304,9 @@ public class CerereService {
         // Cu blocare: altfel, o alocare confirmată între timp ar fi suprascrisă cu statusul vechi (NOUA).
         CerereAjutor cerere = cereri.findByIdPentruActualizare(cerereId)
                 .orElseThrow(() -> new ResursaInexistentaException("Cerere", cerereId));
+        if (scoping != null) {
+            scoping.verificaAccesJudet(cerere.getJudet().getCod());
+        }
         if (!cerere.getStatus().esteActiva()) {
             throw new TranzitieInvalidaException("Nivelul se poate schimba doar la o cerere activă.");
         }
@@ -302,6 +324,58 @@ public class CerereService {
                 "corectura", corectura));
 
         return CerereCoadaDto.din(cerere, prioritate.scor(cerere, acum), prioritate.minuteAsteptare(cerere, acum));
+    }
+
+    /**
+     * Actualizează starea de verificare (NEVERIFICATA / CONFIRMATA_TEREN / CONFIRMATA_OFICIAL).
+     * Conform IMPLEMENTARE.md (Etapa 2), starea de verificare nu scade niciodată automat scorul de prioritate.
+     */
+    @Transactional
+    public CerereCoadaDto actualizeazaVerificare(Long cerereId, StareVerificare stareNoua) {
+        CerereAjutor cerere = cereri.findByIdPentruActualizare(cerereId)
+                .orElseThrow(() -> new ResursaInexistentaException("Cerere", cerereId));
+        if (scoping != null) {
+            scoping.verificaAccesJudet(cerere.getJudet().getCod());
+        }
+        StareVerificare inainte = cerere.getStareVerificare();
+        LocalDateTime acum = LocalDateTime.now(clock);
+        if (inainte != stareNoua) {
+            cerere.setStareVerificare(stareNoua);
+            audit.inregistreaza(TipActiune.VERIFICARE_CERERE, "CerereAjutor", cerere.getId(),
+                    detalii("inainte", inainte, "dupa", stareNoua));
+        }
+        return CerereCoadaDto.din(cerere, prioritate.scor(cerere, acum), prioritate.minuteAsteptare(cerere, acum));
+    }
+
+    /**
+     * Toate cererile (inclusiv REZOLVATA) pentru Harta incidentelor, filtrate opțional
+     * și izolate pe județele atribuite coordonatorului (IMPLEMENTARE.md — Etapa 2).
+     */
+    @Transactional(readOnly = true)
+    public List<CerereCoadaDto> harta(String judetCod, StatusCerere status, NivelUrgenta nivel,
+                                      StareVerificare stareVerificare, Long resursaId, Long incidentId,
+                                      LocalDate de, LocalDate pana) {
+        Set<String> judetePermise = scoping == null
+                ? (judetCod == null || judetCod.isBlank() ? null : Set.of(judetCod.trim().toUpperCase()))
+                : scoping.rezolvaFiltruJudet(judetCod);
+        LocalDateTime inceput = de == null ? null : de.atStartOfDay();
+        LocalDateTime sfarsitExclusiv = pana == null ? null : pana.plusDays(1).atStartOfDay();
+
+        Specification<CerereAjutor> spec = Specification.<CerereAjutor>unrestricted()
+                .and(CerereSpecificatii.dinJudete(judetePermise))
+                .and(CerereSpecificatii.cuStatus(status))
+                .and(CerereSpecificatii.cuNivel(nivel))
+                .and(CerereSpecificatii.cuStareVerificare(stareVerificare))
+                .and(CerereSpecificatii.cuResursa(resursaId))
+                .and(CerereSpecificatii.dinIncident(incidentId))
+                .and(CerereSpecificatii.createInInterval(inceput, sfarsitExclusiv));
+
+        LocalDateTime acum = LocalDateTime.now(clock);
+        return cereri.findAll(spec).stream()
+                .map(c -> CerereCoadaDto.din(c, prioritate.scor(c, acum), prioritate.minuteAsteptare(c, acum)))
+                .sorted(Comparator.comparingDouble(CerereCoadaDto::getScor).reversed()
+                        .thenComparing(CerereCoadaDto::getDataCreare))
+                .toList();
     }
 
     /** Ce s-a întâmplat cu exemplul etichetat al cererii la o schimbare de nivel. */

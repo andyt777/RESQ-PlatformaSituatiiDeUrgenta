@@ -1,0 +1,19 @@
+{
+  "tip": "INUNDATIE",
+  "denumire": "Inundație",
+  "descriere": "Revărsări de râuri, viituri sau acumulări de apă ce blochează accesul și izolează gospodării.",
+  "intrebariSuplimentare": [
+    "Care este nivelul aproximativ al apei în curte sau în casă?",
+    "Aveți acces la etaj sau într-o zonă mai înaltă?",
+    "Drumul principal din fața locuinței este practicabil cu autoturismul?"
+  ],
+  "tipuriCereri": [
+    "Evacuare din zonă inundată",
+    "Apă potabilă și alimente neperisabile",
+    "Pături, haine uscate și cazare temporară"
+  ],
+  "resurseRecomandate": ["Apă potabilă", "Pachete alimentare", "Pături și saci de dormit", "Trusă medicală"],
+  "abilitatiRecomandate": ["SOFER", "PRIM_AJUTOR", "LOGISTICA"],
+  "straturiHarta": ["INUNDATA", "EVACUARE", "DRUM_BLOCAT"],
+  "pragOreZonaTacuta": 3
+}

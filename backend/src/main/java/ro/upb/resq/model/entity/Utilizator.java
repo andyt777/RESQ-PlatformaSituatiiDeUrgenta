@@ -4,12 +4,20 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import ro.upb.resq.model.enums.Rol;
+
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "utilizator")
@@ -36,6 +44,18 @@ public class Utilizator {
     /** Intră în JWT; dacă diferă de valoarea din bază, tokenul e respins. */
     @Column(name = "versiune_token", nullable = false)
     private int versiuneToken;
+
+    /**
+     * Județele atribuite unui coordonator (implicit închis: fără județe atribuite,
+     * coordonatorul nu vede niciun județ; ADMIN are acces global).
+     */
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "utilizator_judet",
+            joinColumns = @JoinColumn(name = "utilizator_id"),
+            inverseJoinColumns = @JoinColumn(name = "judet_id")
+    )
+    private Set<Judet> judeteAtribuite = new LinkedHashSet<>();
 
     protected Utilizator() {
         // cerut de JPA
@@ -98,5 +118,22 @@ public class Utilizator {
             invalideazaTokenurile();
         }
         this.rol = rol;
+    }
+
+    public Set<Judet> getJudeteAtribuite() {
+        return Collections.unmodifiableSet(judeteAtribuite);
+    }
+
+    public void inlocuiesteJudete(Set<Judet> judeteNoi) {
+        this.judeteAtribuite.clear();
+        if (judeteNoi != null) {
+            this.judeteAtribuite.addAll(judeteNoi);
+        }
+    }
+
+    public void adaugaJudet(Judet judet) {
+        if (judet != null) {
+            this.judeteAtribuite.add(judet);
+        }
     }
 }

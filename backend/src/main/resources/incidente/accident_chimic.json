@@ -1,0 +1,19 @@
+{
+  "tip": "ACCIDENT_CHIMIC",
+  "denumire": "Accident chimic / nor toxic",
+  "descriere": "Degajare accidentală de substanțe periculoase cu perimetru de excludere și evacuare dirijată.",
+  "intrebariSuplimentare": [
+    "Ați închis ferestrele și ventilația conform recomandărilor ISU?",
+    "Există persoane cu dificultăți respiratorii sau iritații oculare?",
+    "Aveți nevoie de evacuare asistată din perimetru?"
+  ],
+  "tipuriCereri": [
+    "Evacuare rapidă din zona de risc",
+    "Asistență medicală de prim ajutor",
+    "Apă potabilă sigilată și adăpost temporar"
+  ],
+  "resurseRecomandate": ["Trusă medicală", "Apă potabilă", "Pături și saci de dormit"],
+  "abilitatiRecomandate": ["PRIM_AJUTOR", "SOFER"],
+  "straturiHarta": ["EXCLUDERE", "EVACUARE", "DRUM_BLOCAT"],
+  "pragOreZonaTacuta": 2
+}

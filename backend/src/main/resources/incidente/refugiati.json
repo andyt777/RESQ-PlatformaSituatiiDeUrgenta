@@ -1,0 +1,19 @@
+{
+  "tip": "REFUGIATI",
+  "denumire": "Flux umanitar / refugiați",
+  "descriere": "Tranzit și cazare temporară pentru familii strămutate cu nevoi de adăpost, hrană și traducere.",
+  "intrebariSuplimentare": [
+    "Câte persoane (inclusiv copii) au nevoie de cazare peste noapte?",
+    "În ce limbă preferați comunicarea (română, ucraineană, engleză, maghiară)?",
+    "Aveți nevoie de transport către un centru de tranzit sau gară?"
+  ],
+  "tipuriCereri": [
+    "Cazare temporară în adăpost",
+    "Hrană caldă, apă și articole pentru copii",
+    "Transport de la punctele de frontieră"
+  ],
+  "resurseRecomandate": ["Pachete alimentare", "Apă potabilă", "Pături și saci de dormit", "Trusă medicală"],
+  "abilitatiRecomandate": ["LOGISTICA", "SOFER", "PRIM_AJUTOR"],
+  "straturiHarta": ["EVACUARE", "DRUM_BLOCAT"],
+  "pragOreZonaTacuta": 6
+}

@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -72,11 +73,14 @@ public class DuplicatService {
      */
     private final TransactionTemplate citireNoua;
     private final TransactionTemplate scriereNoua;
+    private final ScopingJudetService scoping;
 
+    @Autowired
     public DuplicatService(GrupDuplicatRepository grupuri, CerereAjutorRepository cereri,
                            DuplicatRespinsRepository respinse, MlClient mlClient, EntityManager entityManager,
                            PrioritateService prioritate, AuditService audit,
-                           PlatformTransactionManager transactionManager, Clock clock) {
+                           PlatformTransactionManager transactionManager, Clock clock,
+                           ScopingJudetService scoping) {
         this.grupuri = grupuri;
         this.cereri = cereri;
         this.respinse = respinse;
@@ -85,11 +89,19 @@ public class DuplicatService {
         this.prioritate = prioritate;
         this.audit = audit;
         this.clock = clock;
+        this.scoping = scoping;
         this.citireNoua = new TransactionTemplate(transactionManager);
         this.citireNoua.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.citireNoua.setReadOnly(true);
         this.scriereNoua = new TransactionTemplate(transactionManager);
         this.scriereNoua.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    DuplicatService(GrupDuplicatRepository grupuri, CerereAjutorRepository cereri,
+                    DuplicatRespinsRepository respinse, MlClient mlClient, EntityManager entityManager,
+                    PrioritateService prioritate, AuditService audit,
+                    PlatformTransactionManager transactionManager, Clock clock) {
+        this(grupuri, cereri, respinse, mlClient, entityManager, prioritate, audit, transactionManager, clock, null);
     }
 
     /**
@@ -189,7 +201,13 @@ public class DuplicatService {
     @Transactional(readOnly = true)
     public List<GrupDuplicatDto> nerezolvate() {
         LocalDateTime acum = LocalDateTime.now(clock);
+        Set<String> permise = scoping == null ? null : scoping.judetePermise();
+        if (permise != null && permise.isEmpty()) {
+            return List.of();
+        }
         return grupuri.findNerezolvate().stream()
+                .filter(g -> g.getCereri().stream()
+                        .allMatch(c -> ScopingJudetService.permiteCod(permise, c.getJudet().getCod())))
                 .map(g -> new GrupDuplicatDto(g.getId(), g.getDataCreare(), g.getCereri().stream()
                         .map(c -> CerereCoadaDto.din(c, prioritate.scor(c, acum), prioritate.minuteAsteptare(c, acum)))
                         .toList()))
@@ -200,6 +218,9 @@ public class DuplicatService {
     public void rezolva(Long grupId, DuplicatRequest decizie) {
         GrupDuplicat grup = grupuri.findById(grupId)
                 .orElseThrow(() -> new ResursaInexistentaException("Grup de duplicate", grupId));
+        if (scoping != null) {
+            grup.getCereri().forEach(c -> scoping.verificaAccesJudet(c.getJudet().getCod()));
+        }
         if (grup.esteRezolvat()) {
             throw new TranzitieInvalidaException("Grupul a fost deja unit.");
         }

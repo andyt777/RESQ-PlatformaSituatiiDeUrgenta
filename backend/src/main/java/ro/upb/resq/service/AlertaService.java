@@ -1,5 +1,6 @@
 package ro.upb.resq.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,14 +13,22 @@ import ro.upb.resq.model.enums.TipAlerta;
 import ro.upb.resq.repository.AlertaRepository;
 
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class AlertaService {
 
     private final AlertaRepository alerte;
+    private final ScopingJudetService scoping;
 
-    public AlertaService(AlertaRepository alerte) {
+    @Autowired
+    public AlertaService(AlertaRepository alerte, ScopingJudetService scoping) {
         this.alerte = alerte;
+        this.scoping = scoping;
+    }
+
+    AlertaService(AlertaRepository alerte) {
+        this(alerte, null);
     }
 
     /**
@@ -63,13 +72,36 @@ public class AlertaService {
 
     @Transactional(readOnly = true)
     public List<AlertaDto> necitite() {
-        return alerte.findNecitite().stream().map(AlertaDto::din).toList();
+        Set<String> permise = scoping == null ? null : scoping.judetePermise();
+        if (permise != null && permise.isEmpty()) {
+            return List.of();
+        }
+        return alerte.findNecitite().stream()
+                .filter(a -> ScopingJudetService.permiteCod(permise, judetulAlertei(a)))
+                .map(AlertaDto::din)
+                .toList();
     }
 
     @Transactional
     public AlertaDto marcheazaCitita(Long id) {
         Alerta alerta = alerte.findById(id).orElseThrow(() -> new ResursaInexistentaException("Alertă", id));
+        if (scoping != null) {
+            String judet = judetulAlertei(alerta);
+            if (judet != null) {
+                scoping.verificaAccesJudet(judet);
+            }
+        }
         alerta.marcheazaCitita();
         return AlertaDto.din(alerta);
+    }
+
+    private static String judetulAlertei(Alerta alerta) {
+        if (alerta.getStoc() != null && alerta.getStoc().getAdapost() != null) {
+            return alerta.getStoc().getAdapost().getJudet().getCod();
+        }
+        if (alerta.getMisiune() != null && alerta.getMisiune().getCerere() != null) {
+            return alerta.getMisiune().getCerere().getJudet().getCod();
+        }
+        return null;
     }
 }

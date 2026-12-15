@@ -1,5 +1,6 @@
 package ro.upb.resq.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ro.upb.resq.audit.Auditat;
@@ -20,6 +21,7 @@ import ro.upb.resq.repository.StocRepository;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static ro.upb.resq.service.AuditService.detalii;
 
@@ -32,21 +34,43 @@ public class AdapostService {
     private final ResursaRepository resurse;
     private final AuditService audit;
     private final PrognozaStocService prognozaStoc;
+    private final ScopingJudetService scoping;
 
+    @Autowired
     public AdapostService(AdapostRepository adaposturi, JudetRepository judete,
                           StocRepository stocuri, ResursaRepository resurse, AuditService audit,
-                          PrognozaStocService prognozaStoc) {
+                          PrognozaStocService prognozaStoc, ScopingJudetService scoping) {
         this.adaposturi = adaposturi;
         this.judete = judete;
         this.stocuri = stocuri;
         this.resurse = resurse;
         this.audit = audit;
         this.prognozaStoc = prognozaStoc;
+        this.scoping = scoping;
+    }
+
+    AdapostService(AdapostRepository adaposturi, JudetRepository judete,
+                   StocRepository stocuri, ResursaRepository resurse, AuditService audit,
+                   PrognozaStocService prognozaStoc) {
+        this(adaposturi, judete, stocuri, resurse, audit, prognozaStoc, null);
     }
 
     /** Toate adăposturile sau, dacă se dă un cod, doar cele din județul respectiv. */
     @Transactional(readOnly = true)
     public List<AdapostDto> listeaza(String judetCod) {
+        if (scoping != null) {
+            Set<String> permise = scoping.rezolvaFiltruJudet(judetCod);
+            if (permise != null && permise.isEmpty()) {
+                return List.of();
+            }
+            List<Adapost> rezultat = (judetCod == null || judetCod.isBlank())
+                    ? adaposturi.findToateCuJudet()
+                    : adaposturi.findDinJudet(judetCod.trim().toUpperCase());
+            return rezultat.stream()
+                    .filter(a -> ScopingJudetService.permiteCod(permise, a.getJudet().getCod()))
+                    .map(AdapostDto::din)
+                    .toList();
+        }
         List<Adapost> rezultat = (judetCod == null || judetCod.isBlank())
                 ? adaposturi.findToateCuJudet()
                 : adaposturi.findDinJudet(judetCod.trim().toUpperCase());
@@ -62,9 +86,13 @@ public class AdapostService {
     @Auditat(actiune = TipActiune.CREARE_ADAPOST, entitate = "Adapost")
     public AdapostDto creeaza(AdapostRequest cerere) {
         verificaCapacitatea(cerere.getOcupare(), cerere.getCapacitate());
+        Judet judet = judet(cerere.getJudetCod());
+        if (scoping != null) {
+            scoping.verificaAccesJudet(judet.getCod());
+        }
         Adapost adapost = new Adapost(cerere.getNume().trim(), cerere.getAdresa().trim(),
                 cerere.getLatitudine(), cerere.getLongitudine(),
-                cerere.getCapacitate(), cerere.getOcupare(), judet(cerere.getJudetCod()));
+                cerere.getCapacitate(), cerere.getOcupare(), judet);
         Adapost salvat = adaposturi.save(adapost);
         initializeazaStocuri(salvat);
         return AdapostDto.din(salvat);
@@ -84,6 +112,10 @@ public class AdapostService {
     public AdapostDto editeaza(Long id, AdapostRequest cerere) {
         verificaCapacitatea(cerere.getOcupare(), cerere.getCapacitate());
         Adapost adapost = gaseste(id);
+        Judet judetNou = judet(cerere.getJudetCod());
+        if (scoping != null) {
+            scoping.verificaAccesJudet(judetNou.getCod());
+        }
         var inainte = detalii("nume", adapost.getNume(), "capacitate", adapost.getCapacitate(),
                 "ocupare", adapost.getOcupare(), "judet", adapost.getJudet().getCod());
         adapost.setNume(cerere.getNume().trim());
@@ -92,7 +124,7 @@ public class AdapostService {
         adapost.setLongitudine(cerere.getLongitudine());
         adapost.setCapacitate(cerere.getCapacitate());
         adapost.setOcupare(cerere.getOcupare());
-        adapost.setJudet(judet(cerere.getJudetCod()));
+        adapost.setJudet(judetNou);
         audit.inregistreaza(TipActiune.EDITARE_ADAPOST, "Adapost", id, detalii("inainte", inainte, "dupa", detalii(
                 "nume", adapost.getNume(), "capacitate", adapost.getCapacitate(),
                 "ocupare", adapost.getOcupare(), "judet", adapost.getJudet().getCod())));
@@ -124,7 +156,11 @@ public class AdapostService {
     }
 
     private Adapost gaseste(Long id) {
-        return adaposturi.findById(id).orElseThrow(() -> new ResursaInexistentaException("Adăpost", id));
+        Adapost adapost = adaposturi.findById(id).orElseThrow(() -> new ResursaInexistentaException("Adăpost", id));
+        if (scoping != null) {
+            scoping.verificaAccesJudet(adapost.getJudet().getCod());
+        }
+        return adapost;
     }
 
     private Judet judet(String cod) {

@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: postgis/postgis:16-3.4-alpine
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?lipseste POSTGRES_DB in .env}
       POSTGRES_USER: ${POSTGRES_USER:?lipseste POSTGRES_USER in .env}

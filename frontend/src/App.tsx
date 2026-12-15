@@ -12,6 +12,7 @@ import { CererePublicaPage } from './pages/CererePublicaPage';
 import { CoadaCereriPage } from './pages/CoadaCereriPage';
 import { DashboardCoordonatorPage } from './pages/DashboardCoordonatorPage';
 import { DuplicatePage } from './pages/DuplicatePage';
+import { HartaIncidentePage } from './pages/HartaIncidentePage';
 import { LoginPage } from './pages/LoginPage';
 import { ModeleMlPage } from './pages/ModeleMlPage';
 import { ConfidentialitatePage, TermeniPage } from './pages/PaginiLegale';
@@ -47,6 +48,14 @@ export function App() {
               element={
                 <RutaProtejata roluri={['COORDONATOR']}>
                   <DashboardCoordonatorPage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/coordonator/harta"
+              element={
+                <RutaProtejata roluri={['COORDONATOR']}>
+                  <HartaIncidentePage />
                 </RutaProtejata>
               }
             />

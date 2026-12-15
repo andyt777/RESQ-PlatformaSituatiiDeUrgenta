@@ -7,6 +7,9 @@ spring:
     hikari:
       # „SET lock_timeout” e specific PostgreSQL; pe H2 timeout-ul se da in URL (LOCK_TIMEOUT).
       connection-init-sql: SELECT 1
+  flyway:
+    # Pe H2 rulam doar migrarile ANSI/SQL (V1-V9); V10 (PostGIS) ruleaza pe PostgreSQL/PostGIS real.
+    locations: classpath:db/migration
 
 resq:
   jwt:

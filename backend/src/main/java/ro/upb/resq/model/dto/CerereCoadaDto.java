@@ -2,6 +2,7 @@ package ro.upb.resq.model.dto;
 
 import ro.upb.resq.model.entity.CerereAjutor;
 import ro.upb.resq.model.enums.NivelUrgenta;
+import ro.upb.resq.model.enums.StareVerificare;
 import ro.upb.resq.model.enums.StatusCerere;
 
 import java.io.Serial;
@@ -41,6 +42,9 @@ public class CerereCoadaDto implements Serializable {
     private String raportorNume;
     private String raportorContact;
     private String beneficiarNume;
+    private Long incidentId;
+    private String incidentNume;
+    private StareVerificare stareVerificare;
 
     public CerereCoadaDto() {
     }
@@ -72,6 +76,9 @@ public class CerereCoadaDto implements Serializable {
         dto.raportorNume = cerere.getRaportorNume();
         dto.raportorContact = cerere.getRaportorContact();
         dto.beneficiarNume = cerere.getBeneficiarNume();
+        dto.incidentId = cerere.getIncident() == null ? null : cerere.getIncident().getId();
+        dto.incidentNume = cerere.getIncident() == null ? null : cerere.getIncident().getNume();
+        dto.stareVerificare = cerere.getStareVerificare();
         return dto;
     }
 
@@ -273,5 +280,29 @@ public class CerereCoadaDto implements Serializable {
 
     public void setBeneficiarNume(String beneficiarNume) {
         this.beneficiarNume = beneficiarNume;
+    }
+
+    public Long getIncidentId() {
+        return incidentId;
+    }
+
+    public void setIncidentId(Long incidentId) {
+        this.incidentId = incidentId;
+    }
+
+    public String getIncidentNume() {
+        return incidentNume;
+    }
+
+    public void setIncidentNume(String incidentNume) {
+        this.incidentNume = incidentNume;
+    }
+
+    public StareVerificare getStareVerificare() {
+        return stareVerificare;
+    }
+
+    public void setStareVerificare(StareVerificare stareVerificare) {
+        this.stareVerificare = stareVerificare;
     }
 }

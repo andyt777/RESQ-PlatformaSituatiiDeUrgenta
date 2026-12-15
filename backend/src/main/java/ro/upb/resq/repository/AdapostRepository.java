@@ -1,13 +1,19 @@
 package ro.upb.resq.repository;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import ro.upb.resq.model.entity.Adapost;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface AdapostRepository extends JpaRepository<Adapost, Long> {
+
+    @Override
+    @EntityGraph(attributePaths = "judet")
+    Optional<Adapost> findById(Long id);
 
     List<Adapost> findByJudetId(Long judetId);
 

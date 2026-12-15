@@ -19,8 +19,11 @@ import ro.upb.resq.model.entity.CerereAjutor;
 import ro.upb.resq.model.entity.Utilizator;
 import ro.upb.resq.model.enums.Rol;
 import ro.upb.resq.repository.CerereAjutorRepository;
+import ro.upb.resq.repository.JudetRepository;
 import ro.upb.resq.repository.ResursaRepository;
 import ro.upb.resq.repository.UtilizatorRepository;
+
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -42,6 +45,7 @@ class FluxLogicaBazaTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper json;
     @Autowired private UtilizatorRepository utilizatori;
+    @Autowired private JudetRepository judete;
     @Autowired private ResursaRepository resurse;
     @Autowired private CerereAjutorRepository cereri;
     @Autowired private PasswordEncoder encoder;
@@ -53,8 +57,11 @@ class FluxLogicaBazaTest {
 
     @BeforeEach
     void coordonatorExista() {
-        Utilizator coordonator = utilizatori.findByEmail("coord-test@resq.ro").orElseGet(() -> utilizatori.save(
-                new Utilizator("Coordonator Test", "coord-test@resq.ro", "hash", Rol.COORDONATOR)));
+        Utilizator coordonator = utilizatori.findByEmail("coord-test@resq.ro").orElseGet(() -> {
+            Utilizator nou = new Utilizator("Coordonator Test", "coord-test@resq.ro", "hash", Rol.COORDONATOR);
+            nou.inlocuiesteJudete(Set.of(judete.findByCod("GL").orElseThrow()));
+            return utilizatori.save(nou);
+        });
         tokenCoordonator = jwtUtil.genereaza(coordonator);
     }
 

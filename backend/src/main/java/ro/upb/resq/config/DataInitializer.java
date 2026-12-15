@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import ro.upb.resq.model.entity.Adapost;
 import ro.upb.resq.model.entity.CerereAjutor;
+import ro.upb.resq.model.entity.Incident;
 import ro.upb.resq.model.entity.Judet;
 import ro.upb.resq.model.entity.MiscareStoc;
 import ro.upb.resq.model.entity.Misiune;
@@ -17,14 +18,19 @@ import ro.upb.resq.model.entity.ResursaCeruta;
 import ro.upb.resq.model.entity.Stoc;
 import ro.upb.resq.model.entity.Utilizator;
 import ro.upb.resq.model.entity.Voluntar;
+import ro.upb.resq.model.entity.ZonaHarta;
 import ro.upb.resq.model.enums.Abilitate;
 import ro.upb.resq.model.enums.NivelUrgenta;
 import ro.upb.resq.model.enums.Rol;
+import ro.upb.resq.model.enums.StareVerificare;
 import ro.upb.resq.model.enums.StatusCerere;
 import ro.upb.resq.model.enums.StatusMisiune;
+import ro.upb.resq.model.enums.TipIncident;
 import ro.upb.resq.model.enums.TipMiscare;
+import ro.upb.resq.model.enums.TipZonaHarta;
 import ro.upb.resq.repository.AdapostRepository;
 import ro.upb.resq.repository.CerereAjutorRepository;
+import ro.upb.resq.repository.IncidentRepository;
 import ro.upb.resq.repository.JudetRepository;
 import ro.upb.resq.repository.MiscareStocRepository;
 import ro.upb.resq.repository.MisiuneRepository;
@@ -32,7 +38,9 @@ import ro.upb.resq.repository.ResursaRepository;
 import ro.upb.resq.repository.StocRepository;
 import ro.upb.resq.repository.UtilizatorRepository;
 import ro.upb.resq.repository.VoluntarRepository;
+import ro.upb.resq.repository.ZonaHartaRepository;
 import ro.upb.resq.service.GeneratorCoduri;
+import ro.upb.resq.service.GeometrieUtil;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -68,6 +76,8 @@ public class DataInitializer implements CommandLineRunner {
     private final VoluntarRepository voluntari;
     private final CerereAjutorRepository cereri;
     private final MisiuneRepository misiuni;
+    private final IncidentRepository incidente;
+    private final ZonaHartaRepository zone;
     private final PasswordEncoder encoder;
     private final GeneratorCoduri generator;
 
@@ -75,7 +85,8 @@ public class DataInitializer implements CommandLineRunner {
                            AdapostRepository adaposturi, ResursaRepository resurse,
                            StocRepository stocuri, MiscareStocRepository miscari,
                            VoluntarRepository voluntari, CerereAjutorRepository cereri,
-                           MisiuneRepository misiuni, PasswordEncoder encoder,
+                           MisiuneRepository misiuni, IncidentRepository incidente,
+                           ZonaHartaRepository zone, PasswordEncoder encoder,
                            GeneratorCoduri generator) {
         this.utilizatori = utilizatori;
         this.judete = judete;
@@ -86,6 +97,8 @@ public class DataInitializer implements CommandLineRunner {
         this.voluntari = voluntari;
         this.cereri = cereri;
         this.misiuni = misiuni;
+        this.incidente = incidente;
+        this.zone = zone;
         this.encoder = encoder;
         this.generator = generator;
     }
@@ -100,10 +113,14 @@ public class DataInitializer implements CommandLineRunner {
         utilizator("Administrator ResQ", "admin@resq.ro", PAROLA_ADMIN, Rol.ADMIN);
         Utilizator coordonator = utilizator("Ioana Coordonator", "coordonator@resq.ro",
                 PAROLA_COORDONATOR, Rol.COORDONATOR);
+        // Etapa 2: coordonatorul demo gestionează județele de demonstrație GL, B și CJ.
+        coordonator.inlocuiesteJudete(Set.of(judet("GL"), judet("B"), judet("CJ")));
+        utilizatori.save(coordonator);
 
         List<Adapost> adaposturiGl = incarcaAdaposturi();
         List<Voluntar> voluntariGl = incarcaVoluntari();
         incarcaCereri(adaposturiGl, voluntariGl, coordonator);
+        incarcaIncidentDemo(coordonator);
 
         log.info("Date de test încărcate: {} utilizatori, {} adăposturi, {} stocuri, {} cereri.",
                 utilizatori.count(), adaposturi.count(), stocuri.count(), cereri.count());
@@ -264,7 +281,48 @@ public class DataInitializer implements CommandLineRunner {
             cerere.setStatus(statusMisiune == StatusMisiune.IN_LIVRARE
                     ? StatusCerere.IN_LIVRARE : StatusCerere.ALOCATA);
         }
+        if (statusMisiune == StatusMisiune.IN_LIVRARE || statusMisiune == StatusMisiune.FINALIZATA) {
+            cerere.setStareVerificare(StareVerificare.CONFIRMATA_TEREN);
+        }
         misiuni.save(misiune);
+    }
+
+    /**
+     * Incident demo activ în Galați (Etapa 2): acoperă Galați, Șendreni, Slobozia Conachi și Pechea,
+     * astfel încât Harta incidentelor să afișeze imediat zone desenate și „Zone tăcute” (ex. Pechea).
+     */
+    private void incarcaIncidentDemo(Utilizator coordonator) {
+        String poligonGalati = """
+                {"type":"Polygon","coordinates":[[[27.65,45.36],[28.12,45.36],[28.12,45.72],[27.65,45.72],[27.65,45.36]]]}""";
+        Incident incident = incidente.save(new Incident(
+                TipIncident.INUNDATIE,
+                "Inundații Galați — bazinul Siret–Prut",
+                "Viitură cu acumulări de apă în zona de vest a municipiului Galați și localitățile limitrofe.",
+                judet("GL"),
+                poligonGalati,
+                coordonator));
+
+        zone.save(new ZonaHarta(
+                TipZonaHarta.INUNDATA,
+                "Lunca Siretului — Șendreni",
+                "Zonă cu nivel ridicat al apei, acces doar cu vehicule înalte.",
+                """
+                {"type":"Polygon","coordinates":[[[27.88,45.38],[27.97,45.38],[27.97,45.43],[27.88,45.43],[27.88,45.38]]]}""",
+                incident));
+        zone.save(new ZonaHarta(
+                TipZonaHarta.DRUM_BLOCAT,
+                "DN25 Șendreni – Galați",
+                "Trafic întrerupt temporar din cauza apei pe carosabil.",
+                """
+                {"type":"LineString","coordinates":[[27.915,45.402],[27.960,45.415],[27.995,45.428]]}""",
+                incident));
+
+        for (CerereAjutor cerere : cereri.findAll()) {
+            if ("GL".equals(cerere.getJudet().getCod())
+                    && GeometrieUtil.punctInPoligon(cerere.getLatitudine(), cerere.getLongitudine(), poligonGalati)) {
+                cerere.setIncident(incident);
+            }
+        }
     }
 
     // ---------- utilitare ----------

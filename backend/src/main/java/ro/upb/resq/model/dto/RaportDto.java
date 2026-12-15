@@ -18,6 +18,8 @@ public class RaportDto implements Serializable {
 
     private String judetCod;
     private String judetNume;
+    private Long incidentId;
+    private String incidentNume;
     private LocalDate de;
     private LocalDate pana;
     private long cereriPrimite;
@@ -49,6 +51,22 @@ public class RaportDto implements Serializable {
 
     public void setJudetNume(String judetNume) {
         this.judetNume = judetNume;
+    }
+
+    public Long getIncidentId() {
+        return incidentId;
+    }
+
+    public void setIncidentId(Long incidentId) {
+        this.incidentId = incidentId;
+    }
+
+    public String getIncidentNume() {
+        return incidentNume;
+    }
+
+    public void setIncidentNume(String incidentNume) {
+        this.incidentNume = incidentNume;
     }
 
     public LocalDate getDe() {

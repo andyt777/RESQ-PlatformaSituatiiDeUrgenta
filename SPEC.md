@@ -41,8 +41,8 @@ Containere: `db` (PostgreSQL 16), `backend` (port 8080), `ml` (port 8000), `fron
 | Zonă | Tehnologie |
 |---|---|
 | Backend | Java 21, Spring Boot 3, Spring Web, Spring AOP, Spring Data JPA + Hibernate, Spring Security + JWT, Jakarta Bean Validation, Maven, springdoc-openapi (Swagger) |
-| Bază de date | PostgreSQL 16 (rulare și Testcontainers), H2 (teste rapide), Flyway (migrări) |
-| Frontend | React + TypeScript, Vite, React Router, Axios, Tailwind CSS, font local Atkinson Hyperlegible, `i18next` + `react-i18next` (RO/EN/UA/HU), `qrcode` (bilet PNG), Leaflet + OpenStreetMap, Recharts, vite-plugin-pwa, idb (IndexedDB) |
+| Bază de date | PostgreSQL 16 + PostGIS (`postgis/postgis:16-3.4-alpine`, coloane `geometry` și indecși `GIST` în `V10__postgis_geometrie.sql`), H2 (teste rapide cu fallback geometric Java), Flyway (migrări) |
+| Frontend | React + TypeScript, Vite, React Router, Axios, Tailwind CSS, font local Atkinson Hyperlegible, `i18next` + `react-i18next` (RO/EN/UA/HU), `qrcode` (bilet PNG), Leaflet + OpenStreetMap + `leaflet.markercluster` + `leaflet.heat`, Recharts, vite-plugin-pwa, idb (IndexedDB) |
 | ML | Python, FastAPI, scikit-learn, pandas, numpy, joblib |
 | Simulator | Python, requests |
 | Testare | JUnit 5 (inclusiv teste parametrizate), Mockito, MockMvc, Testcontainers (PostgreSQL 16), ArchUnit (backend); Vitest + fake-indexeddb (frontend); pytest (ML); Postman (manual) |
@@ -86,20 +86,27 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 - `Rol`: ADMIN, COORDONATOR, VOLUNTAR.
 - `Abilitate`: SOFER, PRIM_AJUTOR, LOGISTICA.
 - `TipAlerta`: STOC_SUB_PRAG, PROGNOZA_EPUIZARE, MISIUNE_BLOCATA.
-- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, COD_CONFIRMARE_GRESIT, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR, REANTRENARE_ML, DECONECTARE.
+- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, COD_CONFIRMARE_GRESIT, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR, REANTRENARE_ML, DECONECTARE, CREARE_INCIDENT, INCHIDERE_INCIDENT, GESTIONARE_ZONA_HARTA, VERIFICARE_CERERE.
 - `TipActiuneOffline`: PORNIRE, FINALIZARE (acțiunile din coada offline a voluntarului, 7.3).
+- `TipIncident`: INUNDATIE, CUTREMUR, INCENDIU, EPIDEMIE, ACCIDENT_CHIMIC, REFUGIATI (configurări JSON validate la pornire prin Factory `ConfigurareIncidentFactory`).
+- `StareIncident`: ACTIV, INCHIS.
+- `TipZonaHarta`: INUNDATA, EVACUARE, EXCLUDERE, DRUM_BLOCAT.
+- `StareVerificare`: NEVERIFICATA, CONFIRMATA_TEREN, CONFIRMATA_OFICIAL (nu scade niciodată automat scorul de prioritate).
 
 ### 6.3 Modelul de date
 
 | Entitate | Atribute | Relații |
 |---|---|---|
-| `Utilizator` | id, nume, email (unic), parolaCriptata, rol, versiuneToken | 1–1 opțional cu `Voluntar` |
-| `Judet` | id, cod (ex. „B”, „CJ”), nume | 1–N `Adapost`, `Voluntar`, `CerereAjutor` |
+| `Utilizator` | id, nume, email (unic), parolaCriptata, rol, versiuneToken | 1–1 opțional cu `Voluntar`; M–N cu `Judet` (`utilizator_judet`, izolare „implicit închis” pentru `COORDONATOR`) |
+| `Judet` | id, cod (ex. „B”, „CJ”), nume | 1–N `Adapost`, `Voluntar`, `CerereAjutor`, `Incident`, `Localitate` |
+| `Incident` | id, tip (`TipIncident`), nume, descriere, poligonGeojson, inceput, sfarsit, stare (`StareIncident`) | N–1 `Judet`; N–1 `Utilizator` (`creatDe`); 1–N `CerereAjutor`, `ZonaHarta` |
+| `ZonaHarta` | id, tip (`TipZonaHarta`), nume, descriere, geometrieGeojson, creataLa | N–1 `Incident` |
+| `Localitate` | id, nume, latitudine, longitudine, populatie | N–1 `Judet` (folosită la detecția „Zonelor tăcute”) |
 | `Adapost` | id, nume, adresa, latitudine, longitudine, capacitate, ocupare | N–1 `Judet`; 1–N `Stoc` |
 | `Resursa` (abstractă) | id, nume, unitateMasura, pragAlerta | subclase `Apa`, `Aliment`, `Medicament`, `ArticolIgiena` |
 | `Stoc` | id, cantitate, dataActualizare | N–1 `Adapost`, N–1 `Resursa`; 1–N `MiscareStoc`; unic pe (adapost, resursa) |
 | `MiscareStoc` | id, tip, cantitate, data, responsabil | N–1 `Stoc` |
-| `CerereAjutor` | id, codUrmarire (unic), codConfirmare, incercariConfirmare, descriere, adresa, latitudine, longitudine, nrPersoane, areVulnerabili, areRaniti, nivelUrgenta, status, dataCreare, dataRezolvare, consimtamantGdpr, dataConsimtamant, raportatPentruAltcineva, raportorNume, raportorContact, beneficiarNume, nivelSugeratMl, increderePrognozaMl, cuvinteCheieMl, timpEstimatMinute | N–1 `Judet`; 1–N `ResursaCeruta`; 1–1 opțional `Misiune`; N–1 opțional `GrupDuplicat` |
+| `CerereAjutor` | id, codUrmarire (unic), codConfirmare, incercariConfirmare, descriere, adresa, latitudine, longitudine, nrPersoane, areVulnerabili, areRaniti, nivelUrgenta, status, stareVerificare, dataCreare, dataRezolvare, consimtamantGdpr, dataConsimtamant, raportatPentruAltcineva, raportorNume, raportorContact, beneficiarNume, nivelSugeratMl, increderePrognozaMl, cuvinteCheieMl, timpEstimatMinute | N–1 `Judet`; N–1 opțional `Incident`; 1–N `ResursaCeruta`; 1–1 opțional `Misiune`; N–1 opțional `GrupDuplicat` |
 | `CerereIdempotenta` | id, cheieIdempotenta (unică), raspunsJson, creataLa, expiraLa (24h) | N–1 `CerereAjutor` |
 | `ResursaCeruta` | id, cantitate | N–1 `CerereAjutor`, N–1 `Resursa` |
 | `Voluntar` | id, telefon, disponibil, abilitati (`Set<Abilitate>`) | 1–1 `Utilizator`; N–1 `Judet`; 1–N `Misiune` |
@@ -209,8 +216,15 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET | `/resurse` | lista resurselor (pentru formularul public) | public |
 | POST | `/cereri` | trimite o cerere (cu captcha, consimțământ GDPR, opțional raportor/beneficiar separat și header opțional `Idempotency-Key`), returnează codul de urmărire și codul de confirmare | public, cu limită de rată |
 | GET | `/cereri/{cod}` | statusul cererii, flagul `evaluata` („Pe urme”) și timpul estimat | public, cu limită de rată |
-| GET | `/cereri/coada?judet=&nivel=&status=` | cererile active, ordonate după scor | COORDONATOR |
+| GET | `/cereri/coada?judet=&nivel=&status=` | cererile active, ordonate după scor (izolate pe județele coordonatorului) | COORDONATOR |
+| GET | `/cereri/harta?judet=&status=&nivel=&stareVerificare=&resursaId=&incidentId=&de=&pana=` | toate cererile (inclusiv `REZOLVATA`) pentru Harta incidentelor | COORDONATOR |
 | PUT | `/cereri/{id}/nivel` | coordonatorul schimbă nivelul de urgență | COORDONATOR |
+| PUT | `/cereri/{id}/verificare` | coordonatorul actualizează `StareVerificare` (fără a scădea scorul) | COORDONATOR |
+| GET, POST | `/incidente`, `/incidente/configurari` | listare/declarare incidente și configurări Factory per tip | COORDONATOR, ADMIN |
+| PUT | `/incidente/{id}/inchidere` | închide un incident activ | COORDONATOR, ADMIN |
+| PUT, DELETE | `/incidente/{id}/cereri/{cerereId}` | atașare / detașare manuală cerere la incident | COORDONATOR, ADMIN |
+| GET, POST, DELETE | `/incidente/{id}/zone`, `/incidente/zone/{zonaId}` | zone de hartă (inundată, evacuare, excludere, drum blocat) | COORDONATOR, ADMIN |
+| GET | `/incidente/{id}/zone-tacute?ore=` | localități din aria incidentului fără semnal în ultimele X ore („Zone tăcute”) | COORDONATOR, ADMIN |
 | POST | `/cereri/{id}/alocare` | propune alocarea | COORDONATOR |
 | PUT | `/cereri/{id}/alocare` | confirmă sau modifică alocarea | COORDONATOR |
 | GET | `/cereri/duplicate` | grupurile de posibile duplicate | COORDONATOR |
@@ -230,8 +244,8 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | PUT | `/misiuni/{id}/finalizare-manuala` | finalizează fără cod; corpul conține `motiv` (obligatoriu) | COORDONATOR |
 | POST | `/voluntari/sincronizare` | primește acțiunile făcute offline, în ordine (limită: 30 de cereri / 10 minute pe utilizator) | VOLUNTAR |
 | PUT | `/voluntari/disponibilitate` | schimbă disponibilitatea | VOLUNTAR |
-| GET | `/rapoarte?judet=&de=&pana=` | raport pe județ și perioadă | COORDONATOR |
-| GET | `/rapoarte/csv?judet=&de=&pana=` | același raport, ca fișier CSV | COORDONATOR |
+| GET | `/rapoarte?judet=&de=&pana=&incidentId=` | raport pe județ, incident (opțional) și perioadă | COORDONATOR |
+| GET | `/rapoarte/csv?judet=&de=&pana=&incidentId=` | același raport, ca fișier CSV | COORDONATOR |
 | GET, POST, PUT | `/admin/utilizatori`, `/admin/judete` | administrare | ADMIN |
 | GET | `/admin/audit?utilizator=&actiune=&de=&pana=` | jurnalul de audit, paginat | ADMIN |
 | GET | `/ml/health` | verifică dacă serviciul ML este activ (pentru indicatorul din dashboard) | ADMIN, COORDONATOR |

@@ -63,8 +63,10 @@ class AlocareConcurentaTest {
     void acelasiVoluntarNuPrimesteDouaMisiuniSimultane() throws Exception {
         var gl = judete.findByCod("GL").orElseThrow();
         var apa = resurse.findByNume("Apă potabilă").orElseThrow();
-        Utilizator coordonator = utilizatori.save(new Utilizator("Coord", "coord-alocare@resq.ro", "h",
-                ro.upb.resq.model.enums.Rol.COORDONATOR));
+        Utilizator coordNou = new Utilizator("Coord", "coord-alocare@resq.ro", "h",
+                ro.upb.resq.model.enums.Rol.COORDONATOR);
+        coordNou.inlocuiesteJudete(Set.of(gl));
+        Utilizator coordonator = utilizatori.save(coordNou);
         Adapost adapost = adaposturi.save(new Adapost("Sala", "Str. 1", 45.44, 28.02, 500, gl));
         stocuri.save(new ro.upb.resq.model.entity.Stoc(adapost, apa, 10_000));
 

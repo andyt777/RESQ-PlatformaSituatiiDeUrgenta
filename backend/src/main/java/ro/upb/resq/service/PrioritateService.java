@@ -1,6 +1,7 @@
 package ro.upb.resq.service;
 
 import jakarta.validation.ValidationException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ro.upb.resq.config.PondereScor;
@@ -20,6 +21,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 
 /** Scorul de prioritate și coada cererilor (SPEC 6.4). Scorul se recalculează la fiecare citire. */
 @Service
@@ -27,10 +29,17 @@ public class PrioritateService {
 
     private final CerereAjutorRepository cereri;
     private final Clock clock;
+    private final ScopingJudetService scoping;
 
-    public PrioritateService(CerereAjutorRepository cereri, Clock clock) {
+    @Autowired
+    public PrioritateService(CerereAjutorRepository cereri, Clock clock, ScopingJudetService scoping) {
         this.cereri = cereri;
         this.clock = clock;
+        this.scoping = scoping;
+    }
+
+    public PrioritateService(CerereAjutorRepository cereri, Clock clock) {
+        this(cereri, clock, null);
     }
 
     /** scor = 100·N + 5·min(P, 20) + 30·V + T/10 */
@@ -59,9 +68,17 @@ public class PrioritateService {
         if (!statusCautat.esteActiva()) {
             throw new ValidationException("status: coada conține doar cereri active (NOUA, ALOCATA, IN_LIVRARE)");
         }
-        List<CerereAjutor> candidati = cereri.findAll(CerereSpecificatii.active()
-                .and(CerereSpecificatii.dinJudet(judetCod == null ? null : judetCod.trim().toUpperCase()))
-                .and(CerereSpecificatii.cuNivel(nivel)));
+        List<CerereAjutor> candidati;
+        if (scoping != null) {
+            Set<String> judetePermise = scoping.rezolvaFiltruJudet(judetCod);
+            candidati = cereri.findAll(CerereSpecificatii.active()
+                    .and(CerereSpecificatii.dinJudete(judetePermise))
+                    .and(CerereSpecificatii.cuNivel(nivel)));
+        } else {
+            candidati = cereri.findAll(CerereSpecificatii.active()
+                    .and(CerereSpecificatii.dinJudet(judetCod == null ? null : judetCod.trim().toUpperCase()))
+                    .and(CerereSpecificatii.cuNivel(nivel)));
+        }
 
         // Scorul se calculează o singură dată pe cerere (HashMap), nu la fiecare comparație.
         Map<Long, Double> scoruri = new HashMap<>();

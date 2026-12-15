@@ -1,0 +1,19 @@
+{
+  "tip": "EPIDEMIE",
+  "denumire": "Urgență epidemiologică",
+  "descriere": "Focar infecțios sau carantină locală cu persoane izolate la domiciliu ce necesită livrări fără contact.",
+  "intrebariSuplimentare": [
+    "Persoanele din gospodărie se află în izolare medicală?",
+    "Aveți nevoie de medicamente esențiale sau materiale sanitare?",
+    "Există vârstnici singuri în același imobil care nu pot ieși?"
+  ],
+  "tipuriCereri": [
+    "Livrare fără contact de medicamente și alimente",
+    "Materiale sanitare și igienă",
+    "Sprijin pentru persoane vârstnice izolate"
+  ],
+  "resurseRecomandate": ["Trusă medicală", "Pachete alimentare", "Apă potabilă"],
+  "abilitatiRecomandate": ["PRIM_AJUTOR", "LOGISTICA", "SOFER"],
+  "straturiHarta": ["EXCLUDERE"],
+  "pragOreZonaTacuta": 12
+}

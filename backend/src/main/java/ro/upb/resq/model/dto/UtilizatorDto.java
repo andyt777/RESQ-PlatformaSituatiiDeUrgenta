@@ -1,5 +1,6 @@
 package ro.upb.resq.model.dto;
 
+import ro.upb.resq.model.entity.Judet;
 import ro.upb.resq.model.entity.Utilizator;
 import ro.upb.resq.model.entity.Voluntar;
 import ro.upb.resq.model.enums.Abilitate;
@@ -7,6 +8,7 @@ import ro.upb.resq.model.enums.Rol;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.List;
 import java.util.Set;
 
 /** Un cont, fără parolă. Câmpurile de voluntar sunt null pentru celelalte roluri. */
@@ -24,6 +26,7 @@ public class UtilizatorDto implements Serializable {
     private String judetCod;
     private Set<Abilitate> abilitati;
     private Boolean disponibil;
+    private List<String> judeteCoduri;
 
     public UtilizatorDto() {
     }
@@ -41,6 +44,10 @@ public class UtilizatorDto implements Serializable {
             dto.abilitati = Set.copyOf(voluntar.getAbilitati());
             dto.disponibil = voluntar.isDisponibil();
         }
+        dto.judeteCoduri = utilizator.getJudeteAtribuite().stream()
+                .map(Judet::getCod)
+                .sorted()
+                .toList();
         return dto;
     }
 
@@ -114,5 +121,13 @@ public class UtilizatorDto implements Serializable {
 
     public void setDisponibil(Boolean disponibil) {
         this.disponibil = disponibil;
+    }
+
+    public List<String> getJudeteCoduri() {
+        return judeteCoduri;
+    }
+
+    public void setJudeteCoduri(List<String> judeteCoduri) {
+        this.judeteCoduri = judeteCoduri;
     }
 }

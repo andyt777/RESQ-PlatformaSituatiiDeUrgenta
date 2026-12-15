@@ -1,0 +1,19 @@
+{
+  "tip": "CUTREMUR",
+  "denumire": "Cutremur",
+  "descriere": "Seism cu risc de avarii structurale, întreruperi de utilități și persoane blocate sau evacuate.",
+  "intrebariSuplimentare": [
+    "Clădirea prezintă fisuri vizibile sau risc de prăbușire?",
+    "Există persoane blocate sau rănite în imobil?",
+    "Aveți scurgeri de gaze sau miros suspect în zonă?"
+  ],
+  "tipuriCereri": [
+    "Prim ajutor și evacuare persoane vulnerabile",
+    "Cazare temporară în adăpost sigur",
+    "Apă, alimente și lanterne / baterii"
+  ],
+  "resurseRecomandate": ["Trusă medicală", "Apă potabilă", "Pături și saci de dormit", "Corturi / cazare"],
+  "abilitatiRecomandate": ["PRIM_AJUTOR", "SOFER", "LOGISTICA"],
+  "straturiHarta": ["EXCLUDERE", "EVACUARE", "DRUM_BLOCAT"],
+  "pragOreZonaTacuta": 2
+}

@@ -50,6 +50,9 @@ public class UtilizatorRequest implements Serializable {
 
     private Set<Abilitate> abilitati = new HashSet<>();
 
+    /** Codurile județelor atribuite unui COORDONATOR (opțional pentru celelalte roluri). */
+    private Set<String> judeteCoduri = new HashSet<>();
+
     public UtilizatorRequest() {
     }
 
@@ -107,5 +110,13 @@ public class UtilizatorRequest implements Serializable {
 
     public void setAbilitati(Set<Abilitate> abilitati) {
         this.abilitati = abilitati == null ? new HashSet<>() : abilitati;
+    }
+
+    public Set<String> getJudeteCoduri() {
+        return judeteCoduri;
+    }
+
+    public void setJudeteCoduri(Set<String> judeteCoduri) {
+        this.judeteCoduri = judeteCoduri == null ? new HashSet<>() : judeteCoduri;
     }
 }

@@ -34,11 +34,14 @@ public class RaportController {
     }
 
     @GetMapping
-    @Operation(summary = "Raport operațional pe județ și perioadă")
+    @Operation(summary = "Raport operațional pe județ, incident și perioadă")
     public RaportDto raport(@RequestParam(required = false) String judet,
                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate de,
-                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate pana) {
-        return raportService.genereaza(judet, de, pana);
+                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate pana,
+                            @RequestParam(required = false) Long incidentId) {
+        return incidentId == null
+                ? raportService.genereaza(judet, de, pana)
+                : raportService.genereaza(judet, de, pana, incidentId);
     }
 
     @GetMapping(value = "/csv", produces = "text/csv; charset=UTF-8")
@@ -46,10 +49,14 @@ public class RaportController {
     public ResponseEntity<byte[]> exportCsv(
             @RequestParam(required = false) String judet,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate de,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate pana) {
-        String csv = raportService.exportaCsv(judet, de, pana);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate pana,
+            @RequestParam(required = false) Long incidentId) {
+        String csv = incidentId == null
+                ? raportService.exportaCsv(judet, de, pana)
+                : raportService.exportaCsv(judet, de, pana, incidentId);
         String sufixJudet = (judet == null || judet.isBlank()) ? "toate" : judet.strip().toLowerCase(Locale.ROOT);
-        String numeFisier = "raport-resq-" + sufixJudet + ".csv";
+        String sufixIncident = incidentId == null ? "" : "-incident-" + incidentId;
+        String numeFisier = "raport-resq-" + sufixJudet + sufixIncident + ".csv";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(TEXT_CSV_UTF8);

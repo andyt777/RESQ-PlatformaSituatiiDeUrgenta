@@ -1,5 +1,6 @@
 package ro.upb.resq.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ro.upb.resq.exception.ResursaInexistentaException;
@@ -50,10 +51,12 @@ public class AlocareService {
     private final StocService stocService;
     private final AuditService audit;
     private final UtilizatorCurent utilizatorCurent;
+    private final ScopingJudetService scoping;
 
+    @Autowired
     public AlocareService(CerereAjutorRepository cereri, AdapostRepository adaposturi, StocRepository stocuri,
                           VoluntarRepository voluntari, MisiuneRepository misiuni, StocService stocService,
-                          AuditService audit, UtilizatorCurent utilizatorCurent) {
+                          AuditService audit, UtilizatorCurent utilizatorCurent, ScopingJudetService scoping) {
         this.cereri = cereri;
         this.adaposturi = adaposturi;
         this.stocuri = stocuri;
@@ -62,6 +65,13 @@ public class AlocareService {
         this.stocService = stocService;
         this.audit = audit;
         this.utilizatorCurent = utilizatorCurent;
+        this.scoping = scoping;
+    }
+
+    AlocareService(CerereAjutorRepository cereri, AdapostRepository adaposturi, StocRepository stocuri,
+                   VoluntarRepository voluntari, MisiuneRepository misiuni, StocService stocService,
+                   AuditService audit, UtilizatorCurent utilizatorCurent) {
+        this(cereri, adaposturi, stocuri, voluntari, misiuni, stocService, audit, utilizatorCurent, null);
     }
 
     // ---------------------------------------------------------------- propunere
@@ -71,6 +81,9 @@ public class AlocareService {
     public PropunereAlocareDto propune(Long cerereId) {
         CerereAjutor cerere = cereri.findById(cerereId)
                 .orElseThrow(() -> new ResursaInexistentaException("Cerere", cerereId));
+        if (scoping != null) {
+            scoping.verificaAccesJudet(cerere.getJudet().getCod());
+        }
         verificaNoua(cerere);
         return calculeazaPropunerea(cerere);
     }
@@ -154,6 +167,9 @@ public class AlocareService {
         //    sesiune, deci un rând citit înainte de FOR UPDATE ar rămâne cu valorile vechi din memorie.
         CerereAjutor cerere = cereri.findByIdPentruActualizare(cerereId)
                 .orElseThrow(() -> new ResursaInexistentaException("Cerere", cerereId));
+        if (scoping != null) {
+            scoping.verificaAccesJudet(cerere.getJudet().getCod());
+        }
         verificaNoua(cerere);
         Adapost adapost = adaposturi.findById(adapostId)
                 .orElseThrow(() -> new ResursaInexistentaException("Adăpost", adapostId));

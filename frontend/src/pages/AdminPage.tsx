@@ -32,6 +32,7 @@ export function AdminPage() {
   const [uTelefon, setUTelefon] = useState('');
   const [uJudet, setUJudet] = useState('GL');
   const [uAbilitati, setUAbilitati] = useState<Abilitate[]>([]);
+  const [uJudeteCoord, setUJudeteCoord] = useState<string[]>(['GL']);
   const [salveazaUser, setSalveazaUser] = useState(false);
 
   // Formular județ
@@ -66,6 +67,7 @@ export function AdminPage() {
     setUTelefon('');
     setUJudet('GL');
     setUAbilitati([]);
+    setUJudeteCoord(['GL']);
   };
 
   const editeazaUser = (u: UtilizatorDto) => {
@@ -77,12 +79,17 @@ export function AdminPage() {
     setUTelefon(u.telefon ?? '');
     setUJudet(u.judetCod ?? 'GL');
     setUAbilitati(u.abilitati ?? []);
+    setUJudeteCoord(u.judeteCoduri ?? []);
     setEroare(null);
     setMesaj(null);
   };
 
   const toggleAbilitate = (ab: Abilitate) => {
     setUAbilitati((prev) => (prev.includes(ab) ? prev.filter((x) => x !== ab) : [...prev, ab]));
+  };
+
+  const toggleJudetCoord = (cod: string) => {
+    setUJudeteCoord((prev) => (prev.includes(cod) ? prev.filter((x) => x !== cod) : [...prev, cod]));
   };
 
   const handleSalveazaUser = async (e: FormEvent) => {
@@ -111,6 +118,7 @@ export function AdminPage() {
       telefon: uRol === 'VOLUNTAR' ? uTelefon.trim() : null,
       judetCod: uRol === 'VOLUNTAR' ? uJudet : null,
       abilitati: uRol === 'VOLUNTAR' ? uAbilitati : null,
+      judeteCoduri: uRol === 'COORDONATOR' ? uJudeteCoord : null,
     };
 
     setSalveazaUser(true);
@@ -273,6 +281,33 @@ export function AdminPage() {
                 </select>
               </div>
 
+              {uRol === 'COORDONATOR' && (
+                <div>
+                  <span className="block text-xs font-semibold text-slate-600">
+                    Județe atribuite ({uJudeteCoord.length})
+                  </span>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Politică implicit închis: fără județe bifate, coordonatorul nu vede nicio cerere.
+                  </p>
+                  <div className="mt-1.5 grid max-h-40 grid-cols-3 gap-1.5 overflow-y-auto rounded-xl border border-slate-200 p-2">
+                    {judete.map((j) => (
+                      <label
+                        key={j.id}
+                        className="flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs hover:bg-slate-50"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={uJudeteCoord.includes(j.cod)}
+                          onChange={() => toggleJudetCoord(j.cod)}
+                          className="accent-orange-700"
+                        />
+                        <span className="font-mono font-semibold">{j.cod}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {uRol === 'VOLUNTAR' && (
                 <>
                   <div>
@@ -343,7 +378,7 @@ export function AdminPage() {
                 <tr>
                   <th className="px-4 py-3">Nume & Email</th>
                   <th className="px-4 py-3">Rol</th>
-                  <th className="px-4 py-3">Detalii voluntar</th>
+                  <th className="px-4 py-3">Arie / Detalii</th>
                   <th className="px-4 py-3 text-right">Acțiuni</th>
                 </tr>
               </thead>
@@ -386,8 +421,23 @@ export function AdminPage() {
                               </div>
                             )}
                           </div>
+                        ) : u.rol === 'COORDONATOR' ? (
+                          u.judeteCoduri && u.judeteCoduri.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {u.judeteCoduri.map((cod) => (
+                                <span
+                                  key={cod}
+                                  className="rounded-md bg-orange-50 px-2 py-0.5 font-mono text-[11px] font-bold text-orange-900"
+                                >
+                                  {cod}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="font-medium text-amber-800">Fără județe (acces blocat)</span>
+                          )
                         ) : (
-                          '—'
+                          'Acces global'
                         )}
                       </td>
                       <td className="px-4 py-3 text-right">

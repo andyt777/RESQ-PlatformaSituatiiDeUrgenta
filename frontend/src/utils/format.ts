@@ -1,4 +1,13 @@
-import type { Abilitate, NivelUrgenta, StatusCerere, StatusMisiune, TipAlerta } from '../types/api';
+import type {
+  Abilitate,
+  NivelUrgenta,
+  StareVerificare,
+  StatusCerere,
+  StatusMisiune,
+  TipAlerta,
+  TipIncident,
+  TipZonaHarta,
+} from '../types/api';
 
 export function formateazaData(iso: string | null | undefined): string {
   if (!iso) return '—';
@@ -129,6 +138,41 @@ export const ETICHETE_ALERTA: Record<TipAlerta, string> = {
   STOC_SUB_PRAG: 'Stoc sub prag',
   PROGNOZA_EPUIZARE: 'Prognoză epuizare',
   MISIUNE_BLOCATA: 'Misiune blocată',
+};
+
+export const ETICHETE_VERIFICARE: Record<StareVerificare, string> = {
+  NEVERIFICATA: 'Neverificată',
+  CONFIRMATA_TEREN: 'Confirmată din teren',
+  CONFIRMATA_OFICIAL: 'Confirmată oficial',
+};
+
+export const CLASE_VERIFICARE: Record<StareVerificare, string> = {
+  NEVERIFICATA: 'bg-slate-100 text-slate-700 border-slate-300',
+  CONFIRMATA_TEREN: 'bg-sky-100 text-sky-900 border-sky-300',
+  CONFIRMATA_OFICIAL: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+};
+
+export const ETICHETE_TIP_INCIDENT: Record<TipIncident, string> = {
+  INUNDATIE: 'Inundație',
+  CUTREMUR: 'Cutremur',
+  INCENDIU: 'Incendiu',
+  EPIDEMIE: 'Epidemie',
+  ACCIDENT_CHIMIC: 'Accident chimic',
+  REFUGIATI: 'Flux umanitar / refugiați',
+};
+
+export const ETICHETE_ZONA_HARTA: Record<TipZonaHarta, string> = {
+  INUNDATA: 'Zonă inundată',
+  EVACUARE: 'Zonă evacuare',
+  EXCLUDERE: 'Perimetru excludere',
+  DRUM_BLOCAT: 'Drum blocat',
+};
+
+export const STIL_ZONA_HARTA: Record<TipZonaHarta, { color: string; fillColor: string; dashArray?: string }> = {
+  INUNDATA: { color: '#0284c7', fillColor: '#38bdf8' },
+  EVACUARE: { color: '#d97706', fillColor: '#fbbf24' },
+  EXCLUDERE: { color: '#7c3aed', fillColor: '#a78bfa' },
+  DRUM_BLOCAT: { color: '#dc2626', fillColor: '#ef4444', dashArray: '8 6' },
 };
 
 export const COORDONATE_JUDETE: Record<string, [number, number]> = {

@@ -1,5 +1,6 @@
 package ro.upb.resq.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,20 +33,31 @@ public class StocService {
     private final UtilizatorCurent utilizatorCurent;
     private final AuditService audit;
     private final AlertaService alerte;
+    private final ScopingJudetService scoping;
 
+    @Autowired
     public StocService(StocRepository stocuri, MiscareStocRepository miscari, UtilizatorCurent utilizatorCurent,
-                       AuditService audit, AlertaService alerte) {
+                       AuditService audit, AlertaService alerte, ScopingJudetService scoping) {
         this.stocuri = stocuri;
         this.miscari = miscari;
         this.utilizatorCurent = utilizatorCurent;
         this.audit = audit;
         this.alerte = alerte;
+        this.scoping = scoping;
+    }
+
+    StocService(StocRepository stocuri, MiscareStocRepository miscari, UtilizatorCurent utilizatorCurent,
+                AuditService audit, AlertaService alerte) {
+        this(stocuri, miscari, utilizatorCurent, audit, alerte, null);
     }
 
     @Transactional
     public MiscareStocDto inregistreazaMiscare(Long stocId, MiscareStocRequest cerere) {
         Stoc stoc = stocuri.findByIdPentruActualizare(stocId)
                 .orElseThrow(() -> new ResursaInexistentaException("Stoc", stocId));
+        if (scoping != null) {
+            scoping.verificaAccesJudet(stoc.getAdapost().getJudet().getCod());
+        }
         return MiscareStocDto.din(aplica(stoc, cerere.getTip(), cerere.getCantitate(), utilizatorCurent.obtine()));
     }
 
@@ -84,7 +96,11 @@ public class StocService {
 
     @Transactional(readOnly = true)
     public List<MiscareStocDto> istoric(Long stocId) {
-        if (!stocuri.existsById(stocId)) {
+        if (scoping != null) {
+            Stoc stoc = stocuri.findById(stocId)
+                    .orElseThrow(() -> new ResursaInexistentaException("Stoc", stocId));
+            scoping.verificaAccesJudet(stoc.getAdapost().getJudet().getCod());
+        } else if (!stocuri.existsById(stocId)) {
             throw new ResursaInexistentaException("Stoc", stocId);
         }
         return miscari.findIstoric(stocId).stream().map(MiscareStocDto::din).toList();

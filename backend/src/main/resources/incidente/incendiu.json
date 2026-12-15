@@ -1,0 +1,19 @@
+{
+  "tip": "INCENDIU",
+  "denumire": "Incendiu de vegetație sau urban",
+  "descriere": "Focar activ cu fum dens și risc de propagare către zone locuite sau drumuri de acces.",
+  "intrebariSuplimentare": [
+    "Fumul dens afectează respirația persoanelor din locuință?",
+    "Cât de aproape este focarul de clădire sau de calea de evacuare?",
+    "Aveți mijloc propriu de transport pentru evacuare?"
+  ],
+  "tipuriCereri": [
+    "Evacuare preventivă către adăpost",
+    "Măști de protecție și truse medicale",
+    "Apă potabilă și transport vulnerabili"
+  ],
+  "resurseRecomandate": ["Apă potabilă", "Trusă medicală", "Pături și saci de dormit"],
+  "abilitatiRecomandate": ["SOFER", "PRIM_AJUTOR"],
+  "straturiHarta": ["EXCLUDERE", "EVACUARE", "DRUM_BLOCAT"],
+  "pragOreZonaTacuta": 2
+}

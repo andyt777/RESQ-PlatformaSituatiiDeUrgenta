@@ -77,6 +77,7 @@ export function Layout({ children }: { children: ReactNode }) {
     : utilizator.rol === 'COORDONATOR'
       ? [
           { to: '/coordonator', label: 'Dashboard', end: true },
+          { to: '/coordonator/harta', label: 'Hartă incidente' },
           { to: '/coordonator/coada', label: 'Coadă' },
           { to: '/coordonator/duplicate', label: 'Duplicate' },
           { to: '/adaposturi', label: 'Adăposturi' },

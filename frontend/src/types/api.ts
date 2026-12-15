@@ -14,6 +14,14 @@ export type TipAlerta = 'STOC_SUB_PRAG' | 'PROGNOZA_EPUIZARE' | 'MISIUNE_BLOCATA
 
 export type TipActiuneOffline = 'PORNIRE' | 'FINALIZARE';
 
+export type TipIncident = 'INUNDATIE' | 'CUTREMUR' | 'INCENDIU' | 'EPIDEMIE' | 'ACCIDENT_CHIMIC' | 'REFUGIATI';
+
+export type StareIncident = 'ACTIV' | 'INCHIS';
+
+export type TipZonaHarta = 'INUNDATA' | 'EVACUARE' | 'EXCLUDERE' | 'DRUM_BLOCAT';
+
+export type StareVerificare = 'NEVERIFICATA' | 'CONFIRMATA_TEREN' | 'CONFIRMATA_OFICIAL';
+
 export type TipActiune =
   | 'CONFIRMARE_ALOCARE'
   | 'MODIFICARE_ALOCARE'
@@ -28,7 +36,11 @@ export type TipActiune =
   | 'EDITARE_ADAPOST'
   | 'ADMINISTRARE_UTILIZATOR'
   | 'DECONECTARE'
-  | 'REANTRENARE_ML';
+  | 'REANTRENARE_ML'
+  | 'CREARE_INCIDENT'
+  | 'INCHIDERE_INCIDENT'
+  | 'GESTIONARE_ZONA_HARTA'
+  | 'VERIFICARE_CERERE';
 
 export interface EroareDto {
   eroare: string;
@@ -142,6 +154,9 @@ export interface CerereCoadaDto {
   raportorNume?: string | null;
   raportorContact?: string | null;
   beneficiarNume?: string | null;
+  incidentId?: number | null;
+  incidentNume?: string | null;
+  stareVerificare?: StareVerificare;
 }
 
 export interface PropunereAlocareDto {
@@ -251,6 +266,70 @@ export interface MisiuneDto {
   raportorNume?: string | null;
   raportorContact?: string | null;
   beneficiarNume?: string | null;
+  stareVerificare?: StareVerificare;
+}
+
+export interface IncidentDto {
+  id: number;
+  tip: TipIncident;
+  nume: string;
+  descriere: string | null;
+  judetCod: string;
+  judetNume: string;
+  poligonGeojson: string;
+  inceput: string;
+  sfarsit: string | null;
+  stare: StareIncident;
+  creatDeNume: string | null;
+  numarCereri: number;
+}
+
+export interface IncidentRequest {
+  tip: TipIncident;
+  nume: string;
+  descriere?: string;
+  judetCod: string;
+  poligonGeojson: string;
+}
+
+export interface ConfigurareIncidentDto {
+  tip: TipIncident;
+  denumire: string;
+  descriere: string;
+  intrebariSuplimentare: string[];
+  tipuriCereri: string[];
+  resurseRecomandate: string[];
+  abilitatiRecomandate: Abilitate[];
+  straturiHarta: TipZonaHarta[];
+  pragOreZonaTacuta: number;
+}
+
+export interface ZonaHartaDto {
+  id: number;
+  tip: TipZonaHarta;
+  nume: string;
+  descriere: string | null;
+  geometrieGeojson: string;
+  incidentId: number;
+  creataLa: string;
+}
+
+export interface ZonaHartaRequest {
+  tip: TipZonaHarta;
+  nume: string;
+  descriere?: string;
+  geometrieGeojson: string;
+}
+
+export interface ZonaTacutaDto {
+  localitateId: number;
+  localitate: string;
+  judetCod: string;
+  latitudine: number;
+  longitudine: number;
+  populatie: number;
+  oreFaraSemnal: number;
+  mesajGrivei: string;
 }
 
 export interface UtilizatorDto {
@@ -263,6 +342,7 @@ export interface UtilizatorDto {
   judetCod: string | null;
   abilitati: Abilitate[] | null;
   disponibil: boolean | null;
+  judeteCoduri?: string[];
 }
 
 export interface UtilizatorRequest {
@@ -273,6 +353,7 @@ export interface UtilizatorRequest {
   telefon?: string | null;
   judetCod?: string | null;
   abilitati?: Abilitate[] | null;
+  judeteCoduri?: string[] | null;
 }
 
 export interface JurnalAuditDto {
@@ -415,6 +496,8 @@ export interface OcupareAdapostDto {
 export interface RaportDto {
   judetCod: string;
   judetNume: string;
+  incidentId?: number | null;
+  incidentNume?: string | null;
   de: string;
   pana: string;
   cereriPrimite: number;

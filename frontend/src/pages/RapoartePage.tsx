@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { descarcaRaportCsv, getJudete, getRaport } from '../api/endpoints';
+import { descarcaRaportCsv, getIncidente, getJudete, getRaport } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { Grivei } from '../components/Grivei';
-import type { JudetDto, NivelUrgenta, RaportDto } from '../types/api';
+import type { IncidentDto, JudetDto, NivelUrgenta, RaportDto } from '../types/api';
 import { ETICHETE_NIVEL, formateazaMinute } from '../utils/format';
 
 /** Data calendaristică LOCALĂ (YYYY-MM-DD); toISOString() ar da data UTC (greșită după miezul nopții în România). */
@@ -18,21 +18,34 @@ function dataLocala(offsetZile: number): string {
 
 interface FiltreRaport {
   judet: string;
+  incidentId: number | '';
   de: string;
   pana: string;
 }
 
 function parametri(f: FiltreRaport) {
-  return { judet: f.judet || undefined, de: f.de || undefined, pana: f.pana || undefined };
+  return {
+    judet: f.judet || undefined,
+    incidentId: f.incidentId !== '' ? f.incidentId : undefined,
+    de: f.de || undefined,
+    pana: f.pana || undefined,
+  };
 }
 
 export function RapoartePage() {
   const [judete, setJudete] = useState<JudetDto[]>([]);
+  const [incidente, setIncidente] = useState<IncidentDto[]>([]);
   // Filtrele din formular (ciornă) și cele aplicate efectiv; raportul se cere doar la „Aplică”.
   const [judet, setJudet] = useState('GL');
+  const [incidentId, setIncidentId] = useState<number | ''>('');
   const [de, setDe] = useState(() => dataLocala(-30));
   const [pana, setPana] = useState(() => dataLocala(0));
-  const [aplicate, setAplicate] = useState<FiltreRaport>(() => ({ judet: 'GL', de: dataLocala(-30), pana: dataLocala(0) }));
+  const [aplicate, setAplicate] = useState<FiltreRaport>(() => ({
+    judet: 'GL',
+    incidentId: '',
+    de: dataLocala(-30),
+    pana: dataLocala(0),
+  }));
 
   const [raport, setRaport] = useState<RaportDto | null>(null);
   const [incarca, setIncarca] = useState(true);
@@ -42,6 +55,7 @@ export function RapoartePage() {
 
   useEffect(() => {
     void getJudete().then(setJudete).catch(() => {});
+    void getIncidente().then(setIncidente).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -62,7 +76,8 @@ export function RapoartePage() {
       });
   }, [aplicate]);
 
-  const filtreModificate = judet !== aplicate.judet || de !== aplicate.de || pana !== aplicate.pana;
+  const filtreModificate =
+    judet !== aplicate.judet || incidentId !== aplicate.incidentId || de !== aplicate.de || pana !== aplicate.pana;
 
   const handleAplica = (e: FormEvent) => {
     e.preventDefault();
@@ -71,7 +86,7 @@ export function RapoartePage() {
       return;
     }
     setEroare(null);
-    setAplicate({ judet, de, pana });
+    setAplicate({ judet, incidentId, de, pana });
   };
 
   const handleExportCsv = async () => {
@@ -139,7 +154,7 @@ export function RapoartePage() {
       {/* Filtre */}
       <form
         onSubmit={handleAplica}
-        className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-4 sm:items-end"
+        className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-5 sm:items-end"
       >
         <div>
           <label className="block text-xs font-semibold text-slate-600" htmlFor="rap-judet">
@@ -151,10 +166,35 @@ export function RapoartePage() {
             onChange={(e) => setJudet(e.target.value)}
             className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
           >
-            <option value="">Toate județele</option>
+            <option value="">Toate județele mele</option>
             {judete.map((j) => (
               <option key={j.id} value={j.cod}>
                 {j.nume} ({j.cod})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-600" htmlFor="rap-incident">
+            Incident (opțional)
+          </label>
+          <select
+            id="rap-incident"
+            value={incidentId}
+            onChange={(e) => {
+              const val = e.target.value ? Number(e.target.value) : '';
+              setIncidentId(val);
+              if (val !== '') {
+                const inc = incidente.find((i) => i.id === val);
+                if (inc) setJudet(inc.judetCod);
+              }
+            }}
+            className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="">Toate incidentele</option>
+            {incidente.map((inc) => (
+              <option key={inc.id} value={inc.id}>
+                {inc.nume} ({inc.judetCod})
               </option>
             ))}
           </select>
@@ -211,6 +251,7 @@ export function RapoartePage() {
               <div className="text-xs font-semibold uppercase text-slate-500">Cereri primite</div>
               <div className="mt-2 text-3xl font-extrabold text-slate-900">{raport.cereriPrimite}</div>
               <div className="mt-1 text-xs text-slate-500">
+                {raport.incidentNume ? `${raport.incidentNume} · ` : ''}
                 {raport.judetNume} ({raport.de} → {raport.pana})
               </div>
             </div>

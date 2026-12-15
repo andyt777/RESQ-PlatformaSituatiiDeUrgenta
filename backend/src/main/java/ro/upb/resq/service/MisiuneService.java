@@ -1,5 +1,6 @@
 package ro.upb.resq.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -11,6 +12,7 @@ import ro.upb.resq.model.dto.MisiuneDto;
 import ro.upb.resq.model.entity.CerereAjutor;
 import ro.upb.resq.model.entity.Misiune;
 import ro.upb.resq.model.entity.Voluntar;
+import ro.upb.resq.model.enums.StareVerificare;
 import ro.upb.resq.model.enums.StatusCerere;
 import ro.upb.resq.model.enums.StatusMisiune;
 import ro.upb.resq.model.enums.TipActiune;
@@ -45,10 +47,12 @@ public class MisiuneService {
     private final AlertaService alerte;
     private final AuditService audit;
     private final Clock clock;
+    private final ScopingJudetService scoping;
 
+    @Autowired
     public MisiuneService(MisiuneRepository misiuni, CerereAjutorRepository cereri, VoluntarRepository voluntari,
                           UtilizatorCurent utilizatorCurent, PasswordEncoder encoder, AlertaService alerte,
-                          AuditService audit, Clock clock) {
+                          AuditService audit, Clock clock, ScopingJudetService scoping) {
         this.misiuni = misiuni;
         this.cereri = cereri;
         this.voluntari = voluntari;
@@ -57,6 +61,13 @@ public class MisiuneService {
         this.alerte = alerte;
         this.audit = audit;
         this.clock = clock;
+        this.scoping = scoping;
+    }
+
+    MisiuneService(MisiuneRepository misiuni, CerereAjutorRepository cereri, VoluntarRepository voluntari,
+                   UtilizatorCurent utilizatorCurent, PasswordEncoder encoder, AlertaService alerte,
+                   AuditService audit, Clock clock) {
+        this(misiuni, cereri, voluntari, utilizatorCurent, encoder, alerte, audit, clock, null);
     }
 
     // ---------------------------------------------------------------- voluntar
@@ -76,7 +87,11 @@ public class MisiuneService {
             throw new TranzitieInvalidaException("Doar o misiune ACTIVA poate fi pornită (este " + misiune.getStatus() + ").");
         }
         misiune.setStatus(StatusMisiune.IN_LIVRARE);
-        misiune.getCerere().setStatus(StatusCerere.IN_LIVRARE);
+        CerereAjutor cerere = misiune.getCerere();
+        cerere.setStatus(StatusCerere.IN_LIVRARE);
+        if (cerere.getStareVerificare() == StareVerificare.NEVERIFICATA) {
+            cerere.setStareVerificare(StareVerificare.CONFIRMATA_TEREN);
+        }
         audit.inregistreaza(TipActiune.PORNIRE_MISIUNE, "Misiune", misiune.getId(),
                 detalii("inainte", StatusMisiune.ACTIVA, "dupa", StatusMisiune.IN_LIVRARE));
         return MisiuneDto.din(misiune, MAXIM_INCERCARI_CONFIRMARE);
@@ -126,6 +141,9 @@ public class MisiuneService {
     @Transactional
     public MisiuneDto deblocheaza(Long misiuneId) {
         Misiune misiune = misiuneBlocata(misiuneId);
+        if (scoping != null) {
+            scoping.verificaAccesJudet(misiune.getCerere().getJudet().getCod());
+        }
         if (!misiune.isBlocata()) {
             throw new TranzitieInvalidaException("Misiunea nu este blocată.");
         }
@@ -142,6 +160,9 @@ public class MisiuneService {
     @Transactional
     public MisiuneDto finalizeazaManual(Long misiuneId, String motiv) {
         Misiune misiune = misiuneBlocata(misiuneId);
+        if (scoping != null) {
+            scoping.verificaAccesJudet(misiune.getCerere().getJudet().getCod());
+        }
         // Cazul „cetățeanul a pierdut codul” apare doar la livrare; o misiune nepornită nu sare peste IN_LIVRARE.
         if (!misiune.getStatus().poateTreceIn(StatusMisiune.FINALIZATA)) {
             throw new TranzitieInvalidaException("Doar o misiune în livrare se poate finaliza manual (este "

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getCoadaCereri, getJudete, schimbaNivelCerere } from '../api/endpoints';
+import { actualizeazaVerificareCerere, getCoadaCereri, getJudete, schimbaNivelCerere } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { BadgeStatusCerere, BadgeSugestieAi, BadgeUrgenta, Paginare } from '../components/Badge';
 import { Grivei } from '../components/Grivei';
 import { usePolling } from '../hooks/usePolling';
 import type { CerereCoadaDto, JudetDto, NivelUrgenta, StatusCerere } from '../types/api';
-import { ETICHETE_NIVEL, formateazaMinute } from '../utils/format';
+import { CLASE_VERIFICARE, ETICHETE_NIVEL, ETICHETE_VERIFICARE, formateazaMinute } from '../utils/format';
 
 type CheieSortare = 'scor' | 'minuteAsteptare' | 'nrPersoane';
 
@@ -55,6 +55,19 @@ export function CoadaCereriPage() {
       const actualizata = await schimbaNivelCerere(id, nivelNou);
       setSuprascrieri((prev) => ({ ...prev, [id]: { cerere: actualizata, la: Date.now() } }));
       setMesaj(`Nivelul cererii ${actualizata.codUrmarire} a fost schimbat în ${ETICHETE_NIVEL[nivelNou]}.`);
+      void reincarca();
+    } catch (err) {
+      setEroareActiune(extrageMesajEroare(err));
+    }
+  };
+
+  const handleConfirmaOficial = async (id: number) => {
+    setMesaj(null);
+    setEroareActiune(null);
+    try {
+      const actualizata = await actualizeazaVerificareCerere(id, 'CONFIRMATA_OFICIAL');
+      setSuprascrieri((prev) => ({ ...prev, [id]: { cerere: actualizata, la: Date.now() } }));
+      setMesaj(`Cererea ${actualizata.codUrmarire} a fost confirmată oficial.`);
       void reincarca();
     } catch (err) {
       setEroareActiune(extrageMesajEroare(err));
@@ -243,6 +256,23 @@ export function CoadaCereriPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs font-bold text-slate-900">{c.codUrmarire}</span>
                       <BadgeStatusCerere status={c.status} />
+                      {c.stareVerificare && (
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                            CLASE_VERIFICARE[c.stareVerificare]
+                          }`}
+                        >
+                          {ETICHETE_VERIFICARE[c.stareVerificare]}
+                        </span>
+                      )}
+                      {c.incidentNume && (
+                        <Link
+                          to="/coordonator/harta"
+                          className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-orange-900 hover:underline"
+                        >
+                          Incident: {c.incidentNume}
+                        </Link>
+                      )}
                       {c.grupDuplicatId && (
                         <Link
                           to="/coordonator/duplicate"
@@ -320,16 +350,27 @@ export function CoadaCereriPage() {
                     )}
                   </td>
                   <td className="px-4 py-3.5 text-right align-top">
-                    {c.status === 'NOUA' ? (
-                      <Link
-                        to={`/coordonator/alocare/${c.id}`}
-                        className="inline-block rounded-xl bg-orange-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-800"
-                      >
-                        Alocă
-                      </Link>
-                    ) : (
-                      <span className="text-xs text-slate-400">În curs</span>
-                    )}
+                    <div className="flex flex-col items-end gap-1.5">
+                      {c.status === 'NOUA' ? (
+                        <Link
+                          to={`/coordonator/alocare/${c.id}`}
+                          className="inline-block rounded-xl bg-orange-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-800"
+                        >
+                          Alocă
+                        </Link>
+                      ) : (
+                        <span className="text-xs text-slate-400">În curs</span>
+                      )}
+                      {c.stareVerificare !== 'CONFIRMATA_OFICIAL' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleConfirmaOficial(c.id)}
+                          className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
+                        >
+                          Confirmă oficial
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))

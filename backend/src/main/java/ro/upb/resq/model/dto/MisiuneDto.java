@@ -3,6 +3,7 @@ package ro.upb.resq.model.dto;
 import ro.upb.resq.model.entity.CerereAjutor;
 import ro.upb.resq.model.entity.Misiune;
 import ro.upb.resq.model.enums.NivelUrgenta;
+import ro.upb.resq.model.enums.StareVerificare;
 import ro.upb.resq.model.enums.StatusMisiune;
 
 import java.io.Serial;
@@ -45,6 +46,7 @@ public class MisiuneDto implements Serializable {
     private String raportorNume;
     private String raportorContact;
     private String beneficiarNume;
+    private StareVerificare stareVerificare;
 
     public MisiuneDto() {
     }
@@ -78,6 +80,7 @@ public class MisiuneDto implements Serializable {
         dto.raportorNume = cerere.getRaportorNume();
         dto.raportorContact = cerere.getRaportorContact();
         dto.beneficiarNume = cerere.getBeneficiarNume();
+        dto.stareVerificare = cerere.getStareVerificare();
         return dto;
     }
 
@@ -287,5 +290,13 @@ public class MisiuneDto implements Serializable {
 
     public void setBeneficiarNume(String beneficiarNume) {
         this.beneficiarNume = beneficiarNume;
+    }
+
+    public StareVerificare getStareVerificare() {
+        return stareVerificare;
+    }
+
+    public void setStareVerificare(StareVerificare stareVerificare) {
+        this.stareVerificare = stareVerificare;
     }
 }

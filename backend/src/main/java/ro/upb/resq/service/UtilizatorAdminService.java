@@ -21,9 +21,11 @@ import ro.upb.resq.repository.UtilizatorRepository;
 import ro.upb.resq.repository.VoluntarRepository;
 
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import static ro.upb.resq.service.AuditService.detalii;
 
@@ -69,8 +71,11 @@ public class UtilizatorAdminService {
         if (cerere.getRol() == Rol.VOLUNTAR) {
             verificaDateVoluntar(cerere);
         }
-        Utilizator utilizator = utilizatori.save(
-                new Utilizator(cerere.getNume(), email, encoder.encode(cerere.getParola()), cerere.getRol()));
+        Utilizator nou = new Utilizator(cerere.getNume(), email, encoder.encode(cerere.getParola()), cerere.getRol());
+        if (cerere.getRol() == Rol.COORDONATOR && cerere.getJudeteCoduri() != null && !cerere.getJudeteCoduri().isEmpty()) {
+            nou.inlocuiesteJudete(rezolvaJudete(cerere.getJudeteCoduri()));
+        }
+        Utilizator utilizator = utilizatori.save(nou);
         Voluntar voluntar = null;
         if (cerere.getRol() == Rol.VOLUNTAR) {
             voluntar = voluntari.save(new Voluntar(utilizator, judet(cerere.getJudetCod()),
@@ -81,7 +86,7 @@ public class UtilizatorAdminService {
 
     @Transactional
     public UtilizatorDto editeaza(Long id, UtilizatorRequest cerere) {
-        Utilizator utilizator = utilizatori.findById(id)
+        Utilizator utilizator = utilizatori.findCuJudeteById(id)
                 .orElseThrow(() -> new ResursaInexistentaException("Utilizator", id));
         Rol rolInainte = utilizator.getRol();
         verificaSchimbareaRolului(utilizator, cerere.getRol());
@@ -93,6 +98,13 @@ public class UtilizatorAdminService {
         utilizator.setNume(cerere.getNume());
         utilizator.setEmail(email);
         utilizator.setRol(cerere.getRol());
+        if (cerere.getRol() == Rol.COORDONATOR) {
+            if (cerere.getJudeteCoduri() != null) {
+                utilizator.inlocuiesteJudete(rezolvaJudete(cerere.getJudeteCoduri()));
+            }
+        } else {
+            utilizator.inlocuiesteJudete(Set.of());
+        }
         boolean parolaSchimbata = cerere.getParola() != null;
         if (parolaSchimbata) {
             verificaLungimeaParolei(cerere.getParola());
@@ -150,6 +162,16 @@ public class UtilizatorAdminService {
         if (cerere.getTelefon() == null || cerere.getJudetCod() == null) {
             throw new ValidationException("Un voluntar are nevoie de telefon și județ.");
         }
+    }
+
+    private Set<Judet> rezolvaJudete(Set<String> coduri) {
+        Set<Judet> rezultat = new LinkedHashSet<>();
+        for (String cod : coduri) {
+            if (cod != null && !cod.isBlank()) {
+                rezultat.add(judet(cod.trim()));
+            }
+        }
+        return rezultat;
     }
 
     private Judet judet(String cod) {

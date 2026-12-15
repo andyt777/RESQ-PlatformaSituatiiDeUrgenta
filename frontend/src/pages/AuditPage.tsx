@@ -21,6 +21,10 @@ const ACTIUNI: TipActiune[] = [
   'ADMINISTRARE_UTILIZATOR',
   'DECONECTARE',
   'REANTRENARE_ML',
+  'CREARE_INCIDENT',
+  'INCHIDERE_INCIDENT',
+  'GESTIONARE_ZONA_HARTA',
+  'VERIFICARE_CERERE',
 ];
 
 function formateazaJson(detalii: string | null): string {

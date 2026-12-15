@@ -1,6 +1,7 @@
 package ro.upb.resq.service;
 
 import jakarta.validation.ValidationException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ro.upb.resq.exception.ResursaInexistentaException;
@@ -8,6 +9,7 @@ import ro.upb.resq.model.dto.OcupareAdapostDto;
 import ro.upb.resq.model.dto.RaportDto;
 import ro.upb.resq.model.dto.ResursaDistribuitaDto;
 import ro.upb.resq.model.entity.Adapost;
+import ro.upb.resq.model.entity.Incident;
 import ro.upb.resq.model.entity.Judet;
 import ro.upb.resq.model.entity.Raportabil;
 import ro.upb.resq.model.entity.Resursa;
@@ -16,6 +18,7 @@ import ro.upb.resq.model.enums.StatusCerere;
 import ro.upb.resq.model.enums.TipMiscare;
 import ro.upb.resq.repository.AdapostRepository;
 import ro.upb.resq.repository.CerereAjutorRepository;
+import ro.upb.resq.repository.IncidentRepository;
 import ro.upb.resq.repository.JudetRepository;
 import ro.upb.resq.repository.MiscareStocRepository;
 import ro.upb.resq.repository.ResursaRepository;
@@ -41,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -81,10 +85,14 @@ public class RaportService {
     private final JudetRepository judete;
     private final ResursaRepository resurse;
     private final Clock clock;
+    private final IncidentRepository incidente;
+    private final ScopingJudetService scoping;
 
+    @Autowired
     public RaportService(CerereAjutorRepository cereri, MiscareStocRepository miscari,
                          AdapostRepository adaposturi, StocRepository stocuri,
-                         JudetRepository judete, ResursaRepository resurse, Clock clock) {
+                         JudetRepository judete, ResursaRepository resurse, Clock clock,
+                         IncidentRepository incidente, ScopingJudetService scoping) {
         this.cereri = cereri;
         this.miscari = miscari;
         this.adaposturi = adaposturi;
@@ -92,13 +100,35 @@ public class RaportService {
         this.judete = judete;
         this.resurse = resurse;
         this.clock = clock;
+        this.incidente = incidente;
+        this.scoping = scoping;
+    }
+
+    RaportService(CerereAjutorRepository cereri, MiscareStocRepository miscari,
+                  AdapostRepository adaposturi, StocRepository stocuri,
+                  JudetRepository judete, ResursaRepository resurse, Clock clock) {
+        this(cereri, miscari, adaposturi, stocuri, judete, resurse, clock, null, null);
     }
 
     @Transactional(readOnly = true)
     public RaportDto genereaza(String judetCod, LocalDate de, LocalDate pana) {
+        return genereaza(judetCod, de, pana, null);
+    }
+
+    @Transactional(readOnly = true)
+    public RaportDto genereaza(String judetCod, LocalDate de, LocalDate pana, Long incidentId) {
         LocalDate dataPana = pana == null ? LocalDate.now(clock) : pana;
         LocalDate dataDe = de == null ? dataPana.minusDays(ZILE_IMPLICITE) : de;
         valideazaPerioada(dataDe, dataPana);
+
+        Incident incident = null;
+        if (incidentId != null && incidente != null) {
+            incident = incidente.findCuDetaliiById(incidentId)
+                    .orElseThrow(() -> new ResursaInexistentaException("Incident", incidentId));
+            if (scoping != null) {
+                scoping.verificaAccesJudet(incident.getJudet().getCod());
+            }
+        }
 
         String codNormalizat = null;
         String judetNume = "Toate județele";
@@ -108,7 +138,12 @@ public class RaportService {
             Judet judet = judete.findByCod(codCautat)
                     .orElseThrow(() -> new ResursaInexistentaException("Județ", codCautat));
             judetNume = judet.getNume();
+        } else if (incident != null) {
+            codNormalizat = incident.getJudet().getCod();
+            judetNume = incident.getJudet().getNume();
         }
+
+        Set<String> judetePermise = scoping == null ? null : scoping.rezolvaFiltruJudet(codNormalizat);
 
         LocalDateTime inceput = dataDe.atStartOfDay();
         LocalDateTime sfarsitExclusiv = dataPana.plusDays(1).atStartOfDay();
@@ -116,17 +151,47 @@ public class RaportService {
         RaportDto dto = new RaportDto();
         dto.setJudetCod(codNormalizat == null ? "TOATE" : codNormalizat);
         dto.setJudetNume(judetNume);
+        if (incident != null) {
+            dto.setIncidentId(incident.getId());
+            dto.setIncidentNume(incident.getNume());
+        }
         dto.setDe(dataDe);
         dto.setPana(dataPana);
 
-        Map<NivelUrgenta, Long> peNivel = cereriPeNivel(
-                cereri.numarPeNivelPentruRaport(codNormalizat, inceput, sfarsitExclusiv));
+        if (judetePermise != null && judetePermise.isEmpty()) {
+            dto.setCereriPeNivel(cereriPeNivel(List.of()));
+            dto.setCereriPrimite(0);
+            dto.setCereriRezolvate(0);
+            dto.setTimpMediuRezolvareMinute(null);
+            dto.setResurseDistribuite(List.of());
+            dto.setResurseDistribuitePeTip(Map.of());
+            dto.setAdaposturi(List.of());
+            dto.setGradMediuOcupare(0.0);
+            dto.setStocuriPeJudete(Map.of());
+            dto.setTotalElementeRaportate(0);
+            return dto;
+        }
+
+        List<NumarPeNivel> numarate;
+        List<IntervalRezolvare> rezolvate;
+        if (incidentId != null || judetePermise != null) {
+            boolean toateJudetele = judetePermise == null;
+            Set<String> listaSql = toateJudetele ? Set.of("__NONE__") : judetePermise;
+            numarate = cereri.numarPeNivelPentruRaportCuScoping(
+                    toateJudetele, listaSql, incidentId, inceput, sfarsitExclusiv);
+            rezolvate = cereri.intervaleRezolvarePentruRaportCuScoping(
+                    toateJudetele, listaSql, incidentId, StatusCerere.REZOLVATA, inceput, sfarsitExclusiv);
+        } else {
+            numarate = cereri.numarPeNivelPentruRaport(codNormalizat, inceput, sfarsitExclusiv);
+            rezolvate = cereri.intervaleRezolvarePentruRaport(
+                    codNormalizat, StatusCerere.REZOLVATA, inceput, sfarsitExclusiv);
+        }
+
+        Map<NivelUrgenta, Long> peNivel = cereriPeNivel(numarate);
         long primite = peNivel.values().stream().mapToLong(Long::longValue).sum();
         dto.setCereriPeNivel(peNivel);
         dto.setCereriPrimite(primite);
 
-        List<IntervalRezolvare> rezolvate = cereri.intervaleRezolvarePentruRaport(
-                codNormalizat, StatusCerere.REZOLVATA, inceput, sfarsitExclusiv);
         dto.setCereriRezolvate(rezolvate.size());
         dto.setTimpMediuRezolvareMinute(timpMediuMinute(rezolvate));
 
@@ -136,9 +201,11 @@ public class RaportService {
         dto.setResurseDistribuite(distribuite);
         dto.setResurseDistribuitePeTip(totalPeTip(distribuite));
 
-        List<Adapost> listaAdaposturi = codNormalizat == null
+        List<Adapost> listaAdaposturi = (codNormalizat == null
                 ? adaposturi.findToateCuJudet()
-                : adaposturi.findDinJudet(codNormalizat);
+                : adaposturi.findDinJudet(codNormalizat)).stream()
+                .filter(a -> ScopingJudetService.permiteCod(judetePermise, a.getJudet().getCod()))
+                .toList();
         dto.setAdaposturi(listaAdaposturi.stream()
                 .sorted(Comparator.comparing(Adapost::getNume))
                 .map(a -> {
@@ -148,7 +215,10 @@ public class RaportService {
                 })
                 .toList());
         dto.setGradMediuOcupare(calculeazaGradMediuOcupare(listaAdaposturi));
-        dto.setStocuriPeJudete(stocuriPeJudete(stocuri.totalPeJudetPentruRaport(codNormalizat)));
+        List<StocPeJudet> stocuriRaw = stocuri.totalPeJudetPentruRaport(codNormalizat).stream()
+                .filter(s -> ScopingJudetService.permiteCod(judetePermise, s.judetCod()))
+                .toList();
+        dto.setStocuriPeJudete(stocuriPeJudete(stocuriRaw));
 
         long numarIesiri = iesiri.stream().mapToLong(CantitatePeResursa::miscari).sum();
         dto.setTotalElementeRaportate((int) Math.min(Integer.MAX_VALUE, primite + numarIesiri + listaAdaposturi.size()));
@@ -158,7 +228,12 @@ public class RaportService {
     /** Exportă raportul ca CSV, scris manual cu BufferedWriter și DateTimeFormatter (SPEC 6.9 & 12). */
     @Transactional(readOnly = true)
     public String exportaCsv(String judetCod, LocalDate de, LocalDate pana) {
-        RaportDto raport = genereaza(judetCod, de, pana);
+        return exportaCsv(judetCod, de, pana, null);
+    }
+
+    @Transactional(readOnly = true)
+    public String exportaCsv(String judetCod, LocalDate de, LocalDate pana, Long incidentId) {
+        RaportDto raport = genereaza(judetCod, de, pana, incidentId);
         return scrieCsv(raport, LocalDateTime.now(clock));
     }
 
@@ -184,6 +259,10 @@ public class RaportService {
             writer.write(SFARSIT_RAND);
 
             scrieLinie(writer, "Sumar", "Judet", raport.getJudetNume() + " (" + raport.getJudetCod() + ")", "");
+            if (raport.getIncidentNume() != null) {
+                scrieLinie(writer, "Sumar", "Incident", raport.getIncidentNume(),
+                        raport.getIncidentId() == null ? "" : "#" + raport.getIncidentId());
+            }
             scrieLinie(writer, "Sumar", "Perioada",
                     FORMAT_DATA.format(raport.getDe()) + " - " + FORMAT_DATA.format(raport.getPana()), "");
             scrieLinie(writer, "Sumar", "Generat la", FORMAT_DATA_ORA.format(generatLa), "");
