@@ -96,7 +96,7 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(origini);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "Accept-Language"));
         config.setExposedHeaders(List.of("Content-Disposition"));
         UrlBasedCorsConfigurationSource sursa = new UrlBasedCorsConfigurationSource();
         sursa.registerCorsConfiguration("/api/**", config);

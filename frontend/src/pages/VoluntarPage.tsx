@@ -403,6 +403,21 @@ export function VoluntarPage() {
                   </div>
                 </div>
 
+                {m.raportatPentruAltcineva && (
+                  <div className="mt-2.5 rounded-xl border border-orange-200 bg-orange-50/70 px-3 py-2 text-xs text-slate-800">
+                    <span className="font-bold text-orange-900">Raportată pentru altcineva:</span>{' '}
+                    <span>
+                      Raportor: <strong>{m.raportorNume}</strong> ({m.raportorContact})
+                    </span>
+                    {m.beneficiarNume && (
+                      <span>
+                        {' '}
+                        • Beneficiar: <strong>{m.beneficiarNume}</strong>
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 {m.resurse && m.resurse.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {m.resurse.map((r) => (

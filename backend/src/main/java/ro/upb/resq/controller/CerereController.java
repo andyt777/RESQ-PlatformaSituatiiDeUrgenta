@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -59,10 +60,15 @@ public class CerereController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Trimite o cerere de ajutor (public, cu captcha și limită de rată)",
-            description = "Întoarce codul de urmărire și codul de confirmare. Codul de confirmare apare o singură dată.")
-    public CerereCreataDto trimite(@Valid @RequestBody CerereRequest cerere) {
-        return cerereService.creeaza(cerere);
+    @Operation(summary = "Trimite o cerere de ajutor (public, cu captcha, limită de rată și Idempotency-Key)",
+            description = "Întoarce codul de urmărire și codul de confirmare. Cu header-ul opțional Idempotency-Key, "
+                    + "retrimiterile întorc același răspuns fără a crea o a doua cerere.")
+    public CerereCreataDto trimite(
+            @Valid @RequestBody CerereRequest cerere,
+            @RequestHeader(value = "Idempotency-Key", required = false) String cheieIdempotenta) {
+        return cheieIdempotenta == null
+                ? cerereService.creeaza(cerere)
+                : cerereService.creeaza(cerere, cheieIdempotenta);
     }
 
     @GetMapping("/{cod}")

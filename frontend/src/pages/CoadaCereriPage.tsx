@@ -254,6 +254,12 @@ export function CoadaCereriPage() {
                     </div>
                     <p className="mt-1 text-sm text-slate-800">{c.descriere}</p>
                     <p className="mt-1 text-xs text-slate-500">{c.adresa}</p>
+                    {c.raportatPentruAltcineva && (
+                      <p className="mt-1 rounded-lg bg-orange-50 px-2 py-1 text-[11px] text-orange-950">
+                        <strong>Raportor:</strong> {c.raportorNume} ({c.raportorContact})
+                        {c.beneficiarNume ? ` • Beneficiar: ${c.beneficiarNume}` : ''}
+                      </p>
+                    )}
                     {c.resurse && c.resurse.length > 0 && (
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {c.resurse.map((r) => (

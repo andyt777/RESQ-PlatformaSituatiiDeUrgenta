@@ -73,6 +73,21 @@ public class CerereRequest implements Serializable {
     @Size(max = 200)
     private String website;
 
+    /** Consimțământ GDPR pe formularul cetățeanului (null permis pentru clienții existenți; false respins). */
+    private Boolean consimtamantGdpr;
+
+    /** Bifa „Trimit pentru un vecin / o rudă fără telefon”. */
+    private boolean raportatPentruAltcineva;
+
+    @Size(max = 100, message = "numele raportorului are cel mult 100 de caractere")
+    private String raportorNume;
+
+    @Size(max = 100, message = "contactul raportorului are cel mult 100 de caractere")
+    private String raportorContact;
+
+    @Size(max = 100, message = "numele beneficiarului are cel mult 100 de caractere")
+    private String beneficiarNume;
+
     public CerereRequest() {
     }
 
@@ -178,5 +193,45 @@ public class CerereRequest implements Serializable {
 
     public void setResurse(List<ResursaCerutaRequest> resurse) {
         this.resurse = resurse;
+    }
+
+    public Boolean getConsimtamantGdpr() {
+        return consimtamantGdpr;
+    }
+
+    public void setConsimtamantGdpr(Boolean consimtamantGdpr) {
+        this.consimtamantGdpr = consimtamantGdpr;
+    }
+
+    public boolean isRaportatPentruAltcineva() {
+        return raportatPentruAltcineva;
+    }
+
+    public void setRaportatPentruAltcineva(boolean raportatPentruAltcineva) {
+        this.raportatPentruAltcineva = raportatPentruAltcineva;
+    }
+
+    public String getRaportorNume() {
+        return raportorNume;
+    }
+
+    public void setRaportorNume(String raportorNume) {
+        this.raportorNume = curata(raportorNume);
+    }
+
+    public String getRaportorContact() {
+        return raportorContact;
+    }
+
+    public void setRaportorContact(String raportorContact) {
+        this.raportorContact = curata(raportorContact);
+    }
+
+    public String getBeneficiarNume() {
+        return beneficiarNume;
+    }
+
+    public void setBeneficiarNume(String beneficiarNume) {
+        this.beneficiarNume = curata(beneficiarNume);
     }
 }

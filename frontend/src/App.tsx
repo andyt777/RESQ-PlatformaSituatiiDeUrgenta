@@ -14,8 +14,10 @@ import { DashboardCoordonatorPage } from './pages/DashboardCoordonatorPage';
 import { DuplicatePage } from './pages/DuplicatePage';
 import { LoginPage } from './pages/LoginPage';
 import { ModeleMlPage } from './pages/ModeleMlPage';
+import { ConfidentialitatePage, TermeniPage } from './pages/PaginiLegale';
 import { RapoartePage } from './pages/RapoartePage';
 import { StocuriPage } from './pages/StocuriPage';
+import { UrgentaMuntePage } from './pages/UrgentaMuntePage';
 import { UrmarireCererePage } from './pages/UrmarireCererePage';
 import { VoluntarPage } from './pages/VoluntarPage';
 
@@ -35,6 +37,9 @@ export function App() {
             <Route path="/" element={<RedirectAcasa />} />
             <Route path="/cerere" element={<CererePublicaPage />} />
             <Route path="/urmarire" element={<UrmarireCererePage />} />
+            <Route path="/urgenta-munte" element={<UrgentaMuntePage />} />
+            <Route path="/confidentialitate" element={<ConfidentialitatePage />} />
+            <Route path="/termeni" element={<TermeniPage />} />
             <Route path="/login" element={<LoginPage />} />
 
             <Route

@@ -37,6 +37,10 @@ public class CerereCoadaDto implements Serializable {
     private Double increderePrognozaMl;
     private String cuvinteCheieMl;
     private Integer timpEstimatMinute;
+    private boolean raportatPentruAltcineva;
+    private String raportorNume;
+    private String raportorContact;
+    private String beneficiarNume;
 
     public CerereCoadaDto() {
     }
@@ -64,6 +68,10 @@ public class CerereCoadaDto implements Serializable {
         dto.increderePrognozaMl = cerere.getIncrederePrognozaMl();
         dto.cuvinteCheieMl = cerere.getCuvinteCheieMl();
         dto.timpEstimatMinute = cerere.getTimpEstimatMinute();
+        dto.raportatPentruAltcineva = cerere.isRaportatPentruAltcineva();
+        dto.raportorNume = cerere.getRaportorNume();
+        dto.raportorContact = cerere.getRaportorContact();
+        dto.beneficiarNume = cerere.getBeneficiarNume();
         return dto;
     }
 
@@ -233,5 +241,37 @@ public class CerereCoadaDto implements Serializable {
 
     public void setTimpEstimatMinute(Integer timpEstimatMinute) {
         this.timpEstimatMinute = timpEstimatMinute;
+    }
+
+    public boolean isRaportatPentruAltcineva() {
+        return raportatPentruAltcineva;
+    }
+
+    public void setRaportatPentruAltcineva(boolean raportatPentruAltcineva) {
+        this.raportatPentruAltcineva = raportatPentruAltcineva;
+    }
+
+    public String getRaportorNume() {
+        return raportorNume;
+    }
+
+    public void setRaportorNume(String raportorNume) {
+        this.raportorNume = raportorNume;
+    }
+
+    public String getRaportorContact() {
+        return raportorContact;
+    }
+
+    public void setRaportorContact(String raportorContact) {
+        this.raportorContact = raportorContact;
+    }
+
+    public String getBeneficiarNume() {
+        return beneficiarNume;
+    }
+
+    public void setBeneficiarNume(String beneficiarNume) {
+        this.beneficiarNume = beneficiarNume;
     }
 }

@@ -42,7 +42,7 @@ Containere: `db` (PostgreSQL 16), `backend` (port 8080), `ml` (port 8000), `fron
 |---|---|
 | Backend | Java 21, Spring Boot 3, Spring Web, Spring AOP, Spring Data JPA + Hibernate, Spring Security + JWT, Jakarta Bean Validation, Maven, springdoc-openapi (Swagger) |
 | Bază de date | PostgreSQL 16 (rulare și Testcontainers), H2 (teste rapide), Flyway (migrări) |
-| Frontend | React + TypeScript, Vite, React Router, Axios, Tailwind CSS, font local Atkinson Hyperlegible, Leaflet + OpenStreetMap, Recharts, vite-plugin-pwa, idb (IndexedDB) |
+| Frontend | React + TypeScript, Vite, React Router, Axios, Tailwind CSS, font local Atkinson Hyperlegible, `i18next` + `react-i18next` (RO/EN/UA/HU), `qrcode` (bilet PNG), Leaflet + OpenStreetMap, Recharts, vite-plugin-pwa, idb (IndexedDB) |
 | ML | Python, FastAPI, scikit-learn, pandas, numpy, joblib |
 | Simulator | Python, requests |
 | Testare | JUnit 5 (inclusiv teste parametrizate), Mockito, MockMvc, Testcontainers (PostgreSQL 16), ArchUnit (backend); Vitest + fake-indexeddb (frontend); pytest (ML); Postman (manual) |
@@ -99,7 +99,8 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 | `Resursa` (abstractă) | id, nume, unitateMasura, pragAlerta | subclase `Apa`, `Aliment`, `Medicament`, `ArticolIgiena` |
 | `Stoc` | id, cantitate, dataActualizare | N–1 `Adapost`, N–1 `Resursa`; 1–N `MiscareStoc`; unic pe (adapost, resursa) |
 | `MiscareStoc` | id, tip, cantitate, data, responsabil | N–1 `Stoc` |
-| `CerereAjutor` | id, codUrmarire (unic), codConfirmare, incercariConfirmare, descriere, adresa, latitudine, longitudine, nrPersoane, areVulnerabili, areRaniti, nivelUrgenta, status, dataCreare, dataRezolvare, nivelSugeratMl, increderePrognozaMl, cuvinteCheieMl, timpEstimatMinute | N–1 `Judet`; 1–N `ResursaCeruta`; 1–1 opțional `Misiune`; N–1 opțional `GrupDuplicat` |
+| `CerereAjutor` | id, codUrmarire (unic), codConfirmare, incercariConfirmare, descriere, adresa, latitudine, longitudine, nrPersoane, areVulnerabili, areRaniti, nivelUrgenta, status, dataCreare, dataRezolvare, consimtamantGdpr, dataConsimtamant, raportatPentruAltcineva, raportorNume, raportorContact, beneficiarNume, nivelSugeratMl, increderePrognozaMl, cuvinteCheieMl, timpEstimatMinute | N–1 `Judet`; 1–N `ResursaCeruta`; 1–1 opțional `Misiune`; N–1 opțional `GrupDuplicat` |
+| `CerereIdempotenta` | id, cheieIdempotenta (unică), raspunsJson, creataLa, expiraLa (24h) | N–1 `CerereAjutor` |
 | `ResursaCeruta` | id, cantitate | N–1 `CerereAjutor`, N–1 `Resursa` |
 | `Voluntar` | id, telefon, disponibil, abilitati (`Set<Abilitate>`) | 1–1 `Utilizator`; N–1 `Judet`; 1–N `Misiune` |
 | `Misiune` | id, dataStart, dataFinalizare, status, blocata | N–1 `Voluntar`, 1–1 `CerereAjutor`, N–1 `Adapost` |
@@ -206,8 +207,8 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET | `/captcha` | generează o întrebare captcha | public, cu limită de rată |
 | GET | `/judete` | lista județelor (pentru formularul public) | public |
 | GET | `/resurse` | lista resurselor (pentru formularul public) | public |
-| POST | `/cereri` | trimite o cerere (cu răspunsul la captcha), returnează codul de urmărire și codul de confirmare | public, cu limită de rată |
-| GET | `/cereri/{cod}` | statusul cererii și timpul estimat | public, cu limită de rată |
+| POST | `/cereri` | trimite o cerere (cu captcha, consimțământ GDPR, opțional raportor/beneficiar separat și header opțional `Idempotency-Key`), returnează codul de urmărire și codul de confirmare | public, cu limită de rată |
+| GET | `/cereri/{cod}` | statusul cererii, flagul `evaluata` („Pe urme”) și timpul estimat | public, cu limită de rată |
 | GET | `/cereri/coada?judet=&nivel=&status=` | cererile active, ordonate după scor | COORDONATOR |
 | PUT | `/cereri/{id}/nivel` | coordonatorul schimbă nivelul de urgență | COORDONATOR |
 | POST | `/cereri/{id}/alocare` | propune alocarea | COORDONATOR |
@@ -502,6 +503,7 @@ python simulator/ruleaza.py --scenariu inundatie --judet GL --durata 10 --rata 6
 | Enumerări și pattern State | toate din 6.2, cu câmpuri și automate de tranziții (`NivelUrgenta.pondere`, `StatusCerere.poateTreceIn`, `StatusMisiune.poateTreceIn`) |
 | `record` și serializare | DTO-uri imutabile (`CaptchaDto`, `EroareDto`, `NivelRequest`, `DisponibilitateRequest`, `AlocareRequest`, `ResursaDto`) ca `record ... implements Serializable`, transformate în JSON |
 | Adnotare proprie și AOP | `@Auditat` (`RetentionPolicy.RUNTIME`) și `AuditAspect` (`@AfterReturning`) în aceeași tranzacție cu operația auditată |
+| Idempotență, concurență și i18n | `IdempotentaCerereService` (`Idempotency-Key` cu cheie unică, tranzacții `REQUIRES_NEW`, expirare 24h și test pe 5 fire concurente); `I18nConfig` (`MessageSource` + `AcceptHeaderLocaleResolver` RO/EN/UK-UA/HU) |
 | Colecții | `PriorityQueue` pentru coadă, `HashMap` pentru stocurile pe județe în rapoarte, `ConcurrentHashMap` și `Deque` în `RateLimiter`, `List` pentru voluntari și misiuni, `Set` pentru abilități |
 | Iterator | eliminarea cererilor rezolvate din coadă în timpul parcurgerii, cu `Iterator.remove()` |
 | Excepții proprii | cele din 6.10 |

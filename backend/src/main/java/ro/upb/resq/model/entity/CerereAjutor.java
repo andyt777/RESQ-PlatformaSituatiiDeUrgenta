@@ -96,6 +96,25 @@ public class CerereAjutor implements Raportabil {
     @Column(name = "timp_estimat_minute")
     private Integer timpEstimatMinute;
 
+    // Etapa 1: consimțământ GDPR și raportare pentru un vecin / o rudă fără telefon.
+    @Column(name = "consimtamant_gdpr", nullable = false)
+    private boolean consimtamantGdpr;
+
+    @Column(name = "data_consimtamant")
+    private LocalDateTime dataConsimtamant;
+
+    @Column(name = "raportat_pentru_altcineva", nullable = false)
+    private boolean raportatPentruAltcineva;
+
+    @Column(name = "raportor_nume", length = 100)
+    private String raportorNume;
+
+    @Column(name = "raportor_contact", length = 100)
+    private String raportorContact;
+
+    @Column(name = "beneficiar_nume", length = 100)
+    private String beneficiarNume;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "judet_id", nullable = false)
     private Judet judet;
@@ -298,6 +317,54 @@ public class CerereAjutor implements Raportabil {
 
     public void setTimpEstimatMinute(Integer timpEstimatMinute) {
         this.timpEstimatMinute = timpEstimatMinute;
+    }
+
+    public boolean isConsimtamantGdpr() {
+        return consimtamantGdpr;
+    }
+
+    public void setConsimtamantGdpr(boolean consimtamantGdpr) {
+        this.consimtamantGdpr = consimtamantGdpr;
+    }
+
+    public LocalDateTime getDataConsimtamant() {
+        return dataConsimtamant;
+    }
+
+    public void setDataConsimtamant(LocalDateTime dataConsimtamant) {
+        this.dataConsimtamant = dataConsimtamant;
+    }
+
+    public boolean isRaportatPentruAltcineva() {
+        return raportatPentruAltcineva;
+    }
+
+    public void setRaportatPentruAltcineva(boolean raportatPentruAltcineva) {
+        this.raportatPentruAltcineva = raportatPentruAltcineva;
+    }
+
+    public String getRaportorNume() {
+        return raportorNume;
+    }
+
+    public void setRaportorNume(String raportorNume) {
+        this.raportorNume = raportorNume;
+    }
+
+    public String getRaportorContact() {
+        return raportorContact;
+    }
+
+    public void setRaportorContact(String raportorContact) {
+        this.raportorContact = raportorContact;
+    }
+
+    public String getBeneficiarNume() {
+        return beneficiarNume;
+    }
+
+    public void setBeneficiarNume(String beneficiarNume) {
+        this.beneficiarNume = beneficiarNume;
     }
 
     @Override

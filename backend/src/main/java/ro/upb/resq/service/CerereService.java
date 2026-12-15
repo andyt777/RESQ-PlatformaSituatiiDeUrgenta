@@ -1,8 +1,11 @@
 package ro.upb.resq.service;
 
+import jakarta.validation.ValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -69,13 +72,16 @@ public class CerereService {
     private final ApplicationEventPublisher evenimente;
     private final TransactionTemplate tranzactie;
     private final Clock clock;
+    private final IdempotentaCerereService idempotenta;
 
+    @Autowired
     public CerereService(CerereAjutorRepository cereri, JudetRepository judete, ResursaRepository resurse,
                          CorecturaUrgentaRepository corecturi, VoluntarRepository voluntari,
                          GeneratorCoduri generator, PasswordEncoder encoder, CaptchaService captcha,
                          PrioritateService prioritate, AuditService audit, UtilizatorCurent utilizatorCurent,
                          MlClient mlClient, ApplicationEventPublisher evenimente,
-                         PlatformTransactionManager transactionManager, Clock clock) {
+                         PlatformTransactionManager transactionManager, Clock clock,
+                         IdempotentaCerereService idempotenta) {
         this.cereri = cereri;
         this.judete = judete;
         this.resurse = resurse;
@@ -91,6 +97,17 @@ public class CerereService {
         this.evenimente = evenimente;
         this.tranzactie = new TransactionTemplate(transactionManager);
         this.clock = clock;
+        this.idempotenta = idempotenta;
+    }
+
+    CerereService(CerereAjutorRepository cereri, JudetRepository judete, ResursaRepository resurse,
+                  CorecturaUrgentaRepository corecturi, VoluntarRepository voluntari,
+                  GeneratorCoduri generator, PasswordEncoder encoder, CaptchaService captcha,
+                  PrioritateService prioritate, AuditService audit, UtilizatorCurent utilizatorCurent,
+                  MlClient mlClient, ApplicationEventPublisher evenimente,
+                  PlatformTransactionManager transactionManager, Clock clock) {
+        this(cereri, judete, resurse, corecturi, voluntari, generator, encoder, captcha,
+                prioritate, audit, utilizatorCurent, mlClient, evenimente, transactionManager, clock, null);
     }
 
     /**
@@ -103,6 +120,23 @@ public class CerereService {
      * nicio eroare a ei nu poate anula cererea.
      */
     public CerereCreataDto creeaza(CerereRequest formular) {
+        return creeaza(formular, null);
+    }
+
+    /**
+     * Varianta idempotentă (IMPLEMENTARE.md — Etapa 1): dacă header-ul {@code Idempotency-Key}
+     * a fost deja procesat și nu a expirat, întoarce rezultatul inițial fără a crea o a doua cerere.
+     */
+    public CerereCreataDto creeaza(CerereRequest formular, String cheieIdempotentaBruta) {
+        String cheie = idempotenta == null ? null : idempotenta.normalizeazaSiValideaza(cheieIdempotentaBruta);
+        if (cheie != null) {
+            Optional<CerereCreataDto> existent = idempotenta.gasesteValida(cheie);
+            if (existent.isPresent()) {
+                return existent.get();
+            }
+        }
+
+        verificaDateEtapa1(formular);
         verificaAntiAbuz(formular);
         Judet judet = judete.findByCod(formular.getJudetCod().trim().toUpperCase())
                 .orElseThrow(() -> new ResursaInexistentaException("Județ", formular.getJudetCod()));
@@ -113,20 +147,62 @@ public class CerereService {
         SugestiiMl sugestii = sugestiiMl(formular, judet);
         String codConfirmare = generator.codConfirmare();
         String codConfirmareCriptat = encoder.encode(codConfirmare);
+        LocalDateTime acum = LocalDateTime.now(clock);
 
-        CerereAjutor salvata = tranzactie.execute(status -> {
-            CerereAjutor cerere = new CerereAjutor(codUrmarireUnic(), codConfirmareCriptat,
-                    formular.getDescriere().trim(), formular.getAdresa().trim(),
-                    formular.getLatitudine(), formular.getLongitudine(), formular.getNrPersoane(),
-                    formular.isAreVulnerabili(), formular.isAreRaniti(), formular.getNivelUrgenta(), judet);
-            resurseCerute.forEach(e -> cerere.adaugaResursaCeruta(e.getKey(), e.getValue()));
-            sugestii.aplicaPe(cerere);
-            CerereAjutor rezultat = cereri.save(cerere);
-            // Ascultătorul @TransactionalEventListener(AFTER_COMMIT) rulează doar dacă tranzacția reușește.
-            evenimente.publishEvent(new CerereSalvataEvent(rezultat.getId(), judet.getId()));
-            return rezultat;
-        });
-        return new CerereCreataDto(salvata.getCodUrmarire(), codConfirmare, salvata.getTimpEstimatMinute());
+        try {
+            return tranzactie.execute(status -> {
+                CerereAjutor cerere = new CerereAjutor(codUrmarireUnic(), codConfirmareCriptat,
+                        formular.getDescriere().trim(), formular.getAdresa().trim(),
+                        formular.getLatitudine(), formular.getLongitudine(), formular.getNrPersoane(),
+                        formular.isAreVulnerabili(), formular.isAreRaniti(), formular.getNivelUrgenta(), judet);
+                aplicaDateEtapa1(cerere, formular, acum);
+                resurseCerute.forEach(e -> cerere.adaugaResursaCeruta(e.getKey(), e.getValue()));
+                sugestii.aplicaPe(cerere);
+                CerereAjutor salvata = cereri.save(cerere);
+                CerereCreataDto raspuns = new CerereCreataDto(
+                        salvata.getCodUrmarire(), codConfirmare, salvata.getTimpEstimatMinute());
+                if (idempotenta != null && cheie != null) {
+                    idempotenta.salveazaInTranzactiaCurenta(cheie, salvata, raspuns);
+                }
+                // Ascultătorul @TransactionalEventListener(AFTER_COMMIT) rulează doar dacă tranzacția reușește.
+                evenimente.publishEvent(new CerereSalvataEvent(salvata.getId(), judet.getId()));
+                return raspuns;
+            });
+        } catch (DataIntegrityViolationException conflict) {
+            if (idempotenta != null && cheie != null) {
+                Optional<CerereCreataDto> castigator = idempotenta.gasesteValida(cheie);
+                if (castigator.isPresent()) {
+                    return castigator.get();
+                }
+            }
+            throw conflict;
+        }
+    }
+
+    private static void verificaDateEtapa1(CerereRequest formular) {
+        if (Boolean.FALSE.equals(formular.getConsimtamantGdpr())) {
+            throw new ValidationException("consimtamantGdpr: consimțământul pentru prelucrarea datelor este obligatoriu");
+        }
+        if (formular.isRaportatPentruAltcineva()) {
+            if (formular.getRaportorNume() == null || formular.getRaportorNume().isBlank()) {
+                throw new ValidationException("raportorNume: numele persoanei care raportează este obligatoriu");
+            }
+            if (formular.getRaportorContact() == null || formular.getRaportorContact().isBlank()) {
+                throw new ValidationException("raportorContact: contactul persoanei care raportează este obligatoriu");
+            }
+        }
+    }
+
+    private static void aplicaDateEtapa1(CerereAjutor cerere, CerereRequest formular, LocalDateTime acum) {
+        boolean consimtamant = Boolean.TRUE.equals(formular.getConsimtamantGdpr());
+        cerere.setConsimtamantGdpr(consimtamant);
+        cerere.setDataConsimtamant(consimtamant ? acum : null);
+        cerere.setRaportatPentruAltcineva(formular.isRaportatPentruAltcineva());
+        if (formular.isRaportatPentruAltcineva()) {
+            cerere.setRaportorNume(formular.getRaportorNume());
+            cerere.setRaportorContact(formular.getRaportorContact());
+            cerere.setBeneficiarNume(formular.getBeneficiarNume());
+        }
     }
 
     /** Rezultatele ML pentru o cerere nouă; câmpurile null înseamnă „ML nu a răspuns”. */

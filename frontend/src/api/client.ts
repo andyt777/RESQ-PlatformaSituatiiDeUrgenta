@@ -60,6 +60,14 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  try {
+    const limba = localStorage.getItem('resq_limba');
+    if (limba) {
+      config.headers['Accept-Language'] = limba === 'ua' ? 'uk' : limba;
+    }
+  } catch {
+    // localStorage indisponibil în teste Node
+  }
   return config;
 });
 

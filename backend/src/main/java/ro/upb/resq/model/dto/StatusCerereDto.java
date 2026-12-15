@@ -24,6 +24,8 @@ public class StatusCerereDto implements Serializable {
     private LocalDateTime dataRezolvare;
     /** Estimarea ML (Etapa 5); null când serviciul ML lipsește. */
     private Integer timpEstimatMinute;
+    /** true dacă cererea a trecut deja de etapa de evaluare (sugestie AI sau status dincolo de NOUA). */
+    private boolean evaluata;
 
     public StatusCerereDto() {
     }
@@ -36,6 +38,7 @@ public class StatusCerereDto implements Serializable {
         dto.dataCreare = cerere.getDataCreare();
         dto.dataRezolvare = cerere.getDataRezolvare();
         dto.timpEstimatMinute = cerere.getTimpEstimatMinute();
+        dto.evaluata = cerere.getNivelSugeratMl() != null || cerere.getStatus() != StatusCerere.NOUA;
         return dto;
     }
 
@@ -85,5 +88,13 @@ public class StatusCerereDto implements Serializable {
 
     public void setTimpEstimatMinute(Integer timpEstimatMinute) {
         this.timpEstimatMinute = timpEstimatMinute;
+    }
+
+    public boolean isEvaluata() {
+        return evaluata;
+    }
+
+    public void setEvaluata(boolean evaluata) {
+        this.evaluata = evaluata;
     }
 }

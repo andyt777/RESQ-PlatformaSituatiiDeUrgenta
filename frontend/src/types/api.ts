@@ -91,6 +91,11 @@ export interface CerereRequest {
   captchaId: string;
   captchaRaspuns: number | null;
   website: string;
+  consimtamantGdpr?: boolean;
+  raportatPentruAltcineva?: boolean;
+  raportorNume?: string;
+  raportorContact?: string;
+  beneficiarNume?: string;
 }
 
 export interface CerereCreataDto {
@@ -108,6 +113,7 @@ export interface StatusCerereDto {
   dataCreare: string;
   dataRezolvare: string | null;
   timpEstimatMinute: number | null;
+  evaluata?: boolean;
 }
 
 export interface CerereCoadaDto {
@@ -132,6 +138,10 @@ export interface CerereCoadaDto {
   increderePrognozaMl: number | null;
   cuvinteCheieMl: string | null;
   timpEstimatMinute: number | null;
+  raportatPentruAltcineva?: boolean;
+  raportorNume?: string | null;
+  raportorContact?: string | null;
+  beneficiarNume?: string | null;
 }
 
 export interface PropunereAlocareDto {
@@ -237,6 +247,10 @@ export interface MisiuneDto {
   adapostAdresa: string;
   voluntarId: number;
   voluntarNume: string;
+  raportatPentruAltcineva?: boolean;
+  raportorNume?: string | null;
+  raportorContact?: string | null;
+  beneficiarNume?: string | null;
 }
 
 export interface UtilizatorDto {

@@ -1,11 +1,16 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext';
+import { LIMBI_DISPONIBILE, schimbaLimba, type CodLimba } from '../i18n';
+import { citesteCerereActiva, stergeCerereActiva, type CerereActivaLocal } from '../offline/cereriOffline';
 import { numaraActiuniInCoada } from '../offline/db';
 import { AlertePanel } from './AlertePanel';
 import { BaraStareSistem } from './BaraStareSistem';
 import { ConfirmDialog } from './ConfirmDialog';
 import { LogoResq } from './Grivei';
+
+export const EVENIMENT_CERERE_ACTIVA = 'resq:cerere-activa';
 
 interface NavItem {
   to: string;
@@ -14,10 +19,22 @@ interface NavItem {
 }
 
 export function Layout({ children }: { children: ReactNode }) {
+  const { t, i18n } = useTranslation();
   const { utilizator, logout } = useAuth();
   const [meniuDeschis, setMeniuDeschis] = useState(false);
   const [actiuniNesincronizate, setActiuniNesincronizate] = useState<number | null>(null);
   const [iesireInCurs, setIesireInCurs] = useState(false);
+  const [cerereActiva, setCerereActiva] = useState<CerereActivaLocal | null>(() => citesteCerereActiva());
+
+  useEffect(() => {
+    const actualizeaza = () => setCerereActiva(citesteCerereActiva());
+    window.addEventListener(EVENIMENT_CERERE_ACTIVA, actualizeaza);
+    window.addEventListener('storage', actualizeaza);
+    return () => {
+      window.removeEventListener(EVENIMENT_CERERE_ACTIVA, actualizeaza);
+      window.removeEventListener('storage', actualizeaza);
+    };
+  }, []);
 
   const iesi = async (stergeCoada: boolean) => {
     setIesireInCurs(true);
@@ -48,11 +65,14 @@ export function Layout({ children }: { children: ReactNode }) {
     }
   };
 
+  const limbaCurenta = (i18n.language || 'ro') as CodLimba;
+
   const linkuri: NavItem[] = !utilizator
     ? [
-        { to: '/cerere', label: 'Cere ajutor' },
-        { to: '/urmarire', label: 'Urmărește cerere' },
-        { to: '/login', label: 'Autentificare' },
+        { to: '/cerere', label: t('nav.cereAjutor') },
+        { to: '/urmarire', label: t('nav.peUrme') },
+        { to: '/urgenta-munte', label: t('nav.munte112') },
+        { to: '/login', label: t('nav.autentificare') },
       ]
     : utilizator.rol === 'COORDONATOR'
       ? [
@@ -73,21 +93,28 @@ export function Layout({ children }: { children: ReactNode }) {
           ];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+      <a
+        href="#continut-principal"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-slate-900 focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white"
+      >
+        {t('nav.sariLaContinut')}
+      </a>
+
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-5">
             <Link to={utilizator ? linkuri[0].to : '/cerere'} className="flex items-center gap-2.5 font-bold tracking-tight">
-              <LogoResq className="h-9 w-9 shrink-0 shadow-xs rounded-lg" />
+              <LogoResq className="h-9 w-9 shrink-0 rounded-lg shadow-xs" />
               <div className="leading-tight">
                 <span className="block text-lg font-extrabold text-slate-900">ResQ</span>
                 <span className="hidden text-[10px] font-semibold uppercase tracking-wider text-orange-700 sm:block">
-                  Coordonare & Grivei
+                  {t('nav.subtitlu')}
                 </span>
               </div>
             </Link>
 
-            <nav className="hidden items-center gap-1 md:flex">
+            <nav className="hidden items-center gap-1 md:flex" aria-label="Navigație principală">
               {linkuri.map((item) => (
                 <NavLink
                   key={item.to}
@@ -108,6 +135,33 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Selector multilingv RO / EN / UA / HU */}
+            <div
+              role="group"
+              aria-label={t('nav.limbaLabel')}
+              className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+            >
+              {LIMBI_DISPONIBILE.map((limba) => {
+                const activa = limbaCurenta === limba.cod;
+                return (
+                  <button
+                    key={limba.cod}
+                    type="button"
+                    onClick={() => schimbaLimba(limba.cod)}
+                    aria-pressed={activa}
+                    title={limba.numeNativ}
+                    className={`rounded-md px-2 py-1 text-[11px] font-bold transition ${
+                      activa
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                    }`}
+                  >
+                    {limba.eticheta}
+                  </button>
+                );
+              })}
+            </div>
+
             {utilizator?.rol === 'COORDONATOR' && <AlertePanel />}
 
             {utilizator && (
@@ -140,6 +194,38 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
 
         <BaraStareSistem />
+
+        {/* Banner „Cererea ta activă” la redeschidere (doar codul public de urmărire din localStorage) */}
+        {!utilizator && cerereActiva && (
+          <div className="border-t border-orange-200 bg-orange-50 px-4 py-2 text-xs text-orange-950 sm:px-6">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold">{t('nav.cerereActivaBanner')}</span>
+                <span className="rounded bg-white px-2 py-0.5 font-mono font-extrabold text-slate-900 ring-1 ring-orange-300">
+                  {cerereActiva.codUrmarire}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  to={`/urmarire?cod=${encodeURIComponent(cerereActiva.codUrmarire)}`}
+                  className="rounded-lg bg-orange-700 px-3 py-1 font-semibold text-white hover:bg-orange-800"
+                >
+                  {t('nav.deschidePeUrme')} →
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stergeCerereActiva();
+                    setCerereActiva(null);
+                  }}
+                  className="rounded-lg px-2 py-1 text-orange-900 underline hover:bg-orange-100"
+                >
+                  {t('nav.ascundeBanner')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {meniuDeschis && (
           <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
@@ -174,7 +260,26 @@ export function Layout({ children }: { children: ReactNode }) {
         )}
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">{children}</main>
+      <main id="continut-principal" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+        {children}
+      </main>
+
+      <footer className="border-t border-slate-200 bg-white py-4 text-xs text-slate-500">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
+          <span>ResQ — Coordonare Situații de Urgență</span>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link to="/urgenta-munte" className="font-semibold text-red-700 hover:underline">
+              {t('nav.munte112')}
+            </Link>
+            <Link to="/confidentialitate" className="hover:text-slate-900 hover:underline">
+              {t('nav.confidentialitate')}
+            </Link>
+            <Link to="/termeni" className="hover:text-slate-900 hover:underline">
+              {t('nav.termeni')}
+            </Link>
+          </div>
+        </div>
+      </footer>
 
       <ConfirmDialog
         deschis={actiuniNesincronizate !== null}

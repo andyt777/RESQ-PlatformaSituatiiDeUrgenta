@@ -51,8 +51,12 @@ export const getJudete = () =>
 export const getResurse = () =>
   api.get<ResursaDto[]>('/resurse').then((r) => r.data);
 
-export const creeazaCerere = (cerere: CerereRequest) =>
-  api.post<CerereCreataDto>('/cereri', cerere).then((r) => r.data);
+export const creeazaCerere = (cerere: CerereRequest, idempotencyKey?: string) =>
+  api
+    .post<CerereCreataDto>('/cereri', cerere, {
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    })
+    .then((r) => r.data);
 
 export const urmaresteCerere = (cod: string) =>
   api.get<StatusCerereDto>(`/cereri/${encodeURIComponent(cod.trim().toUpperCase())}`).then((r) => r.data);

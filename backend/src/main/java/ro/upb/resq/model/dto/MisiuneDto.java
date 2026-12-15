@@ -41,6 +41,10 @@ public class MisiuneDto implements Serializable {
     private String adapostAdresa;
     private Long voluntarId;
     private String voluntarNume;
+    private boolean raportatPentruAltcineva;
+    private String raportorNume;
+    private String raportorContact;
+    private String beneficiarNume;
 
     public MisiuneDto() {
     }
@@ -70,6 +74,10 @@ public class MisiuneDto implements Serializable {
         dto.adapostAdresa = misiune.getAdapost().getAdresa();
         dto.voluntarId = misiune.getVoluntar().getId();
         dto.voluntarNume = misiune.getVoluntar().getUtilizator().getNume();
+        dto.raportatPentruAltcineva = cerere.isRaportatPentruAltcineva();
+        dto.raportorNume = cerere.getRaportorNume();
+        dto.raportorContact = cerere.getRaportorContact();
+        dto.beneficiarNume = cerere.getBeneficiarNume();
         return dto;
     }
 
@@ -247,5 +255,37 @@ public class MisiuneDto implements Serializable {
 
     public void setVoluntarNume(String voluntarNume) {
         this.voluntarNume = voluntarNume;
+    }
+
+    public boolean isRaportatPentruAltcineva() {
+        return raportatPentruAltcineva;
+    }
+
+    public void setRaportatPentruAltcineva(boolean raportatPentruAltcineva) {
+        this.raportatPentruAltcineva = raportatPentruAltcineva;
+    }
+
+    public String getRaportorNume() {
+        return raportorNume;
+    }
+
+    public void setRaportorNume(String raportorNume) {
+        this.raportorNume = raportorNume;
+    }
+
+    public String getRaportorContact() {
+        return raportorContact;
+    }
+
+    public void setRaportorContact(String raportorContact) {
+        this.raportorContact = raportorContact;
+    }
+
+    public String getBeneficiarNume() {
+        return beneficiarNume;
+    }
+
+    public void setBeneficiarNume(String beneficiarNume) {
+        this.beneficiarNume = beneficiarNume;
     }
 }

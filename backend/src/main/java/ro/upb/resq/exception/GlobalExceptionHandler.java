@@ -5,7 +5,9 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.MessageSource;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -37,9 +39,15 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    private final MessageSource mesaje;
+
+    public GlobalExceptionHandler(MessageSource mesaje) {
+        this.mesaje = mesaje;
+    }
+
     @ExceptionHandler(ResursaInexistentaException.class)
     public ResponseEntity<EroareDto> negasit(RuntimeException ex) {
-        return raspuns(HttpStatus.NOT_FOUND, ex);
+        return raspunsLocalizat(HttpStatus.NOT_FOUND, ex);
     }
 
     @ExceptionHandler({StocInsuficientException.class, AdapostPlinException.class,
@@ -50,13 +58,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({CaptchaInvalidException.class, CodConfirmareInvalidException.class})
     public ResponseEntity<EroareDto> cerereGresita(RuntimeException ex) {
-        return raspuns(HttpStatus.BAD_REQUEST, ex);
+        return raspunsLocalizat(HttpStatus.BAD_REQUEST, ex);
     }
 
     /** @PreAuthorize refuzat: utilizatorul e logat, dar rolul lui nu are acces. */
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<EroareDto> accesInterzis(AccessDeniedException ex) {
-        return raspuns(HttpStatus.FORBIDDEN, "AccesInterzis", "Rolul tău nu are acces la această operație.");
+        return raspuns(HttpStatus.FORBIDDEN, "AccesInterzis",
+                traduce("eroare.AccesInterzis", "Rolul tău nu are acces la această operație."));
     }
 
     /** Email sau parolă greșite la login. Mesaj identic în ambele cazuri, ca să nu dezvăluie conturile. */
@@ -67,7 +76,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(PreaMulteCereriException.class)
     public ResponseEntity<EroareDto> preaMulte(RuntimeException ex) {
-        return raspuns(HttpStatus.TOO_MANY_REQUESTS, ex);
+        return raspunsLocalizat(HttpStatus.TOO_MANY_REQUESTS, ex);
     }
 
     /** Erorile de validare @Valid pe corpul cererii: toate câmpurile greșite într-un singur mesaj. */
@@ -108,7 +117,8 @@ public class GlobalExceptionHandler {
             MissingServletRequestParameterException.class})
     public ResponseEntity<EroareDto> formatGresit(Exception ex) {
         return raspuns(HttpStatus.BAD_REQUEST, "FormatInvalid",
-                "Cererea nu are formatul așteptat. Verifică tipurile și valorile câmpurilor.");
+                traduce("eroare.FormatInvalid",
+                        "Cererea nu are formatul așteptat. Verifică tipurile și valorile câmpurilor."));
     }
 
     /** Rândul era blocat de altă operație mai mult de 5 s (sau baza a detectat un deadlock). */
@@ -116,7 +126,8 @@ public class GlobalExceptionHandler {
     public ResponseEntity<EroareDto> blocareConcurenta(RuntimeException ex) {
         log.warn("Conflict de blocare: {}", ex.getMessage());
         return raspuns(HttpStatus.CONFLICT, "ConflictConcurent",
-                "Datele sunt modificate chiar acum de altcineva. Reîncearcă peste câteva secunde.");
+                traduce("eroare.ConflictConcurent.blocare",
+                        "Datele sunt modificate chiar acum de altcineva. Reîncearcă peste câteva secunde."));
     }
 
     /** @Version: datele au fost modificate de altcineva între citire și salvare. */
@@ -124,19 +135,21 @@ public class GlobalExceptionHandler {
     public ResponseEntity<EroareDto> versiuneVeche(OptimisticLockingFailureException ex) {
         log.info("Conflict de versiune: {}", ex.getMessage());
         return raspuns(HttpStatus.CONFLICT, "ConflictConcurent",
-                "Datele au fost modificate între timp de altcineva. Reîncarcă pagina și reîncearcă.");
+                traduce("eroare.ConflictConcurent.versiune",
+                        "Datele au fost modificate între timp de altcineva. Reîncarcă pagina și reîncearcă."));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<EroareDto> integritate(DataIntegrityViolationException ex) {
         log.warn("Încălcare de constrângere în baza de date: {}", ex.getMostSpecificCause().getMessage());
         return raspuns(HttpStatus.CONFLICT, "ConflictDate",
-                "Operația încalcă o regulă a datelor (ex. valoare duplicată).");
+                traduce("eroare.ConflictDate", "Operația încalcă o regulă a datelor (ex. valoare duplicată)."));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<EroareDto> rutaInexistenta(NoResourceFoundException ex) {
-        return raspuns(HttpStatus.NOT_FOUND, "RutaInexistenta", "Endpoint inexistent.");
+        return raspuns(HttpStatus.NOT_FOUND, "RutaInexistenta",
+                traduce("eroare.RutaInexistenta", "Endpoint inexistent."));
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
@@ -157,7 +170,25 @@ public class GlobalExceptionHandler {
         }
         log.error("Eroare neașteptată", ex);
         return raspuns(HttpStatus.INTERNAL_SERVER_ERROR, "EroareInterna",
-                "A apărut o eroare neașteptată. Încearcă din nou.");
+                traduce("eroare.EroareInterna", "A apărut o eroare neașteptată. Încearcă din nou."));
+    }
+
+    private ResponseEntity<EroareDto> raspunsLocalizat(HttpStatus status, RuntimeException ex) {
+        String cod = ex.getClass().getSimpleName().replace("Exception", "");
+        java.util.Locale locale = LocaleContextHolder.getLocale();
+        // În română păstrăm mesajul specific (ex. „Cerere cu id X nu a fost găsită”); în EN/UK/HU localizăm din bundle.
+        if (locale != null && !"ro".equalsIgnoreCase(locale.getLanguage())) {
+            String tradus = mesaje.getMessage("eroare." + cod, null, null, locale);
+            if (tradus != null) {
+                return raspuns(status, cod, tradus);
+            }
+        }
+        return raspuns(status, cod, ex.getMessage());
+    }
+
+    private String traduce(String cheie, String implicit) {
+        java.util.Locale locale = LocaleContextHolder.getLocale();
+        return mesaje.getMessage(cheie, null, implicit, locale);
     }
 
     private static ResponseEntity<EroareDto> raspuns(HttpStatus status, RuntimeException ex) {

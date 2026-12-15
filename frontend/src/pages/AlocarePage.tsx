@@ -180,6 +180,13 @@ export function AlocarePage() {
                 {cerere.areVulnerabili ? ' • vulnerabili' : ''}
                 {cerere.areRaniti ? ' • RĂNIȚI (necesită voluntar cu PRIM AJUTOR)' : ''}
               </div>
+              {cerere.raportatPentruAltcineva && (
+                <div className="mt-2 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-xs text-orange-950">
+                  <strong>Raportată pentru altcineva</strong> — Raportor: <strong>{cerere.raportorNume}</strong> (
+                  {cerere.raportorContact})
+                  {cerere.beneficiarNume ? ` • Beneficiar: ${cerere.beneficiarNume}` : ''}
+                </div>
+              )}
               {cerere.resurse && cerere.resurse.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {cerere.resurse.map((r) => (
