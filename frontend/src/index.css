@@ -1,13 +1,220 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
+/* Font local Atkinson Hyperlegible (fără Google Fonts — respectă CSP font-src 'self') */
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('/fonts/atkinson-hyperlegible-latin-ext-400-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('/fonts/atkinson-hyperlegible-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('/fonts/atkinson-hyperlegible-latin-ext-700-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('/fonts/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* Paleta ResQ: bleumarin profund + portocaliu reflectorizant; roșul rămâne exclusiv pentru CRITIC / 112 */
+  --resq-navy: #0f172a;
+  --resq-navy-hover: #1e293b;
+  --resq-brand: #c2410c;
+  --resq-brand-hover: #9a3412;
+  --resq-brand-accent: #ea580c;
+  --resq-brand-soft: #fff7ed;
+  --resq-brand-border: #fdba74;
+
+  --resq-bg: #f8fafc;
+  --resq-surface: #ffffff;
+  --resq-surface-muted: #f1f5f9;
+  --resq-border: #e2e8f0;
+  --resq-text: #0f172a;
+  --resq-text-muted: #475569;
+
+  /* Sursă unică pentru nivelurile de urgență (WCAG AA >= 4.5:1) */
+  --resq-urgenta-critic-bg: #fee2e2;
+  --resq-urgenta-critic-fg: #991b1b;
+  --resq-urgenta-critic-hex: #dc2626;
+
+  --resq-urgenta-ridicat-bg: #ffedd5;
+  --resq-urgenta-ridicat-fg: #9a3412;
+  --resq-urgenta-ridicat-hex: #ea580c;
+
+  --resq-urgenta-mediu-bg: #fef3c7;
+  --resq-urgenta-mediu-fg: #92400e;
+  --resq-urgenta-mediu-hex: #d97706;
+
+  --resq-urgenta-scazut-bg: #e0f2fe;
+  --resq-urgenta-scazut-fg: #075985;
+  --resq-urgenta-scazut-hex: #0284c7;
+}
+
 @layer base {
   body {
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: 'Atkinson Hyperlegible', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--resq-bg);
+    color: var(--resq-text);
   }
 }
 
 .leaflet-container {
   z-index: 10;
   font-family: inherit;
+}
+
+/* Micro-animații discrete pentru Grivei doar în tonul „jucaus” și doar când utilizatorul permite mișcarea */
+@keyframes grivei-pas {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .grivei-animat {
+    animation: grivei-pas 2.2s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grivei-animat {
+    animation: none !important;
+  }
+}
+
+/* ============================================================================
+   Mod întunecat „Dispecerat” — optimizat pentru ture de noapte ale coordonatorilor
+   ============================================================================ */
+[data-tema="dispecerat"] {
+  --resq-bg: #0b1120;
+  --resq-surface: #111827;
+  --resq-surface-muted: #1e293b;
+  --resq-border: #334155;
+  --resq-text: #f1f5f9;
+  --resq-text-muted: #94a3b8;
+  color-scheme: dark;
+}
+
+[data-tema="dispecerat"] body,
+[data-tema="dispecerat"] .bg-slate-50 {
+  background-color: #0b1120 !important;
+  color: #f1f5f9;
+}
+
+[data-tema="dispecerat"] .bg-white {
+  background-color: #111827 !important;
+}
+
+[data-tema="dispecerat"] .bg-white\/95 {
+  background-color: rgba(17, 24, 39, 0.95) !important;
+}
+
+[data-tema="dispecerat"] .bg-slate-50\/50 {
+  background-color: rgba(30, 41, 59, 0.55) !important;
+}
+
+[data-tema="dispecerat"] .bg-slate-100 {
+  background-color: #1e293b !important;
+}
+
+[data-tema="dispecerat"] .bg-slate-200 {
+  background-color: #334155 !important;
+}
+
+[data-tema="dispecerat"] .text-slate-900 {
+  color: #f8fafc !important;
+}
+
+[data-tema="dispecerat"] .text-slate-800 {
+  color: #e2e8f0 !important;
+}
+
+[data-tema="dispecerat"] .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+
+[data-tema="dispecerat"] .text-slate-600,
+[data-tema="dispecerat"] .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+[data-tema="dispecerat"] .border-slate-100,
+[data-tema="dispecerat"] .border-slate-200 {
+  border-color: #1e293b !important;
+}
+
+[data-tema="dispecerat"] .border-slate-300 {
+  border-color: #334155 !important;
+}
+
+[data-tema="dispecerat"] .divide-slate-100 > :not(:last-child),
+[data-tema="dispecerat"] .divide-slate-200 > :not(:last-child) {
+  border-color: #1e293b !important;
+}
+
+[data-tema="dispecerat"] .hover\:bg-slate-50:hover,
+[data-tema="dispecerat"] .hover\:bg-slate-100:hover {
+  background-color: #1e293b !important;
+}
+
+[data-tema="dispecerat"] input:not([type="checkbox"]):not([type="radio"]),
+[data-tema="dispecerat"] select,
+[data-tema="dispecerat"] textarea {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+[data-tema="dispecerat"] .bg-red-50,
+[data-tema="dispecerat"] .bg-red-50\/50,
+[data-tema="dispecerat"] .bg-red-50\/60,
+[data-tema="dispecerat"] .bg-red-50\/70 {
+  background-color: rgba(127, 29, 29, 0.28) !important;
+}
+
+[data-tema="dispecerat"] .bg-orange-50,
+[data-tema="dispecerat"] .bg-orange-50\/50 {
+  background-color: rgba(154, 52, 18, 0.28) !important;
+}
+
+[data-tema="dispecerat"] .bg-amber-50,
+[data-tema="dispecerat"] .bg-amber-50\/50,
+[data-tema="dispecerat"] .bg-amber-50\/60,
+[data-tema="dispecerat"] .bg-amber-50\/70 {
+  background-color: rgba(120, 53, 15, 0.28) !important;
+}
+
+[data-tema="dispecerat"] .bg-emerald-50,
+[data-tema="dispecerat"] .bg-emerald-50\/50 {
+  background-color: rgba(6, 78, 59, 0.28) !important;
+}
+
+[data-tema="dispecerat"] .bg-purple-50 {
+  background-color: rgba(88, 28, 135, 0.32) !important;
 }

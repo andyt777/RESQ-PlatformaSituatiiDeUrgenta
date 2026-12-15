@@ -2,11 +2,14 @@ package ro.upb.resq.model.entity;
 
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
+import org.hibernate.annotations.Proxy;
 import ro.upb.resq.config.PragImplicit;
 
 @Entity
+@Proxy(lazy = false)
+@SuppressWarnings("deprecation")
 @DiscriminatorValue("APA")
-public class Apa extends Resursa {
+public final class Apa extends Resursa {
 
     protected Apa() {
     }

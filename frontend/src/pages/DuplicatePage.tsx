@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getGrupuriDuplicate, rezolvaGrupDuplicat } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { BadgeUrgenta, EtichetaSugestieAi } from '../components/Badge';
+import { Grivei } from '../components/Grivei';
 import type { GrupDuplicatDto } from '../types/api';
 import { formateazaData } from '../utils/format';
 
@@ -83,17 +84,23 @@ export function DuplicatePage() {
         </div>
       )}
       {eroare && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>
+        <Grivei ipostaza="calm" ton="calm" compact dimensiune="mic" titlu="Eroare la procesarea duplicatelor" mesaj={eroare} />
       )}
 
       {incarca ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Se încarcă grupurile de duplicate...
-        </div>
+        <Grivei
+          ipostaza="adulmeca"
+          ton="jucaus"
+          titlu="Grivei adulmecă posibilele cereri duplicate"
+          mesaj="Verificăm similaritatea textului, distanța geografică și fereastra de timp dintre solicitările noi..."
+        />
       ) : grupuri.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Nu există grupuri de posibile duplicate nerezolvate în acest moment.
-        </div>
+        <Grivei
+          ipostaza="multumit"
+          ton="jucaus"
+          titlu="Niciun grup de duplicate nerezolvat"
+          mesaj="Nu există posibile cereri duplicate în așteptarea deciziei tale în acest moment."
+        />
       ) : (
         <div className="space-y-5">
           {grupuri.map((g) => (
@@ -119,7 +126,7 @@ export function DuplicatePage() {
                     type="button"
                     disabled={proceseazaId === g.id || !selectate[g.id]}
                     onClick={() => void handleUneste(g.id)}
-                    className="rounded-xl bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                    className="rounded-xl bg-orange-700 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-800 disabled:opacity-50"
                   >
                     Unește pe cea selectată
                   </button>
@@ -133,7 +140,9 @@ export function DuplicatePage() {
                     <label
                       key={c.id}
                       className={`block cursor-pointer rounded-xl border p-4 transition ${
-                        aleasa ? 'border-red-500 bg-red-50/40 ring-1 ring-red-500' : 'border-slate-200 hover:bg-slate-50'
+                        aleasa
+                          ? 'border-orange-500 bg-orange-50/50 ring-1 ring-orange-500'
+                          : 'border-slate-200 hover:bg-slate-50'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -143,7 +152,7 @@ export function DuplicatePage() {
                             name={`grup-${g.id}`}
                             checked={aleasa}
                             onChange={() => setSelectate((prev) => ({ ...prev, [g.id]: c.id }))}
-                            className="h-4 w-4 accent-red-700"
+                            className="h-4 w-4 accent-orange-700"
                           />
                           <span className="font-mono text-xs font-bold text-slate-900">{c.codUrmarire}</span>
                         </div>

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { rutaAcasaPentruRol, useAuth, type StareLocatieLogin } from '../auth/AuthContext';
 import { extrageMesajEroare } from '../api/client';
+import { Grivei } from '../components/Grivei';
 
 /** Acceptă doar căi interne relative (fără open redirect către alt domeniu). */
 function destinatieSigura(from: unknown): string | null {
@@ -50,6 +51,16 @@ export function LoginPage() {
           Acces pentru administratori, coordonatori și voluntari.
         </p>
 
+        <div className="mt-4">
+          <Grivei
+            ipostaza="atent"
+            ton="calm"
+            compact
+            dimensiune="mic"
+            mesaj="Grivei e la post în dispecerat. Cetățenii pot cere ajutor direct din meniu, fără cont."
+          />
+        </div>
+
         {sesiuneExpirata && !eroare && (
           <div
             role="status"
@@ -79,7 +90,7 @@ export function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="coordonator@resq.ro"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-red-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-orange-600 focus:outline-none"
             />
           </div>
 
@@ -94,14 +105,14 @@ export function LoginPage() {
               required
               value={parola}
               onChange={(e) => setParola(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-red-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-orange-600 focus:outline-none"
             />
           </div>
 
           <button
             type="submit"
             disabled={incarca}
-            className="w-full rounded-xl bg-red-700 py-2.5 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+            className="w-full rounded-xl bg-orange-700 py-2.5 text-sm font-semibold text-white hover:bg-orange-800 disabled:opacity-50"
           >
             {incarca ? 'Se autentifică...' : 'Intră în cont'}
           </button>

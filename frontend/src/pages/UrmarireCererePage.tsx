@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { urmaresteCerere } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { BadgeStatusCerere, BadgeUrgenta } from '../components/Badge';
+import { Grivei } from '../components/Grivei';
 import type { StatusCerere, StatusCerereDto } from '../types/api';
 import { formateazaData, formateazaMinute } from '../utils/format';
 
@@ -81,20 +82,42 @@ export function UrmarireCererePage() {
           value={cod}
           onChange={(e) => setCod(e.target.value.toUpperCase())}
           placeholder="Ex.: RQ-7K3P9"
-          className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 font-mono text-base uppercase tracking-wider focus:border-red-500 focus:outline-none"
+          className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 font-mono text-base uppercase tracking-wider focus:border-orange-600 focus:outline-none"
         />
         <button
           type="submit"
           disabled={incarca}
-          className="rounded-xl bg-red-700 px-6 py-3 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+          className="rounded-xl bg-orange-700 px-6 py-3 text-sm font-semibold text-white hover:bg-orange-800 disabled:opacity-50"
         >
           {incarca ? 'Se caută...' : 'Verifică status'}
         </button>
       </form>
 
+      {incarca && (
+        <div className="mt-5">
+          <Grivei
+            ipostaza="adulmeca"
+            ton="calm"
+            titlu="Grivei caută cererea ta"
+            mesaj="Verificăm stadiul solicitării și eventualele actualizări din teren..."
+          />
+        </div>
+      )}
+
       {eroare && (
-        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {eroare}
+        <div role="alert" className="mt-5">
+          <Grivei ipostaza="calm" ton="calm" titlu="Nu am putut găsi cererea" mesaj={eroare} />
+        </div>
+      )}
+
+      {!incarca && !eroare && !status && (
+        <div className="mt-5">
+          <Grivei
+            ipostaza="adulmeca"
+            ton="calm"
+            titlu="Urmărire în timp real fără cont"
+            mesaj="Introdu codul RQ-XXXXX primit la înregistrare pentru a vedea dacă cererea a fost alocată unui voluntar sau este deja pe drum."
+          />
         </div>
       )}
 

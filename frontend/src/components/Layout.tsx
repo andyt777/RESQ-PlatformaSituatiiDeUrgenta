@@ -3,7 +3,9 @@ import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { numaraActiuniInCoada } from '../offline/db';
 import { AlertePanel } from './AlertePanel';
+import { BaraStareSistem } from './BaraStareSistem';
 import { ConfirmDialog } from './ConfirmDialog';
+import { LogoResq } from './Grivei';
 
 interface NavItem {
   to: string;
@@ -75,11 +77,14 @@ export function Layout({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-6">
-            <Link to={utilizator ? linkuri[0].to : '/cerere'} className="flex items-center gap-2 font-bold tracking-tight">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-red-700 text-sm font-black text-white">
-                +
-              </span>
-              <span className="text-lg text-slate-900">ResQ</span>
+            <Link to={utilizator ? linkuri[0].to : '/cerere'} className="flex items-center gap-2.5 font-bold tracking-tight">
+              <LogoResq className="h-9 w-9 shrink-0 shadow-xs rounded-lg" />
+              <div className="leading-tight">
+                <span className="block text-lg font-extrabold text-slate-900">ResQ</span>
+                <span className="hidden text-[10px] font-semibold uppercase tracking-wider text-orange-700 sm:block">
+                  Coordonare & Grivei
+                </span>
+              </div>
             </Link>
 
             <nav className="hidden items-center gap-1 md:flex">
@@ -89,8 +94,10 @@ export function Layout({ children }: { children: ReactNode }) {
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-                      isActive ? 'bg-red-50 text-red-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    `rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+                      isActive
+                        ? 'bg-orange-50 text-orange-800 ring-1 ring-orange-200'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                     }`
                   }
                 >
@@ -132,6 +139,8 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
 
+        <BaraStareSistem />
+
         {meniuDeschis && (
           <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
             <div className="flex flex-col gap-1">
@@ -142,8 +151,8 @@ export function Layout({ children }: { children: ReactNode }) {
                   end={item.end}
                   onClick={() => setMeniuDeschis(false)}
                   className={({ isActive }) =>
-                    `rounded-lg px-3 py-2 text-sm font-medium ${
-                      isActive ? 'bg-red-50 text-red-700' : 'text-slate-700 hover:bg-slate-100'
+                    `rounded-lg px-3 py-2 text-sm font-semibold ${
+                      isActive ? 'bg-orange-50 text-orange-800' : 'text-slate-700 hover:bg-slate-100'
                     }`
                   }
                 >
@@ -155,7 +164,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   type="button"
                   disabled={iesireInCurs}
                   onClick={() => void cereIesire()}
-                  className="mt-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-sm font-medium text-red-700 hover:bg-red-50"
+                  className="mt-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-100"
                 >
                   Ieșire ({utilizator.nume})
                 </button>

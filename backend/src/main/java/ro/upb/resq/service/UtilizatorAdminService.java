@@ -4,6 +4,7 @@ import jakarta.validation.ValidationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ro.upb.resq.audit.Auditat;
 import ro.upb.resq.config.Validari;
 import ro.upb.resq.exception.EmailExistentException;
 import ro.upb.resq.exception.ResursaInexistentaException;
@@ -55,6 +56,7 @@ public class UtilizatorAdminService {
     }
 
     @Transactional
+    @Auditat(actiune = TipActiune.ADMINISTRARE_UTILIZATOR, entitate = "Utilizator", operatie = "CREARE")
     public UtilizatorDto creeaza(UtilizatorRequest cerere) {
         String email = normalizeaza(cerere.getEmail());
         if (utilizatori.existsByEmail(email)) {
@@ -74,8 +76,6 @@ public class UtilizatorAdminService {
             voluntar = voluntari.save(new Voluntar(utilizator, judet(cerere.getJudetCod()),
                     cerere.getTelefon(), cerere.getAbilitati()));
         }
-        audit.inregistreaza(TipActiune.ADMINISTRARE_UTILIZATOR, "Utilizator", utilizator.getId(),
-                detalii("operatie", "CREARE", "email", email, "rol", cerere.getRol()));
         return UtilizatorDto.din(utilizator, voluntar);
     }
 

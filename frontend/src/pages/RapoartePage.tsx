@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { descarcaRaportCsv, getJudete, getRaport } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
+import { Grivei } from '../components/Grivei';
 import type { JudetDto, NivelUrgenta, RaportDto } from '../types/api';
 import { ETICHETE_NIVEL, formateazaMinute } from '../utils/format';
 
@@ -185,20 +186,23 @@ export function RapoartePage() {
         <button
           type="submit"
           disabled={incarca && !filtreModificate}
-          className="rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+          className="rounded-xl bg-orange-700 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-800 disabled:opacity-50"
         >
           {filtreModificate ? 'Aplică filtrele' : 'Reîncarcă'}
         </button>
       </form>
 
       {eroare && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>
+        <Grivei ipostaza="calm" ton="calm" compact dimensiune="mic" titlu="Nu s-a putut genera raportul" mesaj={eroare} />
       )}
 
       {incarca || !raport ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Se generează raportul...
-        </div>
+        <Grivei
+          ipostaza="alearga"
+          ton="jucaus"
+          titlu="Grivei centralizează raportul operațional"
+          mesaj="Calculăm indicatorii pe perioadă, distribuția pe niveluri de urgență și resursele ieșite din stoc..."
+        />
       ) : (
         <>
           {/* Indicatori cheie */}
@@ -250,7 +254,7 @@ export function RapoartePage() {
                     <XAxis dataKey="nivel" fontSize={12} />
                     <YAxis allowDecimals={false} fontSize={12} />
                     <Tooltip />
-                    <Bar dataKey="cereri" fill="#b91c1c" radius={[6, 6, 0, 0]} name="Cereri" />
+                    <Bar dataKey="cereri" fill="#ea580c" radius={[6, 6, 0, 0]} name="Cereri" />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -259,8 +263,14 @@ export function RapoartePage() {
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <h2 className="text-base font-bold text-slate-900">Resurse distribuite în perioadă (IEȘIRI)</h2>
               {dateResurse.length === 0 ? (
-                <div className="flex h-64 items-center justify-center text-sm text-slate-500">
-                  Nicio distribuire înregistrată în intervalul selectat.
+                <div className="flex h-64 items-center justify-center">
+                  <Grivei
+                    ipostaza="multumit"
+                    ton="calm"
+                    compact
+                    dimensiune="mic"
+                    mesaj="Nicio distribuire (ieșire din stoc) înregistrată în intervalul selectat."
+                  />
                 </div>
               ) : (
                 <div className="mt-4 h-64">

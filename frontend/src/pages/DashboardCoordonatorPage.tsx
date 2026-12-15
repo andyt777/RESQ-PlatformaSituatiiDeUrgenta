@@ -5,6 +5,7 @@ import { extrageMesajEroare } from '../api/client';
 import { useAlerte } from '../alerte/AlerteContext';
 import { HartaLeaflet, type StareStocAdapost } from '../components/HartaLeaflet';
 import { BadgeUrgenta } from '../components/Badge';
+import { Grivei } from '../components/Grivei';
 import { usePolling } from '../hooks/usePolling';
 import type { AdapostDto, CerereCoadaDto, JudetDto, MlHealthDto, StocDto } from '../types/api';
 import { CENTRU_ROMANIA, COORDONATE_JUDETE, ETICHETE_ALERTA, formateazaData } from '../utils/format';
@@ -158,7 +159,7 @@ export function DashboardCoordonatorPage() {
       </div>
 
       {eroare && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>
+        <Grivei ipostaza="calm" ton="calm" compact dimensiune="mic" titlu="Eroare la actualizarea tabloului" mesaj={eroare} />
       )}
 
       {/* Indicatori KPI */}
@@ -206,9 +207,15 @@ export function DashboardCoordonatorPage() {
           </div>
 
           {incarca && (
-            <p role="status" className="mb-2 text-xs text-slate-500">
-              Se încarcă datele hărții...
-            </p>
+            <div role="status" className="mb-3">
+              <Grivei
+                ipostaza="alearga"
+                ton="jucaus"
+                compact
+                dimensiune="mic"
+                mesaj="Grivei actualizează harta operativă și starea stocurilor din adăposturi..."
+              />
+            </div>
           )}
           <HartaLeaflet
             centru={centruHarta}
@@ -226,7 +233,7 @@ export function DashboardCoordonatorPage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-slate-900">Top cereri noi</h2>
-              <Link to="/coordonator/coada" className="text-xs font-semibold text-red-700 hover:underline">
+              <Link to="/coordonator/coada" className="text-xs font-semibold text-orange-700 hover:underline">
                 Toată coada
               </Link>
             </div>
@@ -247,7 +254,7 @@ export function DashboardCoordonatorPage() {
                     <span>Scor: {c.scor.toFixed(1)}</span>
                     <Link
                       to={`/coordonator/alocare/${c.id}`}
-                      className="font-semibold text-red-700 hover:underline"
+                      className="font-semibold text-orange-700 hover:underline"
                     >
                       Alocă →
                     </Link>
@@ -255,7 +262,13 @@ export function DashboardCoordonatorPage() {
                 </div>
               ))}
               {cereriNoi.length === 0 && (
-                <p className="py-4 text-center text-xs text-slate-500">Nu există cereri noi în acest județ.</p>
+                <Grivei
+                  ipostaza="multumit"
+                  ton="jucaus"
+                  compact
+                  dimensiune="mic"
+                  mesaj="Nu există cereri noi nealocate în acest județ."
+                />
               )}
             </div>
           </div>
@@ -273,7 +286,13 @@ export function DashboardCoordonatorPage() {
                 </div>
               ))}
               {alerte.length === 0 && (
-                <p className="py-3 text-center text-xs text-slate-500">Nicio alertă activă.</p>
+                <Grivei
+                  ipostaza="multumit"
+                  ton="jucaus"
+                  compact
+                  dimensiune="mic"
+                  mesaj="Nicio alertă activă — stocurile și misiunile sunt în parametri."
+                />
               )}
             </div>
           </div>

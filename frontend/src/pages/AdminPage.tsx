@@ -8,6 +8,7 @@ import {
   getUtilizatoriAdmin,
 } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
+import { Grivei } from '../components/Grivei';
 import type { Abilitate, JudetDto, Rol, UtilizatorDto, UtilizatorRequest } from '../types/api';
 import { ETICHETE_ABILITATE } from '../utils/format';
 
@@ -171,7 +172,7 @@ export function AdminPage() {
             type="button"
             onClick={() => setTab('utilizatori')}
             className={`rounded-lg px-4 py-1.5 text-sm font-semibold ${
-              tab === 'utilizatori' ? 'bg-red-700 text-white' : 'text-slate-600 hover:text-slate-900'
+              tab === 'utilizatori' ? 'bg-orange-700 text-white' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             Utilizatori ({utilizatori.length})
@@ -180,7 +181,7 @@ export function AdminPage() {
             type="button"
             onClick={() => setTab('judete')}
             className={`rounded-lg px-4 py-1.5 text-sm font-semibold ${
-              tab === 'judete' ? 'bg-red-700 text-white' : 'text-slate-600 hover:text-slate-900'
+              tab === 'judete' ? 'bg-orange-700 text-white' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             Județe ({judete.length})
@@ -194,7 +195,7 @@ export function AdminPage() {
         </div>
       )}
       {eroare && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>
+        <Grivei ipostaza="calm" ton="calm" compact dimensiune="mic" titlu="Verifică datele administrării" mesaj={eroare} />
       )}
 
       {tab === 'utilizatori' ? (
@@ -316,7 +317,7 @@ export function AdminPage() {
                             type="checkbox"
                             checked={uAbilitati.includes(ab)}
                             onChange={() => toggleAbilitate(ab)}
-                            className="accent-red-700"
+                            className="accent-orange-700"
                           />
                           {ETICHETE_ABILITATE[ab]}
                         </label>
@@ -329,7 +330,7 @@ export function AdminPage() {
               <button
                 type="submit"
                 disabled={salveazaUser}
-                className="w-full rounded-xl bg-red-700 py-2.5 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                className="w-full rounded-xl bg-orange-700 py-2.5 text-sm font-semibold text-white hover:bg-orange-800 disabled:opacity-50"
               >
                 {salveazaUser ? 'Se salvează...' : editUserId ? 'Actualizează contul' : 'Creează cont'}
               </button>
@@ -349,8 +350,13 @@ export function AdminPage() {
               <tbody className="divide-y divide-slate-100">
                 {incarca ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
-                      Se încarcă utilizatorii...
+                    <td colSpan={4} className="px-4 py-6">
+                      <Grivei
+                        ipostaza="alearga"
+                        ton="calm"
+                        compact
+                        mesaj="Se încarcă lista conturilor și profilurile de voluntari..."
+                      />
                     </td>
                   </tr>
                 ) : (
@@ -455,7 +461,7 @@ export function AdminPage() {
               <button
                 type="submit"
                 disabled={salveazaJudet}
-                className="w-full rounded-xl bg-red-700 py-2.5 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                className="w-full rounded-xl bg-orange-700 py-2.5 text-sm font-semibold text-white hover:bg-orange-800 disabled:opacity-50"
               >
                 {salveazaJudet ? 'Se salvează...' : editJudetId ? 'Actualizează' : 'Adaugă județ'}
               </button>

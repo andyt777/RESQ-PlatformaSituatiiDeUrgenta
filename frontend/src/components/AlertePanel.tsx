@@ -6,6 +6,7 @@ import { extrageMesajEroare } from '../api/client';
 import { useAlerte } from '../alerte/AlerteContext';
 import type { AlertaDto } from '../types/api';
 import { ETICHETE_ALERTA, formateazaData } from '../utils/format';
+import { Grivei } from './Grivei';
 
 /**
  * Butonul „Alerte” din header, drawer-ul cu alertele necitite și notificările toast pentru
@@ -146,7 +147,12 @@ export function AlertePanel() {
                   </div>
                 )}
                 {alerte.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-slate-500">Nu există alerte necitite.</p>
+                  <Grivei
+                    ipostaza="multumit"
+                    ton="jucaus"
+                    titlu="Toate alertele sunt rezolvate"
+                    mesaj="Grivei a verificat adăposturile și misiunile active: nu există alerte necitite în acest moment."
+                  />
                 ) : (
                   alerte.map((a) => (
                     <div key={a.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">

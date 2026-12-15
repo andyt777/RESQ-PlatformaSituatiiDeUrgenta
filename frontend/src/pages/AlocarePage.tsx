@@ -9,6 +9,7 @@ import {
 } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { BadgeUrgenta } from '../components/Badge';
+import { Grivei } from '../components/Grivei';
 import type { AdapostDto, CerereCoadaDto, MisiuneDto, PropunereAlocareDto, UtilizatorDto } from '../types/api';
 import { ETICHETE_ABILITATE } from '../utils/format';
 
@@ -109,6 +110,15 @@ export function AlocarePage() {
           Stocurile au fost scăzute automat, iar voluntarul <strong>{misiuneCreata.voluntarNume}</strong> a primit
           misiunea pentru cererea <span className="font-mono font-bold">{misiuneCreata.codUrmarire}</span>.
         </p>
+        <div className="mt-4">
+          <Grivei
+            ipostaza="multumit"
+            ton="jucaus"
+            compact
+            dimensiune="mic"
+            mesaj="Resursele au fost rezervate atomic din adăpost, iar misiunea este gata de pornire."
+          />
+        </div>
         <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm">
           <div>Adăpost: <strong>{misiuneCreata.adapostNume}</strong> ({misiuneCreata.adapostAdresa})</div>
           <div className="mt-1">Destinație: <strong>{misiuneCreata.adresa}</strong></div>
@@ -144,9 +154,12 @@ export function AlocarePage() {
       </div>
 
       {incarca ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Se calculează propunerea de alocare...
-        </div>
+        <Grivei
+          ipostaza="alearga"
+          ton="jucaus"
+          titlu="Grivei calculează propunerea de alocare"
+          mesaj="Verificăm cel mai apropiat adăpost cu stoc complet și cel mai puțin încărcat voluntar eligibil din județ..."
+        />
       ) : (
         <>
           {cerere && (
@@ -180,17 +193,25 @@ export function AlocarePage() {
           )}
 
           {motivFaraPropunere && (
-            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-              <div className="font-bold">Sistemul nu a putut genera o propunere automată</div>
-              <p className="mt-1">{motivFaraPropunere}</p>
-              <p className="mt-1 text-xs text-amber-800">
-                Cererea rămâne NOUĂ în coadă până când stocul sau un voluntar potrivit devin disponibile.
-              </p>
-            </div>
+            <Grivei
+              ipostaza="calm"
+              ton="calm"
+              titlu="Sistemul nu a putut genera o propunere automată"
+              mesaj={`${motivFaraPropunere} Cererea rămâne NOUĂ în coadă până când stocul sau un voluntar potrivit devin disponibile.`}
+            />
           )}
 
           {propunere && (
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 shadow-sm">
+              <div className="mb-3">
+                <Grivei
+                  ipostaza="atent"
+                  ton="calm"
+                  compact
+                  dimensiune="mic"
+                  mesaj={`Propunere optimă identificată în același județ: adăpostul cu toate resursele neexpirate la ${propunere.distantaKm.toFixed(1)} km și voluntar disponibil verificat.`}
+                />
+              </div>
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-bold text-emerald-950">Propunerea sistemului</h2>
                 <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
@@ -293,7 +314,7 @@ export function AlocarePage() {
               type="button"
               disabled={confirmaInCurs || !adapostId || !voluntarId}
               onClick={() => void handleConfirma()}
-              className="rounded-xl bg-red-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+              className="rounded-xl bg-orange-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-orange-800 disabled:opacity-50"
             >
               {confirmaInCurs ? 'Se confirmă...' : 'Confirmă alocarea'}
             </button>

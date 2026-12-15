@@ -4,6 +4,7 @@ import { getMlCorecturi, getMlMetrici, reantreneazaUrgentaApi } from '../api/end
 import { extrageMesajEroare } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { BadgeUrgenta } from '../components/Badge';
+import { Grivei } from '../components/Grivei';
 import type { CorecturaUrgentaDto, MetriciMlResponse, ReantrenareRezultatDto } from '../types/api';
 import { ETICHETE_NIVEL, formateazaData } from '../utils/format';
 
@@ -99,21 +100,24 @@ export function ModeleMlPage() {
       </div>
 
       {eroare && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>
+        <Grivei ipostaza="calm" ton="calm" compact dimensiune="mic" titlu="Atenție la comunicarea cu serviciul ML" mesaj={eroare} />
       )}
 
       {incarca ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Se încarcă metricile serviciului ML...
-        </div>
+        <Grivei
+          ipostaza="alearga"
+          ton="jucaus"
+          titlu="Se încarcă metricile serviciului ML"
+          mesaj="Grivei verifică modelele de prognoză, clasificare și detectare a duplicatelor..."
+        />
       ) : !metrici || !metrici.disponibil ? (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-6">
-          <div className="text-base font-bold text-amber-950">Serviciul ML nu este activ momentan</div>
-          <p className="mt-1 text-sm text-amber-900">
-            {metrici?.mesaj ?? 'Nu s-a putut stabili conexiunea cu containerul ML.'} Aplicația ResQ continuă să
-            funcționeze complet în modul de bază fără predicții AI.
-          </p>
-        </div>
+        <Grivei
+          ipostaza="doarme"
+          ton="calm"
+          dimensiune="mare"
+          titlu="Grivei doarme — serviciul ML nu este activ momentan"
+          mesaj={`${metrici?.mesaj ?? 'Nu s-a putut stabili conexiunea cu containerul ML.'} Platforma ResQ continuă să funcționeze complet pe regulile deterministe de prioritizare și alocare, fără nicio blocare.`}
+        />
       ) : (
         <>
           {/* Stare + Grafic comparativ */}
@@ -160,10 +164,13 @@ export function ModeleMlPage() {
                   <dd className="font-semibold text-slate-800">Simulate (seed fix)</dd>
                 </div>
               </dl>
-              <div className="rounded-xl bg-purple-50 p-3 text-xs text-purple-900">
-                Toate predicțiile afișate în aplicație sunt etichetate ca <strong>Sugestie AI</strong>; deciziile finale
-                aparțin coordonatorului.
-              </div>
+              <Grivei
+                ipostaza="atent"
+                ton="jucaus"
+                compact
+                dimensiune="mic"
+                mesaj="Toate predicțiile sunt afișate ca Sugestie AI; deciziile finale aparțin întotdeauna coordonatorului."
+              />
             </div>
           </div>
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { getCoadaCereri, getJudete, schimbaNivelCerere } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { BadgeStatusCerere, BadgeSugestieAi, BadgeUrgenta, Paginare } from '../components/Badge';
+import { Grivei } from '../components/Grivei';
 import { usePolling } from '../hooks/usePolling';
 import type { CerereCoadaDto, JudetDto, NivelUrgenta, StatusCerere } from '../types/api';
 import { ETICHETE_NIVEL, formateazaMinute } from '../utils/format';
@@ -173,7 +174,7 @@ export function CoadaCereriPage() {
         </div>
       )}
       {eroare && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>
+        <Grivei ipostaza="calm" ton="calm" compact dimensiune="mic" titlu="Atenție la actualizarea cozii" mesaj={eroare} />
       )}
 
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -211,14 +212,24 @@ export function CoadaCereriPage() {
           <tbody className="divide-y divide-slate-100">
             {incarca ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                  Se încarcă coada...
+                <td colSpan={6} className="px-4 py-6">
+                  <Grivei
+                    ipostaza="alearga"
+                    ton="jucaus"
+                    titlu="Se încarcă coada de prioritate"
+                    mesaj="Grivei ordonează cererile active după scorul de urgență și timpul de așteptare..."
+                  />
                 </td>
               </tr>
             ) : randuri.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                  Nu există cereri care să corespundă filtrelor.
+                <td colSpan={6} className="px-4 py-6">
+                  <Grivei
+                    ipostaza="multumit"
+                    ton="jucaus"
+                    titlu="Nicio cerere pentru filtrele curente"
+                    mesaj="Nu există solicitări active care să corespundă criteriilor selectate."
+                  />
                 </td>
               </tr>
             ) : (
@@ -306,7 +317,7 @@ export function CoadaCereriPage() {
                     {c.status === 'NOUA' ? (
                       <Link
                         to={`/coordonator/alocare/${c.id}`}
-                        className="inline-block rounded-xl bg-red-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-800"
+                        className="inline-block rounded-xl bg-orange-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-800"
                       >
                         Alocă
                       </Link>

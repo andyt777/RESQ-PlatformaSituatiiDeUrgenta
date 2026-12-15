@@ -2,6 +2,7 @@ package ro.upb.resq.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ro.upb.resq.audit.Auditat;
 import ro.upb.resq.exception.AdapostPlinException;
 import ro.upb.resq.exception.ResursaInexistentaException;
 import ro.upb.resq.model.dto.AdapostDto;
@@ -58,6 +59,7 @@ public class AdapostService {
     }
 
     @Transactional
+    @Auditat(actiune = TipActiune.CREARE_ADAPOST, entitate = "Adapost")
     public AdapostDto creeaza(AdapostRequest cerere) {
         verificaCapacitatea(cerere.getOcupare(), cerere.getCapacitate());
         Adapost adapost = new Adapost(cerere.getNume().trim(), cerere.getAdresa().trim(),
@@ -65,8 +67,6 @@ public class AdapostService {
                 cerere.getCapacitate(), cerere.getOcupare(), judet(cerere.getJudetCod()));
         Adapost salvat = adaposturi.save(adapost);
         initializeazaStocuri(salvat);
-        audit.inregistreaza(TipActiune.CREARE_ADAPOST, "Adapost", salvat.getId(), detalii(
-                "nume", salvat.getNume(), "judet", salvat.getJudet().getCod(), "capacitate", salvat.getCapacitate()));
         return AdapostDto.din(salvat);
     }
 

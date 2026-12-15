@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { getMiscariStoc, inregistreazaMiscareStoc } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { Paginare } from '../components/Badge';
+import { Grivei } from '../components/Grivei';
 import type { MiscareStocDto, TipMiscare } from '../types/api';
 import { formateazaData } from '../utils/format';
 
@@ -129,7 +130,7 @@ export function StocuriPage() {
         <button
           type="submit"
           disabled={salveaza}
-          className="rounded-xl bg-red-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+          className="rounded-xl bg-orange-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-orange-800 disabled:opacity-50"
         >
           {salveaza ? 'Se înregistrează...' : 'Înregistrează mișcarea'}
         </button>
@@ -148,14 +149,24 @@ export function StocuriPage() {
           <tbody className="divide-y divide-slate-100">
             {incarca ? (
               <tr>
-                <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
-                  Se încarcă istoricul...
+                <td colSpan={4} className="px-4 py-6">
+                  <Grivei
+                    ipostaza="alearga"
+                    ton="jucaus"
+                    compact
+                    mesaj="Se încarcă istoricul mișcărilor de stoc..."
+                  />
                 </td>
               </tr>
             ) : randuri.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
-                  Nu există mișcări înregistrate pentru acest stoc.
+                <td colSpan={4} className="px-4 py-6">
+                  <Grivei
+                    ipostaza="multumit"
+                    ton="calm"
+                    compact
+                    mesaj="Nu există mișcări înregistrate încă pentru acest stoc."
+                  />
                 </td>
               </tr>
             ) : (
@@ -165,7 +176,7 @@ export function StocuriPage() {
                   <td className="px-4 py-3">
                     <span
                       className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        m.tip === 'INTRARE' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                        m.tip === 'INTRARE' ? 'bg-emerald-100 text-emerald-800' : 'bg-orange-100 text-orange-800'
                       }`}
                     >
                       {m.tip === 'INTRARE' ? '+ INTRARE' : '- IESIRE'}

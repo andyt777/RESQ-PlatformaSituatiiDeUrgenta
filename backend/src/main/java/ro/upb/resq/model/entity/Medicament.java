@@ -3,13 +3,16 @@ package ro.upb.resq.model.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
+import org.hibernate.annotations.Proxy;
 import ro.upb.resq.config.PragImplicit;
 
 import java.time.LocalDate;
 
 @Entity
+@Proxy(lazy = false)
+@SuppressWarnings("deprecation")
 @DiscriminatorValue("MEDICAMENT")
-public class Medicament extends Resursa {
+public final class Medicament extends Resursa {
 
     @Column(name = "data_expirare")
     private LocalDate dataExpirare;

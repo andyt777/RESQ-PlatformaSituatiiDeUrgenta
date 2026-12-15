@@ -10,18 +10,23 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.Proxy;
 
 import java.time.LocalDate;
 
 /**
- * Resursă abstractă. Toate subclasele stau în tabela „resursa” (SINGLE_TABLE),
- * diferențiate prin coloana discriminator „tip”.
+ * Resursă abstractă sigilată (Java 21 sealed). Toate subclasele permise stau în tabela „resursa”
+ * (SINGLE_TABLE), diferențiate prin coloana discriminator „tip”.
+ * Proxy(lazy = false): tabela conține doar nomenclatorul de bază și permite pattern matching
+ * exhaustiv în switch fără subclase proxy generate la rulare.
  */
 @Entity
+@Proxy(lazy = false)
+@SuppressWarnings("deprecation")
 @Table(name = "resursa")
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
 @DiscriminatorColumn(name = "tip", discriminatorType = DiscriminatorType.STRING, length = 31)
-public abstract class Resursa implements Alocabil {
+public abstract sealed class Resursa implements Alocabil permits Apa, Aliment, Medicament, ArticolIgiena {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -77,6 +82,19 @@ public abstract class Resursa implements Alocabil {
 
     public boolean esteSubPrag(int cantitate) {
         return cantitate < pragAlerta;
+    }
+
+    /**
+     * Pattern matching exhaustiv (Java 21) pe ierarhia sigilată Resursa — fără ramură default:
+     * compilatorul garantează tratarea tuturor subclaselor permise.
+     */
+    public static String descrieDepozitare(Resursa resursa) {
+        return switch (resursa) {
+            case Apa apa -> "Lichid neperisabil (" + apa.getUnitateMasura() + ", prag " + apa.getPragAlerta() + ")";
+            case Aliment al -> "Aliment perisabil" + (al.getDataExpirare() != null ? " (exp. " + al.getDataExpirare() + ")" : "");
+            case Medicament med -> "Stoc sanitar" + (med.getDataExpirare() != null ? " (exp. " + med.getDataExpirare() + ")" : "");
+            case ArticolIgiena ig -> "Articol neperisabil (" + ig.getUnitateMasura() + ")";
+        };
     }
 
     public Long getId() {

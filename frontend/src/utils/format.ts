@@ -28,19 +28,66 @@ export const ETICHETE_NIVEL: Record<NivelUrgenta, string> = {
   SCAZUT: 'Scăzut',
 };
 
+/**
+ * Sursă unică de adevăr pentru token-urile de culoare ale nivelurilor de urgență.
+ * Toate perechile (textHex / fundalHex) respectă contrastul WCAG AA (>= 4.5:1),
+ * iar roșul este rezervat exclusiv nivelului CRITIC (și urgenței 112).
+ */
+export interface TokenUrgenta {
+  claseBadge: string;
+  markerHex: string;
+  fundalHex: string;
+  textHex: string;
+}
+
+export const TOKENI_URGENTA: Record<NivelUrgenta, TokenUrgenta> = {
+  CRITIC: {
+    claseBadge: 'bg-red-100 text-red-800 border-red-300',
+    markerHex: '#dc2626',
+    fundalHex: '#fee2e2',
+    textHex: '#991b1b',
+  },
+  RIDICAT: {
+    claseBadge: 'bg-orange-100 text-orange-800 border-orange-300',
+    markerHex: '#ea580c',
+    fundalHex: '#ffedd5',
+    textHex: '#9a3412',
+  },
+  MEDIU: {
+    claseBadge: 'bg-amber-100 text-amber-800 border-amber-300',
+    markerHex: '#d97706',
+    fundalHex: '#fef3c7',
+    textHex: '#92400e',
+  },
+  SCAZUT: {
+    claseBadge: 'bg-sky-100 text-sky-800 border-sky-300',
+    markerHex: '#0284c7',
+    fundalHex: '#e0f2fe',
+    textHex: '#075985',
+  },
+};
+
 export const CLASE_NIVEL: Record<NivelUrgenta, string> = {
-  CRITIC: 'bg-red-100 text-red-800 border-red-300',
-  RIDICAT: 'bg-orange-100 text-orange-800 border-orange-300',
-  MEDIU: 'bg-amber-100 text-amber-800 border-amber-300',
-  SCAZUT: 'bg-sky-100 text-sky-800 border-sky-300',
+  CRITIC: TOKENI_URGENTA.CRITIC.claseBadge,
+  RIDICAT: TOKENI_URGENTA.RIDICAT.claseBadge,
+  MEDIU: TOKENI_URGENTA.MEDIU.claseBadge,
+  SCAZUT: TOKENI_URGENTA.SCAZUT.claseBadge,
 };
 
 export const CULORI_NIVEL_HEX: Record<NivelUrgenta, string> = {
-  CRITIC: '#dc2626',
-  RIDICAT: '#ea580c',
-  MEDIU: '#d97706',
-  SCAZUT: '#0284c7',
+  CRITIC: TOKENI_URGENTA.CRITIC.markerHex,
+  RIDICAT: TOKENI_URGENTA.RIDICAT.markerHex,
+  MEDIU: TOKENI_URGENTA.MEDIU.markerHex,
+  SCAZUT: TOKENI_URGENTA.SCAZUT.markerHex,
 };
+
+export const PALETA_BRAND = {
+  bleumarinProfund: '#0f172a',
+  portocaliuButon: '#c2410c',
+  portocaliuReflectorizant: '#ea580c',
+  rosuUrgenta112: '#b91c1c',
+  alb: '#ffffff',
+} as const;
 
 export const ETICHETE_STATUS_CERERE: Record<StatusCerere, string> = {
   NOUA: 'Nouă',

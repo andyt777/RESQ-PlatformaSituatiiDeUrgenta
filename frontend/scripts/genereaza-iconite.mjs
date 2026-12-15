@@ -1,15 +1,19 @@
-// Generează iconițele PNG ale PWA din geometria lui public/icon.svg, fără dependențe externe
-// (doar node:zlib și node:fs). Rulare: `node scripts/genereaza-iconite.mjs` din frontend/.
-// - icon-<n>.png: purpose "any" (colțuri rotunjite, fundal transparent)
-// - icon-maskable-<n>.png: purpose "maskable" (fundal plin, crucea în zona sigură de 80%)
-// - apple-touch-icon.png: 180x180, fundal plin (iOS rotunjește singur colțurile)
+// Generează iconițele PNG ale PWA din geometria lui public/icon.svg (capul lui Grivei într-un
+// pin de locație portocaliu reflectorizant pe fundal bleumarin profund — fără crucea roșie),
+// fără dependențe externe (doar node:zlib și node:fs).
+// Rulare: `node scripts/genereaza-iconite.mjs` din frontend/.
 import { deflateSync } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-const ROSU = [0xb9, 0x1c, 0x1c];
-const ALB = [0xff, 0xff, 0xff];
+const BLEUMARIN = [0x0f, 0x17, 0x2a];      // #0f172a
+const PORTOCALIU = [0xea, 0x58, 0x0c];     // #ea580c
+const PORTOCALIU_CALD = [0xfd, 0xba, 0x74]; // #fdba74
+const CREM = [0xff, 0xf7, 0xed];           // #fff7ed
+const ALB_RECE = [0xf8, 0xfa, 0xfc];       // #f8fafc
+const REFLECTOR = [0xfd, 0xe6, 0x8a];      // #fde68a
+
 const DIR_PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
 const TABEL_CRC = new Uint32Array(256).map((_, n) => {
@@ -37,11 +41,11 @@ function png(latime, inaltime, rgba) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(latime, 0);
   ihdr.writeUInt32BE(inaltime, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
+  ihdr[8] = 8;
+  ihdr[9] = 6;
   const brut = Buffer.alloc((latime * 4 + 1) * inaltime);
   for (let y = 0; y < inaltime; y++) {
-    brut[y * (latime * 4 + 1)] = 0; // filtru None
+    brut[y * (latime * 4 + 1)] = 0;
     rgba.copy(brut, y * (latime * 4 + 1) + 1, y * latime * 4, (y + 1) * latime * 4);
   }
   return Buffer.concat([
@@ -52,7 +56,6 @@ function png(latime, inaltime, rgba) {
   ]);
 }
 
-/** true dacă punctul (x, y) e în dreptunghiul rotunjit (coordonate în spațiul 128x128 al SVG-ului). */
 function inDreptunghiRotunjit(x, y, rx0, ry0, w, h, r) {
   if (x < rx0 || x > rx0 + w || y < ry0 || y > ry0 + h) return false;
   const cx = Math.min(Math.max(x, rx0 + r), rx0 + w - r);
@@ -60,47 +63,133 @@ function inDreptunghiRotunjit(x, y, rx0, ry0, w, h, r) {
   return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
 }
 
-function deseneaza(dimensiune, { fundalPlin, scalaCruce }) {
+function inElipsa(x, y, cx, cy, rx, ry) {
+  return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+}
+
+function semnTriunghi(px, py, ax, ay, bx, by) {
+  return (px - bx) * (ay - by) - (ax - bx) * (py - by);
+}
+
+function inTriunghi(px, py, ax, ay, bx, by, cx, cy) {
+  const d1 = semnTriunghi(px, py, ax, ay, bx, by);
+  const d2 = semnTriunghi(px, py, bx, by, cx, cy);
+  const d3 = semnTriunghi(px, py, cx, cy, ax, ay);
+  const areNeg = d1 < 0 || d2 < 0 || d3 < 0;
+  const arePoz = d1 > 0 || d2 > 0 || d3 > 0;
+  return !(areNeg && arePoz);
+}
+
+/** Pin de locație centrat la (64, 53) cu vârful la (64, 111). */
+function inPinLocatie(x, y) {
+  if (inElipsa(x, y, 64, 53, 37.5, 37.5)) return true;
+  return inTriunghi(x, y, 30.5, 69.5, 97.5, 69.5, 64, 111.5);
+}
+
+/** Returnează culoarea RGB a unui eșantion în spațiul 128x128 (sau null în afara fundalului). */
+function culoareEsantion(x, y, fundalPlin, scalaEmblema) {
+  const inFundal = fundalPlin || inDreptunghiRotunjit(x, y, 0, 0, 128, 128, 28);
+  if (!inFundal) return null;
+
+  const ux = 64 + (x - 64) / scalaEmblema;
+  const uy = 64 + (y - 64) / scalaEmblema;
+
+  if (!inPinLocatie(ux, uy)) {
+    return BLEUMARIN;
+  }
+
+  let culoare = PORTOCALIU;
+
+  // Dungă reflectorizantă pe conul pinului
+  if (uy >= 84.5 && uy <= 90.5 && Math.abs(ux - 64) <= 17) {
+    culoare = REFLECTOR;
+  }
+
+  // Fereastra circulară a pinului
+  if (inElipsa(ux, uy, 64, 53, 26, 26)) {
+    culoare = CREM;
+  }
+
+  // Urechile ciulite ale lui Grivei (stânga și dreapta)
+  if (
+    inTriunghi(ux, uy, 43, 43, 47, 23, 58, 36) ||
+    inTriunghi(ux, uy, 85, 43, 81, 23, 70, 36)
+  ) {
+    culoare = BLEUMARIN;
+  }
+  if (
+    inTriunghi(ux, uy, 46.5, 40.5, 48.8, 28, 55.5, 36.2) ||
+    inTriunghi(ux, uy, 81.5, 40.5, 79.2, 28, 72.5, 36.2)
+  ) {
+    culoare = PORTOCALIU_CALD;
+  }
+
+  // Contur și cap Grivei
+  if (inElipsa(ux, uy, 64, 55, 20.2, 18.2)) {
+    culoare = BLEUMARIN;
+  }
+  if (inElipsa(ux, uy, 64, 55, 17.8, 15.8)) {
+    culoare = ALB_RECE;
+    if (uy < 48.5 && inElipsa(ux, uy, 64, 43.5, 13, 6)) {
+      culoare = PORTOCALIU_CALD;
+    }
+  }
+
+  // Botul și trufa
+  if (inElipsa(ux, uy, 64, 61.5, 8.5, 6.2)) {
+    culoare = PORTOCALIU_CALD;
+  }
+  if (inElipsa(ux, uy, 64, 59.2, 3.8, 2.6)) {
+    culoare = BLEUMARIN;
+  }
+
+  // Ochii atenți
+  if (inElipsa(ux, uy, 56.5, 53, 2.8, 2.8) || inElipsa(ux, uy, 71.5, 53, 2.8, 2.8)) {
+    culoare = BLEUMARIN;
+  }
+
+  return culoare;
+}
+
+function deseneaza(dimensiune, { fundalPlin, scalaEmblema }) {
   const rgba = Buffer.alloc(dimensiune * dimensiune * 4);
   const SS = 4; // supersampling 4x4 pentru margini netede
   for (let py = 0; py < dimensiune; py++) {
     for (let px = 0; px < dimensiune; px++) {
-      let acoperireFundal = 0;
-      let acoperireCruce = 0;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let acoperite = 0;
       for (let sy = 0; sy < SS; sy++) {
         for (let sx = 0; sx < SS; sx++) {
           const x = ((px + (sx + 0.5) / SS) / dimensiune) * 128;
           const y = ((py + (sy + 0.5) / SS) / dimensiune) * 128;
-          const inFundal = fundalPlin || inDreptunghiRotunjit(x, y, 0, 0, 128, 128, 28);
-          if (!inFundal) continue;
-          acoperireFundal++;
-          // Crucea din SVG, scalată în jurul centrului (64, 64)
-          const ux = 64 + (x - 64) / scalaCruce;
-          const uy = 64 + (y - 64) / scalaCruce;
-          if (inDreptunghiRotunjit(ux, uy, 52, 24, 24, 80, 6) || inDreptunghiRotunjit(ux, uy, 24, 52, 80, 24, 6)) {
-            acoperireCruce++;
-          }
+          const c = culoareEsantion(x, y, fundalPlin, scalaEmblema);
+          if (!c) continue;
+          acoperite++;
+          r += c[0];
+          g += c[1];
+          b += c[2];
         }
       }
-      const total = SS * SS;
-      const alfa = acoperireFundal / total;
-      const amestec = acoperireFundal ? acoperireCruce / acoperireFundal : 0;
       const i = (py * dimensiune + px) * 4;
-      for (let c = 0; c < 3; c++) {
-        rgba[i + c] = Math.round(ROSU[c] * (1 - amestec) + ALB[c] * amestec);
+      if (acoperite > 0) {
+        rgba[i] = Math.round(r / acoperite);
+        rgba[i + 1] = Math.round(g / acoperite);
+        rgba[i + 2] = Math.round(b / acoperite);
+        rgba[i + 3] = Math.round((acoperite / (SS * SS)) * 255);
       }
-      rgba[i + 3] = Math.round(alfa * 255);
     }
   }
   return png(dimensiune, dimensiune, rgba);
 }
 
 const iesiri = [
-  ['icon-192.png', 192, { fundalPlin: false, scalaCruce: 1 }],
-  ['icon-512.png', 512, { fundalPlin: false, scalaCruce: 1 }],
-  ['icon-maskable-192.png', 192, { fundalPlin: true, scalaCruce: 0.8 }],
-  ['icon-maskable-512.png', 512, { fundalPlin: true, scalaCruce: 0.8 }],
-  ['apple-touch-icon.png', 180, { fundalPlin: true, scalaCruce: 0.85 }],
+  ['icon-192.png', 192, { fundalPlin: false, scalaEmblema: 1 }],
+  ['icon-512.png', 512, { fundalPlin: false, scalaEmblema: 1 }],
+  ['icon-maskable-192.png', 192, { fundalPlin: true, scalaEmblema: 0.78 }],
+  ['icon-maskable-512.png', 512, { fundalPlin: true, scalaEmblema: 0.78 }],
+  ['apple-touch-icon.png', 180, { fundalPlin: true, scalaEmblema: 0.86 }],
 ];
 
 for (const [nume, dimensiune, optiuni] of iesiri) {

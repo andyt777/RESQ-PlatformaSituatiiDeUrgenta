@@ -3,6 +3,7 @@ import { getMisiunileMele, getProfilVoluntar, schimbaDisponibilitate } from '../
 import { esteEroareDeRetea, extrageMesajEroare } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { BadgeStatusMisiune, BadgeUrgenta } from '../components/Badge';
+import { Grivei } from '../components/Grivei';
 import {
   citesteMisiuniCache,
   citesteProfilCache,
@@ -275,8 +276,8 @@ export function VoluntarPage() {
         </div>
       )}
       {eroare && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {eroare}
+        <div role="alert">
+          <Grivei ipostaza="calm" ton="calm" compact dimensiune="mic" titlu="Atenție" mesaj={eroare} />
         </div>
       )}
       {sync.eroareSync && (
@@ -333,13 +334,19 @@ export function VoluntarPage() {
       )}
 
       {incarca ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Se încarcă misiunile...
-        </div>
+        <Grivei
+          ipostaza="alearga"
+          ton="calm"
+          titlu="Se încarcă misiunile tale"
+          mesaj="Verificăm misiunile alocate de coordonator și starea cozii locale..."
+        />
       ) : misiuniAfisate.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Nu ai nicio misiune alocată în acest moment.
-        </div>
+        <Grivei
+          ipostaza="multumit"
+          ton="calm"
+          titlu="Nu ai nicio misiune alocată în acest moment"
+          mesaj="Grivei e atent la dispecerat. Rămâi marcat disponibil pentru a primi următoarea intervenție din județ."
+        />
       ) : (
         <div className="space-y-4">
           {misiuniAfisate.map((m) => {

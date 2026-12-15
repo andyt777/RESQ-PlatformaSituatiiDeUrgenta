@@ -253,7 +253,7 @@ public class DuplicatService {
                 .filter(c -> c.getId().equals(reprezentativaId))
                 .findFirst()
                 .orElseThrow(() -> new TranzitieInvalidaException("Cererea aleasă nu face parte din acest grup."));
-        if (grup.getCereri().stream().anyMatch(c -> c.getStatus() != StatusCerere.NOUA)) {
+        if (grup.getCereri().stream().anyMatch(c -> !c.getStatus().poateTreceIn(StatusCerere.DUPLICAT))) {
             throw new TranzitieInvalidaException("Doar cererile NOUA pot fi unite (una a fost deja alocată sau rezolvată).");
         }
         grup.getCereri().stream()

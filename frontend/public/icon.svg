@@ -1,5 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#b91c1c"/>
-  <rect x="52" y="24" width="24" height="80" rx="6" fill="#ffffff"/>
-  <rect x="24" y="52" width="80" height="24" rx="6" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="ResQ — Grivei în pin de locație">
+  <!-- Fundal bleumarin profund -->
+  <rect width="128" height="128" rx="28" fill="#0f172a"/>
+  <!-- Pin de locație portocaliu reflectorizant -->
+  <path d="M64 16c-21 0-38 16.8-38 37.6 0 24.4 31.2 52.8 35.8 56.9a3.3 3.3 0 0 0 4.4 0C70.8 106.4 102 78 102 53.6 102 32.8 85 16 64 16Z" fill="#ea580c"/>
+  <!-- Dungă reflectorizantă discretă pe baza pinului -->
+  <path d="M47 84.5h34l-5.2 6H52.2l-5.2-6Z" fill="#fde68a" opacity="0.9"/>
+  <!-- Medalion interior deschis -->
+  <circle cx="64" cy="53" r="26" fill="#fff7ed"/>
+  <!-- Urechile ciulite ale lui Grivei -->
+  <polygon points="43,43 47,23 58,36" fill="#0f172a"/>
+  <polygon points="46.5,40.5 48.8,28 55.5,36.2" fill="#fdba74"/>
+  <polygon points="85,43 81,23 70,36" fill="#0f172a"/>
+  <polygon points="81.5,40.5 79.2,28 72.5,36.2" fill="#fdba74"/>
+  <!-- Capul lui Grivei -->
+  <ellipse cx="64" cy="55" rx="19" ry="17" fill="#f8fafc" stroke="#0f172a" stroke-width="2.5"/>
+  <!-- Pata caldă pe frunte -->
+  <path d="M51 44c4-5 22-5 26 0-3 4-7 5-13 5s-10-1-13-5Z" fill="#fb923c"/>
+  <!-- Ochii atenți -->
+  <circle cx="56.5" cy="53" r="2.7" fill="#0f172a"/>
+  <circle cx="71.5" cy="53" r="2.7" fill="#0f172a"/>
+  <circle cx="57.3" cy="52.2" r="0.9" fill="#ffffff"/>
+  <circle cx="72.3" cy="52.2" r="0.9" fill="#ffffff"/>
+  <!-- Botul și trufa -->
+  <ellipse cx="64" cy="61.5" rx="8.5" ry="6.2" fill="#fed7aa"/>
+  <ellipse cx="64" cy="59.2" rx="3.8" ry="2.6" fill="#0f172a"/>
+  <path d="M64 61.8v2.6M60.2 64.2c1.4 1.6 6.2 1.6 7.6 0" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" fill="none"/>
 </svg>

@@ -3,6 +3,7 @@ import { AlerteProvider } from './alerte/AlerteContext';
 import { AuthProvider, RutaProtejata, rutaAcasaPentruRol, useAuth } from './auth/AuthContext';
 import { ActualizareAplicatie } from './components/ActualizareAplicatie';
 import { Layout } from './components/Layout';
+import { TemaProvider } from './tema/TemaContext';
 import { AdaposturiPage } from './pages/AdaposturiPage';
 import { AdminPage } from './pages/AdminPage';
 import { AlocarePage } from './pages/AlocarePage';
@@ -27,8 +28,9 @@ function RedirectAcasa() {
 export function App() {
   return (
     <AuthProvider>
-      <AlerteProvider>
-        <Layout>
+      <TemaProvider>
+        <AlerteProvider>
+          <Layout>
           <Routes>
             <Route path="/" element={<RedirectAcasa />} />
             <Route path="/cerere" element={<CererePublicaPage />} />
@@ -125,9 +127,10 @@ export function App() {
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </Layout>
-        <ActualizareAplicatie />
-      </AlerteProvider>
+          </Layout>
+          <ActualizareAplicatie />
+        </AlerteProvider>
+      </TemaProvider>
     </AuthProvider>
   );
 }

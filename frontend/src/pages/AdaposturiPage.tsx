@@ -11,6 +11,7 @@ import { extrageMesajEroare } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { HartaLeaflet } from '../components/HartaLeaflet';
 import { EtichetaSugestieAi, Paginare } from '../components/Badge';
+import { Grivei } from '../components/Grivei';
 import type { AdapostDto, AdapostRequest, JudetDto, StocDto } from '../types/api';
 import { CENTRU_ROMANIA, COORDONATE_JUDETE, formateazaData } from '../utils/format';
 
@@ -179,7 +180,7 @@ export function AdaposturiPage() {
         <button
           type="button"
           onClick={deschideNou}
-          className="rounded-xl bg-red-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-800"
+          className="rounded-xl bg-orange-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-800"
         >
           + Adaugă adăpost
         </button>
@@ -315,7 +316,7 @@ export function AdaposturiPage() {
             <button
               type="submit"
               disabled={salveaza}
-              className="rounded-xl bg-red-700 px-5 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+              className="rounded-xl bg-orange-700 px-5 py-2 text-sm font-semibold text-white hover:bg-orange-800 disabled:opacity-50"
             >
               {salveaza ? 'Se salvează...' : 'Salvează'}
             </button>
@@ -352,12 +353,22 @@ export function AdaposturiPage() {
       {/* Lista adăposturi */}
       <div className="grid gap-4 md:grid-cols-2">
         {incarca ? (
-          <div className="col-span-full rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-            Se încarcă adăposturile...
+          <div className="col-span-full">
+            <Grivei
+              ipostaza="alearga"
+              ton="jucaus"
+              titlu="Se încarcă adăposturile"
+              mesaj="Grivei verifică gradul de ocupare și stocurile disponibile din adăposturi..."
+            />
           </div>
         ) : randuri.length === 0 ? (
-          <div className="col-span-full rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-            Nu există adăposturi pentru filtrul selectat.
+          <div className="col-span-full">
+            <Grivei
+              ipostaza="adulmeca"
+              ton="jucaus"
+              titlu="Niciun adăpost găsit"
+              mesaj="Nu există adăposturi care să corespundă căutării sau județului selectat."
+            />
           </div>
         ) : (
           randuri.map((a) => {
@@ -367,7 +378,7 @@ export function AdaposturiPage() {
               <div
                 key={a.id}
                 className={`rounded-2xl border bg-white p-5 shadow-sm transition ${
-                  activ ? 'border-red-500 ring-1 ring-red-500' : 'border-slate-200'
+                  activ ? 'border-orange-500 ring-1 ring-orange-500' : 'border-slate-200'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -445,7 +456,15 @@ export function AdaposturiPage() {
           </div>
 
           {incarcaStocuri ? (
-            <p className="py-6 text-center text-sm text-slate-500">Se încarcă stocurile...</p>
+            <div className="mt-3">
+              <Grivei
+                ipostaza="alearga"
+                ton="jucaus"
+                compact
+                dimensiune="mic"
+                mesaj="Se încarcă stocurile și prognoza în zile pentru acest adăpost..."
+              />
+            </div>
           ) : (
             <div className="mt-3 overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 text-left text-sm">

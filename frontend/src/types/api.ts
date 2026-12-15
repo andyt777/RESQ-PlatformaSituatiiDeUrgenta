@@ -26,7 +26,9 @@ export type TipActiune =
   | 'DEBLOCARE_MISIUNE'
   | 'CREARE_ADAPOST'
   | 'EDITARE_ADAPOST'
-  | 'ADMINISTRARE_UTILIZATOR';
+  | 'ADMINISTRARE_UTILIZATOR'
+  | 'DECONECTARE'
+  | 'REANTRENARE_ML';
 
 export interface EroareDto {
   eroare: string;

@@ -11,13 +11,13 @@ export default defineConfig({
       // 'prompt': versiunea nouă se activează doar când utilizatorul acceptă (banner în
       // ActualizareAplicatie), ca pagina să nu se reîncarce cât timp un voluntar tastează un cod.
       registerType: 'prompt',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['icon.svg', 'apple-touch-icon.png', 'fonts/*.woff2'],
       manifest: {
         name: 'ResQ — Coordonare Situații de Urgență',
         short_name: 'ResQ',
         description: 'Platformă pentru coordonarea resurselor, adăposturilor și voluntarilor în situații de urgență.',
-        theme_color: '#b91c1c',
-        background_color: '#f8fafc',
+        theme_color: '#0f172a',
+        background_color: '#0f172a',
         display: 'standalone',
         start_url: '/voluntar',
         // Intrări separate pentru 'any' și 'maskable': o iconiță cu colțuri rotunjite tăiată ca

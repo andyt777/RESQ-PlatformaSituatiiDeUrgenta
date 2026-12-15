@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { creeazaCerere, getCaptcha, getJudete, getResurse } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { HartaLeaflet } from '../components/HartaLeaflet';
+import { Grivei } from '../components/Grivei';
 import type {
   CaptchaDto,
   CerereCreataDto,
@@ -243,22 +244,32 @@ export function CererePublicaPage() {
             </button>
           </div>
 
-          <div className="rounded-xl border-2 border-red-300 bg-red-50 p-4">
-            <div className="text-xs font-semibold uppercase tracking-wide text-red-700">
+          <div className="rounded-xl border-2 border-orange-400 bg-orange-50 p-4">
+            <div className="text-xs font-semibold uppercase tracking-wide text-orange-900">
               Cod de confirmare livrare (unic)
             </div>
-            <div className="mt-1 font-mono text-3xl font-extrabold tracking-widest text-red-900">
+            <div className="mt-1 font-mono text-3xl font-extrabold tracking-widest text-slate-900">
               {rezultat.codConfirmare}
             </div>
-            <p className="mt-2 text-xs font-medium text-red-800">{rezultat.explicatieConfirmare}</p>
+            <p className="mt-2 text-xs font-medium text-orange-950">{rezultat.explicatieConfirmare}</p>
             <button
               type="button"
               onClick={() => void copiaza(rezultat.codConfirmare, 'confirmare')}
-              className="mt-3 rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
+              className="mt-3 rounded-lg bg-orange-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-800"
             >
               {copiat === 'confirmare' ? 'Copiat!' : 'Copiază codul'}
             </button>
           </div>
+        </div>
+
+        <div className="mt-4">
+          <Grivei
+            ipostaza="calm"
+            ton="calm"
+            compact
+            dimensiune="mic"
+            mesaj="Echipa din județ vede deja solicitarea ta. Oferă codul de 6 cifre voluntarului doar în momentul în care primești ajutoarele."
+          />
         </div>
 
         {rezultat.timpEstimatMinute !== null && (
@@ -295,6 +306,26 @@ export function CererePublicaPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
+      {/* Banner 112 vizibil din Pasul 1 — roșul este rezervat strict pericolului imediat / CRITIC */}
+      <div
+        role="region"
+        aria-label="Apel de urgență 112"
+        className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-red-600 bg-red-50 px-4 py-3.5"
+      >
+        <div className="text-sm text-red-950">
+          <strong className="font-bold">Dacă ești în pericol imediat, sună întâi la 112.</strong>{' '}
+          <span className="text-red-900">
+            ResQ coordonează apă, alimente, adăpost și voluntari în sprijinul autorităților.
+          </span>
+        </div>
+        <a
+          href="tel:112"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-red-700 px-4 py-2 text-xs font-extrabold uppercase tracking-wide text-white hover:bg-red-800"
+        >
+          Sună la 112
+        </a>
+      </div>
+
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Solicită ajutor de urgență</h1>
         <p className="mt-1 text-sm text-slate-600">
@@ -313,7 +344,7 @@ export function CererePublicaPage() {
               key={eticheta}
               className={`rounded-xl border px-3 py-2 text-center text-xs font-semibold ${
                 activ
-                  ? 'border-red-600 bg-red-50 text-red-800'
+                  ? 'border-orange-600 bg-orange-50 text-orange-900'
                   : gata
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
                     : 'border-slate-200 bg-white text-slate-500'
@@ -326,15 +357,18 @@ export function CererePublicaPage() {
       </ol>
 
       {eroare && (
-        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {eroare}
+        <div role="alert" className="mb-4">
+          <Grivei ipostaza="calm" ton="calm" compact dimensiune="mic" titlu="Verifică datele introduse" mesaj={eroare} />
         </div>
       )}
 
       {incarca ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Se încarcă formularul...
-        </div>
+        <Grivei
+          ipostaza="calm"
+          ton="calm"
+          titlu="Se pregătește formularul de ajutor"
+          mesaj="Încărcăm lista județelor și resursele disponibile. Rămâi pe pagină câteva momente."
+        />
       ) : (
         <form onSubmit={handleSubmit} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           {/* Câmp capcană (honeypot) ascuns pentru utilizatori */}
@@ -360,7 +394,7 @@ export function CererePublicaPage() {
                   id="judet"
                   value={judetCod}
                   onChange={(e) => schimbaJudet(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm focus:border-red-500 focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm focus:border-orange-600 focus:outline-none"
                 >
                   {judete.map((j) => (
                     <option key={j.id} value={j.cod}>
@@ -380,7 +414,9 @@ export function CererePublicaPage() {
                       onClick={() => setNivelUrgenta(n.valoare)}
                       className={`rounded-xl border p-3 text-left transition ${
                         nivelUrgenta === n.valoare
-                          ? 'border-red-600 bg-red-50 ring-1 ring-red-600'
+                          ? n.valoare === 'CRITIC'
+                            ? 'border-red-600 bg-red-50 ring-1 ring-red-600'
+                            : 'border-orange-600 bg-orange-50 ring-1 ring-orange-600'
                           : 'border-slate-200 hover:bg-slate-50'
                       }`}
                     >
@@ -401,7 +437,7 @@ export function CererePublicaPage() {
                   value={descriere}
                   onChange={(e) => setDescriere(e.target.value)}
                   placeholder="Ex.: Apa a intrat în curte, 3 persoane blocate în casă, avem nevoie de apă potabilă și alimente."
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-red-500 focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-orange-600 focus:outline-none"
                 />
               </div>
             </div>
@@ -419,7 +455,7 @@ export function CererePublicaPage() {
                   value={adresa}
                   onChange={(e) => setAdresa(e.target.value)}
                   placeholder="Ex.: Str. Principală nr. 45, sat Pechea"
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-red-500 focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-orange-600 focus:outline-none"
                 />
               </div>
 
@@ -501,7 +537,7 @@ export function CererePublicaPage() {
                     type="checkbox"
                     checked={areVulnerabili}
                     onChange={(e) => setAreVulnerabili(e.target.checked)}
-                    className="h-4 w-4 accent-red-600"
+                    className="h-4 w-4 accent-orange-700"
                   />
                   <span>Copii / vârstnici / vulnerabili</span>
                 </label>
@@ -510,7 +546,7 @@ export function CererePublicaPage() {
                     type="checkbox"
                     checked={areRaniti}
                     onChange={(e) => setAreRaniti(e.target.checked)}
-                    className="h-4 w-4 accent-red-600"
+                    className="h-4 w-4 accent-orange-700"
                   />
                   <span>Există persoane rănite</span>
                 </label>
@@ -528,7 +564,7 @@ export function CererePublicaPage() {
                             type="checkbox"
                             checked={selectata}
                             onChange={() => toggleResursa(r.id)}
-                            className="h-4 w-4 accent-red-600"
+                            className="h-4 w-4 accent-orange-700"
                           />
                           <div>
                             <div className="font-medium text-slate-900">{r.nume}</div>
@@ -598,7 +634,7 @@ export function CererePublicaPage() {
                 <div className="rounded-xl border border-slate-200 p-4">
                   <div className="flex items-center justify-between">
                     <label className="text-sm font-semibold text-slate-800" htmlFor="captchaRaspuns">
-                      Verificare anti-abuz: <span className="font-mono text-base text-red-700">{captcha.intrebare}</span>
+                      Verificare anti-abuz: <span className="font-mono text-base text-orange-800">{captcha.intrebare}</span>
                     </label>
                     <button
                       type="button"
@@ -646,7 +682,7 @@ export function CererePublicaPage() {
               <button
                 type="submit"
                 disabled={trimite}
-                className="rounded-xl bg-red-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                className="rounded-xl bg-orange-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-orange-800 disabled:opacity-50"
               >
                 {trimite ? 'Se trimite...' : 'Trimite cererea de ajutor'}
               </button>

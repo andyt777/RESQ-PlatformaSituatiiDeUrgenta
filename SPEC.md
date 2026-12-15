@@ -40,13 +40,13 @@ Containere: `db` (PostgreSQL 16), `backend` (port 8080), `ml` (port 8000), `fron
 
 | Zonă | Tehnologie |
 |---|---|
-| Backend | Java 21, Spring Boot 3, Spring Web, Spring Data JPA + Hibernate, Spring Security + JWT, Jakarta Bean Validation, Maven, springdoc-openapi (Swagger) |
-| Bază de date | PostgreSQL (rulare), H2 (teste), Flyway (migrări) |
-| Frontend | React + TypeScript, Vite, React Router, Axios, Tailwind CSS, Leaflet + OpenStreetMap, Recharts, vite-plugin-pwa, idb (IndexedDB) |
+| Backend | Java 21, Spring Boot 3, Spring Web, Spring AOP, Spring Data JPA + Hibernate, Spring Security + JWT, Jakarta Bean Validation, Maven, springdoc-openapi (Swagger) |
+| Bază de date | PostgreSQL 16 (rulare și Testcontainers), H2 (teste rapide), Flyway (migrări) |
+| Frontend | React + TypeScript, Vite, React Router, Axios, Tailwind CSS, font local Atkinson Hyperlegible, Leaflet + OpenStreetMap, Recharts, vite-plugin-pwa, idb (IndexedDB) |
 | ML | Python, FastAPI, scikit-learn, pandas, numpy, joblib |
 | Simulator | Python, requests |
-| Testare | JUnit 5, Mockito, MockMvc (backend); Vitest + fake-indexeddb (frontend, logica offline); pytest (ML); Postman (manual) |
-| Unelte | Git + GitHub, GitHub Actions (CI), Docker + Docker Compose |
+| Testare | JUnit 5 (inclusiv teste parametrizate), Mockito, MockMvc, Testcontainers (PostgreSQL 16), ArchUnit (backend); Vitest + fake-indexeddb (frontend); pytest (ML); Postman (manual) |
+| Unelte | Git + GitHub, GitHub Actions (CI, CodeQL, Dependabot), Docker + Docker Compose |
 
 ## 5. Roluri
 
@@ -72,6 +72,7 @@ Cetățeanul nu este un rol în enum-ul `Rol`, pentru că nu are cont. Acceseaz�
 - `exception`: excepțiile proprii și handler-ul global.
 - `security`: configurarea Spring Security, filtrul JWT, utilitarul JWT.
 - `ml`: clientul HTTP către serviciul ML și DTO-urile lui.
+- `audit`: adnotarea proprie `@Auditat` și aspectul AOP `AuditAspect` pentru înregistrarea declarativă în `JurnalAudit`.
 - `config`: constante, încărcarea datelor inițiale.
 
 Controllerele nu expun niciodată entități direct, doar DTO-uri.
@@ -494,11 +495,13 @@ python simulator/ruleaza.py --scenariu inundatie --judet GL --durata 10 --rata 6
 |---|---|
 | Încapsulare | atribute private, getteri și setteri expliciți; `parolaCriptata` fără getter public |
 | Moștenire | `Apa`, `Aliment`, `Medicament`, `ArticolIgiena` extind `Resursa` |
-| Clasă abstractă | `Resursa`, cu `estePerisabila()` abstractă |
+| Clasă abstractă și `sealed` (Java 21) | `Resursa` (`sealed ... permits Apa, Aliment, Medicament, ArticolIgiena`), cu `estePerisabila()` abstractă și pattern matching exhaustiv în `switch` fără `default` |
 | Interfețe | `Alocabil` (implementată de `Resursa` și `Voluntar`), `Raportabil` (entitățile din rapoarte), repository-urile |
 | Polimorfism | `StocService` tratează orice `Resursa` la fel; subclasele suprascriu reguli (`@Override`), de exemplu perisabilitatea și pragul implicit |
 | Supraîncărcare | mai mulți constructori pentru `CerereAjutor` și `Adapost` |
-| Enumerări | toate din 6.2, unele cu câmpuri și metode (`NivelUrgenta.pondere`) |
+| Enumerări și pattern State | toate din 6.2, cu câmpuri și automate de tranziții (`NivelUrgenta.pondere`, `StatusCerere.poateTreceIn`, `StatusMisiune.poateTreceIn`) |
+| `record` și serializare | DTO-uri imutabile (`CaptchaDto`, `EroareDto`, `NivelRequest`, `DisponibilitateRequest`, `AlocareRequest`, `ResursaDto`) ca `record ... implements Serializable`, transformate în JSON |
+| Adnotare proprie și AOP | `@Auditat` (`RetentionPolicy.RUNTIME`) și `AuditAspect` (`@AfterReturning`) în aceeași tranzacție cu operația auditată |
 | Colecții | `PriorityQueue` pentru coadă, `HashMap` pentru stocurile pe județe în rapoarte, `ConcurrentHashMap` și `Deque` în `RateLimiter`, `List` pentru voluntari și misiuni, `Set` pentru abilități |
 | Iterator | eliminarea cererilor rezolvate din coadă în timpul parcurgerii, cu `Iterator.remove()` |
 | Excepții proprii | cele din 6.10 |

@@ -4,6 +4,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ro.upb.resq.audit.Auditat;
 import ro.upb.resq.config.Validari;
 import ro.upb.resq.model.dto.LoginDto;
 import ro.upb.resq.model.entity.Utilizator;
@@ -26,18 +27,16 @@ public class AuthService {
     private final JwtUtil jwtUtil;
     private final Clock clock;
     private final UtilizatorCurent utilizatorCurent;
-    private final AuditService audit;
     /** Hash fals: când emailul nu există, tot rulăm o verificare BCrypt, ca timpul să fie la fel. */
     private final String hashFals;
 
     public AuthService(UtilizatorRepository utilizatori, PasswordEncoder encoder, JwtUtil jwtUtil, Clock clock,
-                       UtilizatorCurent utilizatorCurent, AuditService audit) {
+                       UtilizatorCurent utilizatorCurent) {
         this.utilizatori = utilizatori;
         this.encoder = encoder;
         this.jwtUtil = jwtUtil;
         this.clock = clock;
         this.utilizatorCurent = utilizatorCurent;
-        this.audit = audit;
         this.hashFals = encoder.encode("parola-inexistenta-pentru-egalizarea-timpului");
     }
 
@@ -68,9 +67,9 @@ public class AuthService {
      * (inclusiv cele de pe alte dispozitive) devin invalide imediat (JwtFiltru compară versiunea).
      */
     @Transactional
+    @Auditat(actiune = TipActiune.DECONECTARE, entitate = "Utilizator", tintaUtilizatorCurent = true)
     public void logout() {
         Utilizator utilizator = utilizatorCurent.obtine();
         utilizator.invalideazaTokenurile();
-        audit.inregistreaza(TipActiune.DECONECTARE, "Utilizator", utilizator.getId(), AuditService.detalii());
     }
 }

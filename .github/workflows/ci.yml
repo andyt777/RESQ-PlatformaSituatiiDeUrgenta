@@ -23,7 +23,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Build, teste si migrari Flyway pe H2
+      - name: Build, teste (H2, Testcontainers PostgreSQL 16, ArchUnit) si migrari Flyway
         run: mvn -B verify
 
   frontend:
@@ -46,6 +46,11 @@ jobs:
         run: npm test
       - name: Build productie (TypeScript + Vite + PWA)
         run: npm run build
+      - name: Validare configuratie nginx (nginx -t)
+        run: >-
+          docker run --rm --add-host backend:127.0.0.1
+          -v "${{ github.workspace }}/frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro"
+          nginx:1.27-alpine nginx -t
 
   ml:
     runs-on: ubuntu-latest

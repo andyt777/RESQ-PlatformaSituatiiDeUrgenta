@@ -238,7 +238,7 @@ public class AlocareService {
     // ---------------------------------------------------------------- utilitare
 
     private static void verificaNoua(CerereAjutor cerere) {
-        if (cerere.getStatus() != StatusCerere.NOUA) {
+        if (!cerere.getStatus().poateTreceIn(StatusCerere.ALOCATA)) {
             throw new TranzitieInvalidaException("Doar cererile NOUA pot fi alocate (cererea este "
                     + cerere.getStatus() + ").");
         }

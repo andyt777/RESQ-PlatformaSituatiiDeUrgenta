@@ -72,7 +72,7 @@ public class MisiuneService {
     public MisiuneDto porneste(Long misiuneId) {
         Misiune misiune = misiuneProprie(misiuneId);
         verificaNeblocata(misiune);
-        if (misiune.getStatus() != StatusMisiune.ACTIVA) {
+        if (!misiune.getStatus().poateTreceIn(StatusMisiune.IN_LIVRARE)) {
             throw new TranzitieInvalidaException("Doar o misiune ACTIVA poate fi pornită (este " + misiune.getStatus() + ").");
         }
         misiune.setStatus(StatusMisiune.IN_LIVRARE);
@@ -90,7 +90,7 @@ public class MisiuneService {
     public MisiuneDto finalizeaza(Long misiuneId, String codConfirmare) {
         Misiune misiune = misiuneProprie(misiuneId);
         verificaNeblocata(misiune);
-        if (misiune.getStatus() != StatusMisiune.IN_LIVRARE) {
+        if (!misiune.getStatus().poateTreceIn(StatusMisiune.FINALIZATA)) {
             throw new TranzitieInvalidaException("Misiunea trebuie pornită înainte de finalizare (este "
                     + misiune.getStatus() + ").");
         }
@@ -143,7 +143,7 @@ public class MisiuneService {
     public MisiuneDto finalizeazaManual(Long misiuneId, String motiv) {
         Misiune misiune = misiuneBlocata(misiuneId);
         // Cazul „cetățeanul a pierdut codul” apare doar la livrare; o misiune nepornită nu sare peste IN_LIVRARE.
-        if (misiune.getStatus() != StatusMisiune.IN_LIVRARE) {
+        if (!misiune.getStatus().poateTreceIn(StatusMisiune.FINALIZATA)) {
             throw new TranzitieInvalidaException("Doar o misiune în livrare se poate finaliza manual (este "
                     + misiune.getStatus() + ").");
         }

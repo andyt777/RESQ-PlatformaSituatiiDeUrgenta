@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getAuditAdmin, getUtilizatoriAdmin } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { Paginare } from '../components/Badge';
+import { Grivei } from '../components/Grivei';
 import type { JurnalAuditDto, PaginaDto, TipActiune, UtilizatorDto } from '../types/api';
 import { formateazaData } from '../utils/format';
 
@@ -18,6 +19,8 @@ const ACTIUNI: TipActiune[] = [
   'CREARE_ADAPOST',
   'EDITARE_ADAPOST',
   'ADMINISTRARE_UTILIZATOR',
+  'DECONECTARE',
+  'REANTRENARE_ML',
 ];
 
 function formateazaJson(detalii: string | null): string {
@@ -136,7 +139,7 @@ export function AuditPage() {
       </div>
 
       {eroare && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>
+        <Grivei ipostaza="calm" ton="calm" compact dimensiune="mic" titlu="Eroare la citirea jurnalului" mesaj={eroare} />
       )}
 
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -153,14 +156,25 @@ export function AuditPage() {
           <tbody className="divide-y divide-slate-100">
             {incarca ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                  Se încarcă jurnalul...
+                <td colSpan={5} className="px-4 py-6">
+                  <Grivei
+                    ipostaza="alearga"
+                    ton="calm"
+                    compact
+                    mesaj="Se încarcă înregistrările din jurnalul de audit..."
+                  />
                 </td>
               </tr>
             ) : !date || date.continut.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                  Nu există intrări pentru filtrele selectate.
+                <td colSpan={5} className="px-4 py-6">
+                  <Grivei
+                    ipostaza="adulmeca"
+                    ton="calm"
+                    compact
+                    titlu="Nicio intrare în jurnal"
+                    mesaj="Nu există acțiuni auditate care să corespundă filtrelor selectate."
+                  />
                 </td>
               </tr>
             ) : (
