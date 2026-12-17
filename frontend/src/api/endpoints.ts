@@ -713,6 +713,19 @@ export const getAvertizariMeteo = (judet?: string) =>
 export const sincronizeazaAvertizariMeteo = () =>
   api.post<AvertizareMeteoDto[]>('/meteo/sincronizeaza').then((r) => r.data);
 
+// ---- Etapa 7: Verificare integritate lanț hash SHA-256 audit ----
+
+export interface RaportIntegritateAuditDto {
+  intact: boolean;
+  totalIntrari: number;
+  intrariVerificate: number;
+  primaIntrareCoruptaId: number | null;
+  mesaj: string;
+}
+
+export const verificaIntegritateAudit = () =>
+  api.get<RaportIntegritateAuditDto>('/admin/audit/verificare').then((r) => r.data);
+
 // ---- Rapoarte ----
 
 export const getRaport = (params: { judet?: string; de?: string; pana?: string; incidentId?: number | '' }) => {

@@ -33,11 +33,55 @@ public class AuditService {
         this.json = json;
     }
 
+    public record RaportIntegritateAuditDto(
+            boolean intact,
+            long totalIntrari,
+            long intrariVerificate,
+            Long primaIntrareCoruptaId,
+            String mesaj) {}
+
     /** Utilizatorul se ia din contextul de securitate; null pentru acțiuni de sistem. */
     @Transactional(propagation = Propagation.MANDATORY)
     public JurnalAudit inregistreaza(TipActiune actiune, String entitate, Long entitateId, Map<String, ?> detalii) {
+        String hashAnterior = jurnal.findTopByOrderByIdDesc()
+                .map(JurnalAudit::getHashCurent)
+                .filter(h -> h != null && !h.isBlank())
+                .orElse(JurnalAudit.HASH_GENESIS);
         return jurnal.save(new JurnalAudit(actiune, entitate, entitateId, serializeaza(detalii),
-                utilizatorCurent.obtineOptional().orElse(null)));
+                utilizatorCurent.obtineOptional().orElse(null), hashAnterior));
+    }
+
+    /**
+     * Verifică integritatea întregului lanț SHA-256 al jurnalului de audit (Etapa 7).
+     * Orice modificare sau ștergere făcută direct în baza de date rupe lanțul și este semnalată.
+     */
+    @Transactional(readOnly = true)
+    public RaportIntegritateAuditDto verificaIntegritateLant() {
+        var toate = jurnal.findAllByOrderByIdAsc();
+        String hashAsteptatAnterior = JurnalAudit.HASH_GENESIS;
+        long verificate = 0;
+        for (JurnalAudit intrare : toate) {
+            if (intrare.getHashCurent() == null) {
+                continue; // intrare legacy de dinainte de V16
+            }
+            if (!hashAsteptatAnterior.equals(intrare.getHashAnterior())) {
+                return new RaportIntegritateAuditDto(false, toate.size(), verificate, intrare.getId(),
+                        "Lanțul de audit este rupt la intrarea #" + intrare.getId()
+                                + " (hash anterior diferit de intrarea precedentă).");
+            }
+            Long userId = intrare.getUtilizator() == null ? null : intrare.getUtilizator().getId();
+            String recalculat = JurnalAudit.calculeazaHash(
+                    intrare.getHashAnterior(), intrare.getActiune(), intrare.getEntitate(),
+                    intrare.getEntitateId(), intrare.getDetalii(), intrare.getData(), userId);
+            if (!recalculat.equals(intrare.getHashCurent())) {
+                return new RaportIntegritateAuditDto(false, toate.size(), verificate, intrare.getId(),
+                        "Conținut modificat neautorizat detectat la intrarea #" + intrare.getId() + ".");
+            }
+            hashAsteptatAnterior = intrare.getHashCurent();
+            verificate++;
+        }
+        return new RaportIntegritateAuditDto(true, toate.size(), verificate, null,
+                "Lanțul SHA-256 al jurnalului de audit este intact (" + verificate + " intrări verificate).");
     }
 
     /**

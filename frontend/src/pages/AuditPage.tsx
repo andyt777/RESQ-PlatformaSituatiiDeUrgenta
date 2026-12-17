@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getAuditAdmin, getUtilizatoriAdmin } from '../api/endpoints';
+import { getAuditAdmin, getUtilizatoriAdmin, verificaIntegritateAudit, type RaportIntegritateAuditDto } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { Paginare } from '../components/Badge';
 import { Grivei } from '../components/Grivei';
@@ -48,6 +48,20 @@ export function AuditPage() {
   const [expandatId, setExpandatId] = useState<number | null>(null);
   const [incarca, setIncarca] = useState(true);
   const [eroare, setEroare] = useState<string | null>(null);
+  const [raportLant, setRaportLant] = useState<RaportIntegritateAuditDto | null>(null);
+  const [verificaLantInCurs, setVerificaLantInCurs] = useState(false);
+
+  const handleVerificaLant = async () => {
+    setVerificaLantInCurs(true);
+    setEroare(null);
+    try {
+      setRaportLant(await verificaIntegritateAudit());
+    } catch (err) {
+      setEroare(extrageMesajEroare(err));
+    } finally {
+      setVerificaLantInCurs(false);
+    }
+  };
 
   useEffect(() => {
     void getUtilizatoriAdmin().then(setUtilizatori).catch(() => {});
@@ -79,12 +93,34 @@ export function AuditPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Jurnal de audit</h1>
-        <p className="text-sm text-slate-600">
-          Evidență imuabilă a tuturor acțiunilor critice din platformă.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Jurnal de audit</h1>
+          <p className="text-sm text-slate-600">
+            Evidență imuabilă protejată cu lanț criptografic SHA-256.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={verificaLantInCurs}
+          onClick={() => void handleVerificaLant()}
+          className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+        >
+          {verificaLantInCurs ? 'Se verifică...' : 'Verifică integritatea lanțului SHA-256'}
+        </button>
       </div>
+
+      {raportLant && (
+        <div
+          className={`rounded-xl border px-4 py-3 text-sm ${
+            raportLant.intact
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
+              : 'border-red-300 bg-red-50 text-red-900 font-semibold'
+          }`}
+        >
+          {raportLant.mesaj}
+        </div>
+      )}
 
       <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
         <select

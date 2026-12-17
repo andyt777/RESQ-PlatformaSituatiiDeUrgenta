@@ -138,6 +138,8 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 | `OfertaDonatie` / `PromisiuneDonatie` | donator, resursa, cantitate, observatii / intervalStart, intervalSfarsit, stare | separate strict de nevoile verificate; `PromisiuneDonatie` respectă „STOP donații” (≥120%) și plafonul de transporturi per interval |
 | `OrganizatiePartener` / `AcoperireZona` / `RevendicareCerere` | 3W (organizație → localitate → resursă → perioadă) + revendicări cu expirare automată (2h) | confidențialitate progresivă pentru `PARTENER` (adresă exactă deblocată doar după revendicarea auditată) |
 | `PagubaRefacere` / `AvertizareMeteo` | pagube & nevoi pe termen lung post-incident; avertizări meteo publice (Open-Meteo + fallback local) | N–1 `Incident`/`Judet` |
+| `RefreshToken` | id, tokenHash (SHA-256 unic), creatLa, expiraLa (7 zile), revocat | N–1 `Utilizator` (tokenul brut circulă exclusiv în cookie `HttpOnly; SameSite=Strict`) |
+| `JurnalAudit` (Etapa 7) | + `hashAnterior`, `hashCurent` (lanț SHA-256 tamper-evident); coloane sensibile PII criptate AES-256-GCM prin `CriptareCampConverter` (`CerereAjutor.descriere`/`adresa`, `CorecturaUrgenta.descriere`, `Voluntar.telefon`, `PersoanaDisparuta`, `PersoanaVulnerabila`) + `cerere_ajutor.anonimizataLa` (retenție 90 zile) | verificabil prin `GET /api/admin/audit/verificare` |
 | `RidicareMisiune` | id, ordine (1 sau 2), distantaKm | N–1 `Misiune`, N–1 `Adapost`; 1–N `RidicareResursa` |
 | `RidicareResursa` | id, cantitate | N–1 `RidicareMisiune`, N–1 `Resursa` |
 | `LotStoc` | id, codLot, cantitate, dataExpirare, creatLa | N–1 `Stoc` (consum FEFO — *First Expired, First Out*, ordonat cu `PriorityQueue`) |
@@ -319,6 +321,10 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET, POST, PUT | `/evacuare/vehicule`, `/evacuare/vehicule/{id}/ocupare`, `/evacuare/potriviri` | vehicule de evacuare și potrivire automată cu cererile `EVACUARE` | COORDONATOR, ADMIN, PARTENER |
 | GET, POST | `/anunturi`, `/nevoi-publice`, `/donatii/oferte`, `/donatii/promisiuni`, `/refacere/pagube`, `/meteo/avertizari`, `/meteo/sincronizeaza` | anunțuri oficiale, lista publică „De ce avem nevoie” + „STOP donații”, oferte/promisiuni pe interval orar, faza de refacere și meteo public | public (citire + oferte/promisiuni), COORDONATOR / ADMIN / INGINER / PARTENER |
 | GET, POST, PUT | `/parteneri/3w`, `/parteneri/3w/avertizari`, `/parteneri/cereri`, `/parteneri/cereri/{id}/revendica`, `/parteneri/revendicari`, `/parteneri/revendicari/{id}/anuleaza` | registru 3W + detector suprapuneri/lacune și revendicări ONG cu confidențialitate progresivă și expirare automată | PARTENER, COORDONATOR, ADMIN |
+| POST | `/auth/refresh` | reînnoiește JWT scurt din cookie `HttpOnly` (`resq_refresh`, rotire token + verificare CSRF `X-Resq-Csrf`) | public (cu cookie) |
+| GET | `/admin/audit/verificare` | verifică integritatea întregului lanț de hash-uri SHA-256 din `jurnal_audit` | ADMIN |
+| POST | `/telemetrie/erori-client` | primește erori necaptate din frontend (`ErrorBoundary`) corelate cu `X-Correlation-Id` | public |
+| GET | `/actuator/health`, `/actuator/info`, `/actuator/metrics` | observabilitate Spring Boot Actuator (`health`/`info` publice, `metrics` doar `ADMIN`) | public / ADMIN |
 
 La `POST /cereri`, backendul apelează serviciul ML pentru urgență și timp estimat **în paralel** cu `CompletableFuture` pe Virtual Threads (`executorVirtual`) și salvează rezultatele în câmpurile `*Ml`. Dacă ML nu răspunde, cererea se salvează oricum. Apelurile ML se fac înainte de tranzacția de salvare, ca să nu țină o conexiune la bază. Detectarea duplicatelor rulează după commit (`@TransactionalEventListener(AFTER_COMMIT)`, în tranzacții proprii), așa că o eroare acolo nu poate anula cererea cetățeanului.
 

@@ -14,7 +14,13 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.Immutable;
 import ro.upb.resq.model.enums.TipActiune;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
 
 /**
  * Intrare în jurnalul de audit. Imutabilă: fără setteri, iar @Immutable face
@@ -51,17 +57,59 @@ public class JurnalAudit {
     @JoinColumn(name = "utilizator_id", updatable = false)
     private Utilizator utilizator;
 
+    /** Lanț criptografic SHA-256 pentru detectarea modificărilor neautorizate în baza de date (Etapa 7). */
+    @Column(name = "hash_anterior", length = 64, updatable = false)
+    private String hashAnterior;
+
+    @Column(name = "hash_curent", length = 64, updatable = false)
+    private String hashCurent;
+
+    public static final String HASH_GENESIS = "GENESIS";
+
     protected JurnalAudit() {
     }
 
     public JurnalAudit(TipActiune actiune, String entitate, Long entitateId,
                        String detalii, Utilizator utilizator) {
+        this(actiune, entitate, entitateId, detalii, utilizator, HASH_GENESIS);
+    }
+
+    public JurnalAudit(TipActiune actiune, String entitate, Long entitateId,
+                       String detalii, Utilizator utilizator, String hashAnterior) {
         this.actiune = actiune;
         this.entitate = entitate;
         this.entitateId = entitateId;
         this.detalii = detalii;
         this.utilizator = utilizator;
-        this.data = LocalDateTime.now();
+        this.data = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
+        this.hashAnterior = (hashAnterior == null || hashAnterior.isBlank()) ? HASH_GENESIS : hashAnterior;
+        this.hashCurent = calculeazaHash(this.hashAnterior, actiune, entitate, entitateId,
+                detalii, this.data, utilizator == null ? null : utilizator.getId());
+    }
+
+    public static String calculeazaHash(String hashAnterior, TipActiune actiune, String entitate,
+                                        Long entitateId, String detalii, LocalDateTime data, Long utilizatorId) {
+        String payload = (hashAnterior == null ? HASH_GENESIS : hashAnterior)
+                + "|" + (actiune == null ? "" : actiune.name())
+                + "|" + (entitate == null ? "" : entitate)
+                + "|" + (entitateId == null ? "" : entitateId)
+                + "|" + (detalii == null ? "" : detalii)
+                + "|" + (data == null ? "" : data.truncatedTo(ChronoUnit.MILLIS).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
+                + "|" + (utilizatorId == null ? "" : utilizatorId);
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 indisponibil.", e);
+        }
+    }
+
+    public String getHashAnterior() {
+        return hashAnterior;
+    }
+
+    public String getHashCurent() {
+        return hashCurent;
     }
 
     public Long getId() {

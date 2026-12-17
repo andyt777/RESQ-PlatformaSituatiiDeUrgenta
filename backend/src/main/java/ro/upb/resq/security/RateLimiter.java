@@ -11,16 +11,13 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.util.UrlPathHelper;
 import ro.upb.resq.config.ProtectieProperties;
 import ro.upb.resq.exception.PreaMulteCereriException;
+import ro.upb.resq.security.stocare.StocareRata;
+import ro.upb.resq.security.stocare.StocareRataMemorie;
 
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Limită de rată proprie, fără bibliotecă (SPEC 6.11): „fereastră glisantă” pe IP.
@@ -52,7 +49,7 @@ public class RateLimiter extends OncePerRequestFilter {
     /** Sincronizări offline permise pe utilizator în fereastră (cheia e id-ul contului, nu IP-ul). */
     public static final int LIMITA_SINCRONIZARE = 30;
 
-    private final Map<String, Deque<Instant>> marcaje = new ConcurrentHashMap<>();
+    private final StocareRata stocare;
     private final List<Regula> reguli;
     private final Duration fereastra;
     private final boolean activ;
@@ -60,6 +57,12 @@ public class RateLimiter extends OncePerRequestFilter {
     private final HandlerExceptionResolver resolver;
 
     public RateLimiter(ProtectieProperties config, Clock clock, HandlerExceptionResolver resolver) {
+        this(config, clock, resolver, new StocareRataMemorie());
+    }
+
+    public RateLimiter(ProtectieProperties config, Clock clock, HandlerExceptionResolver resolver,
+                       StocareRata stocare) {
+        this.stocare = stocare == null ? new StocareRataMemorie() : stocare;
         this.activ = config.limitaActiva();
         this.fereastra = config.fereastra();
         this.clock = clock;
@@ -101,45 +104,20 @@ public class RateLimiter extends OncePerRequestFilter {
     }
 
     /**
-     * Înregistrează o cerere pentru cheie și spune dacă se încadrează în limită.
-     * compute() face citirea, curățarea și adăugarea atomic pentru aceeași cheie.
+     * Înregistrează o cerere pentru cheie și spune dacă se încadrează în limită
+     * (delegă la implementarea activă {@link StocareRata}: memorie sau Redis).
      */
     public boolean permite(String cheie, int limita) {
-        Instant acum = clock.instant();
-        boolean[] permis = {false};
-        marcaje.compute(cheie, (k, coada) -> {
-            Deque<Instant> recente = coada == null ? new ArrayDeque<>() : coada;
-            eliminaExpirate(recente, acum);
-            if (recente.size() < limita) {
-                recente.addLast(acum);
-                permis[0] = true;
-            }
-            return recente;
-        });
-        return permis[0];
+        return stocare.permite(cheie, limita, fereastra, clock.instant());
     }
 
-    /** Cele mai vechi marcaje sunt la începutul cozii, deci ne oprim la primul încă valid. */
-    private void eliminaExpirate(Deque<Instant> recente, Instant acum) {
-        Instant limitaFereastra = acum.minus(fereastra);
-        while (!recente.isEmpty() && !recente.peekFirst().isAfter(limitaFereastra)) {
-            recente.pollFirst();
-        }
-    }
-
-    /** Curățenie periodică: IP-urile fără cereri recente nu mai ocupă memorie. */
+    /** Curățenie periodică: delegată la implementarea activă. */
     @Scheduled(fixedDelayString = "PT5M")
     public void curata() {
-        Instant acum = clock.instant();
-        for (String cheie : marcaje.keySet()) {
-            marcaje.computeIfPresent(cheie, (k, recente) -> {
-                eliminaExpirate(recente, acum);
-                return recente.isEmpty() ? null : recente;
-            });
-        }
+        stocare.curata(fereastra, clock.instant());
     }
 
     int numarChei() {
-        return marcaje.size();
+        return stocare.numarChei();
     }
 }

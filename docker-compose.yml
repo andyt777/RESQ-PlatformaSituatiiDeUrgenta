@@ -47,6 +47,12 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-3-5-haiku-20241022}
       LLM_BUGET_ZILNIC_APELURI: ${LLM_BUGET_ZILNIC_APELURI:-200}
+      # Etapa 7: criptare AES-256-GCM, stocare memorie|redis si HTTPS/HSTS
+      RESQ_ENCRYPTION_KEY: ${RESQ_ENCRYPTION_KEY:-}
+      RESQ_ENCRYPTION_KEY_PREVIOUS: ${RESQ_ENCRYPTION_KEY_PREVIOUS:-}
+      RESQ_STOCARE: ${RESQ_STOCARE:-memorie}
+      RESQ_HTTPS_OBLIGATORIU: ${RESQ_HTTPS_OBLIGATORIU:-false}
+      SPRING_DATA_REDIS_HOST: ${REDIS_HOST:-redis}
       # Profilul se alege explicit: dev/demo incarca date de test cu parole publice;
       # prod = fara date de test, cu limita de rata si captcha active, Swagger oprit.
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?alege profilul in .env (dev, demo sau prod)}
@@ -67,6 +73,13 @@ services:
       - "5173:80"
     depends_on:
       - backend
+
+  # Optional (Etapa 7): pornit cu `docker compose --profile redis up` cand RESQ_STOCARE=redis.
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    expose:
+      - "6379"
 
 volumes:
   db-data:

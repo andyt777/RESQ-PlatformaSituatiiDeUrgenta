@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { ActiuneOfflineRequest, MisiuneDto, RezultatActiuneOfflineDto, UtilizatorDto } from '../types/api';
+import { cripteazaTextLocal, decripteazaTextLocal } from './criptareLocala';
 
 export interface ActiuneInCoada extends ActiuneOfflineRequest {
   utilizatorId: number;
@@ -108,12 +109,33 @@ export function momentLocalIso(data: Date = new Date()): string {
   return new Date(data.getTime() - data.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
 }
 
+async function cripteazaMisiuni(misiuni: MisiuneDto[]): Promise<MisiuneDto[]> {
+  return Promise.all(
+    misiuni.map(async (m) => ({
+      ...m,
+      adresa: await cripteazaTextLocal(m.adresa),
+      descriere: await cripteazaTextLocal(m.descriere),
+    })),
+  );
+}
+
+async function decripteazaMisiuni(misiuni: MisiuneDto[]): Promise<MisiuneDto[]> {
+  return Promise.all(
+    misiuni.map(async (m) => ({
+      ...m,
+      adresa: await decripteazaTextLocal(m.adresa),
+      descriere: await decripteazaTextLocal(m.descriere),
+    })),
+  );
+}
+
 export async function salveazaMisiuniCache(utilizatorId: number, misiuni: MisiuneDto[]): Promise<void> {
+  const criptate = await cripteazaMisiuni(misiuni);
   const db = await getDb();
   await db.put('misiuni', {
     utilizatorId,
     actualizatLa: new Date().toISOString(),
-    misiuni,
+    misiuni: criptate,
   });
 }
 
@@ -123,17 +145,18 @@ export async function citesteMisiuniCache(
   const db = await getDb();
   const inregistrare = await db.get('misiuni', utilizatorId);
   if (!inregistrare) return null;
-  return { misiuni: inregistrare.misiuni, actualizatLa: inregistrare.actualizatLa };
+  return { misiuni: await decripteazaMisiuni(inregistrare.misiuni), actualizatLa: inregistrare.actualizatLa };
 }
 
 /** Înlocuiește în cache misiunile actualizate primite de la server (ex. din rezultatele sincronizării). */
 export async function actualizeazaMisiuniInCache(utilizatorId: number, actualizate: MisiuneDto[]): Promise<void> {
   if (actualizate.length === 0) return;
+  const criptate = await cripteazaMisiuni(actualizate);
   const db = await getDb();
   const tx = db.transaction('misiuni', 'readwrite');
   const inregistrare = await tx.store.get(utilizatorId);
   if (inregistrare) {
-    const dupaId = new Map(actualizate.map((m) => [m.id, m]));
+    const dupaId = new Map(criptate.map((m) => [m.id, m]));
     await tx.store.put({
       ...inregistrare,
       misiuni: inregistrare.misiuni.map((m) => dupaId.get(m.id) ?? m),
@@ -163,29 +186,41 @@ export async function adaugaActiuneOffline(
 ): Promise<ActiuneInCoada> {
   const id = genereazaIdActiune();
   const moment = momentLocalIso();
+  const codCriptat =
+    actiune.codConfirmare !== undefined ? await cripteazaTextLocal(actiune.codConfirmare) : undefined;
   const db = await getDb();
   const tx = db.transaction('coada_actiuni', 'readwrite');
   const existente = await tx.store.index('dupa-utilizator').getAll(utilizatorId);
   const urmOrdine = existente.reduce((max, a) => Math.max(max, a.ordine), 0) + 1;
 
-  const intrare: ActiuneInCoada = {
+  const intrareDb: ActiuneInCoada = {
     id,
     tip: actiune.tip,
     misiuneId: actiune.misiuneId,
-    ...(actiune.codConfirmare !== undefined ? { codConfirmare: actiune.codConfirmare } : {}),
+    ...(codCriptat !== undefined ? { codConfirmare: codCriptat } : {}),
     moment,
     utilizatorId,
     ordine: urmOrdine,
   };
-  await tx.store.add(intrare);
+  await tx.store.add(intrareDb);
   await tx.done;
-  return intrare;
+  return {
+    ...intrareDb,
+    ...(actiune.codConfirmare !== undefined ? { codConfirmare: actiune.codConfirmare } : {}),
+  };
 }
 
 export async function citesteCoadaOffline(utilizatorId: number): Promise<ActiuneInCoada[]> {
   const db = await getDb();
   const lista = await db.getAllFromIndex('coada_actiuni', 'dupa-utilizator', utilizatorId);
-  return lista.sort((a, b) => a.ordine - b.ordine);
+  const sortata = lista.sort((a, b) => a.ordine - b.ordine);
+  return Promise.all(
+    sortata.map(async (a) =>
+      a.codConfirmare !== undefined
+        ? { ...a, codConfirmare: await decripteazaTextLocal(a.codConfirmare) }
+        : a,
+    ),
+  );
 }
 
 export async function numaraActiuniInCoada(utilizatorId: number): Promise<number> {

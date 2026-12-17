@@ -1,6 +1,10 @@
 spring:
   application:
     name: resq
+  data:
+    redis:
+      repositories:
+        enabled: false
   threads:
     virtual:
       enabled: true
@@ -72,3 +76,23 @@ resq:
     max-tokens: 800
     buget-zilnic-apeluri: ${LLM_BUGET_ZILNIC_APELURI:200}
     limita-pe-minut-utilizator: 15
+  # Etapa 7: stocare limite/captcha (memorie | redis), criptare AES-256-GCM si HTTPS/HSTS
+  stocare: ${RESQ_STOCARE:memorie}
+  criptare:
+    cheie: ${RESQ_ENCRYPTION_KEY:}
+    cheie-veche: ${RESQ_ENCRYPTION_KEY_PREVIOUS:}
+    versiune: ${RESQ_ENCRYPTION_VERSION:v1}
+  security:
+    https-obligatoriu: ${RESQ_HTTPS_OBLIGATORIU:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+  health:
+    redis:
+      enabled: ${RESQ_REDIS_HEALTH:false}

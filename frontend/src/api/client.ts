@@ -46,9 +46,26 @@ export function stergeSesiune(): void {
   localStorage.removeItem(CHEIE_AUTH);
 }
 
+function genereazaCorelareId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `cid-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function citesteCookieBrowser(nume: string): string | null {
+  if (typeof document === 'undefined' || !document.cookie) return null;
+  for (const parte of document.cookie.split(';')) {
+    const [k, ...rest] = parte.trim().split('=');
+    if (k === nume) return decodeURIComponent(rest.join('='));
+  }
+  return null;
+}
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
   timeout: 15000,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -59,6 +76,11 @@ api.interceptors.request.use((config) => {
   const token = tokenValid();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  config.headers['X-Correlation-Id'] = genereazaCorelareId();
+  const csrf = citesteCookieBrowser('resq_csrf');
+  if (csrf && config.url?.includes('/auth/refresh')) {
+    config.headers['X-Resq-Csrf'] = csrf;
   }
   try {
     const limba = localStorage.getItem('resq_limba');
@@ -71,14 +93,39 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+let refreshInCurs: Promise<LoginDto | null> | null = null;
+
+async function incearcaRefreshSesiune(): Promise<LoginDto | null> {
+  if (!refreshInCurs) {
+    refreshInCurs = api
+      .post<LoginDto>('/auth/refresh')
+      .then((r) => {
+        salveazaSesiune(r.data);
+        return r.data;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshInCurs = null;
+      });
+  }
+  return refreshInCurs;
+}
+
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (axios.isAxiosError(error) && error.response?.status === 401) {
-      const url = error.config?.url || '';
-      // La login e doar parolă greșită; la logout delogarea e oricum în curs.
-      // La alte endpoint-uri tokenul a expirat sau a fost invalidat.
-      if (!url.includes('/auth/login') && !url.includes('/auth/logout')) {
+  async (error) => {
+    if (axios.isAxiosError(error) && error.response?.status === 401 && error.config) {
+      const cfg = error.config as typeof error.config & { _reincercatRefresh?: boolean };
+      const url = cfg.url || '';
+      if (!url.includes('/auth/login') && !url.includes('/auth/logout') && !url.includes('/auth/refresh')) {
+        if (!cfg._reincercatRefresh && typeof navigator !== 'undefined' && navigator.onLine) {
+          cfg._reincercatRefresh = true;
+          const noua = await incearcaRefreshSesiune();
+          if (noua) {
+            cfg.headers.Authorization = `Bearer ${noua.token}`;
+            return api.request(cfg);
+          }
+        }
         stergeSesiune();
         window.dispatchEvent(new Event(EVENIMENT_DELOGARE));
       }

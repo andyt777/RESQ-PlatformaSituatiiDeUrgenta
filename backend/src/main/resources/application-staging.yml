@@ -1,0 +1,20 @@
+# Profilul staging: oglindă de producție pentru validare înainte de lansare (Etapa 7).
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    ro.upb.resq: INFO
+
+resq:
+  jwt:
+    permite-secret-temporar: false
+    valabilitate: 30m
+  security:
+    https-obligatoriu: true
+  protectie:
+    limita-activa: true
+    captcha-activ: true

@@ -184,6 +184,16 @@ app = FastAPI(
 )
 
 
+@app.middleware("http")
+async def corelare_cereri(request: Request, call_next: Any) -> Any:
+    """Propagă X-Correlation-Id (frontend -> backend -> ML) în răspuns și loguri (Etapa 7)."""
+    cid = request.headers.get("X-Correlation-Id", "")
+    response = await call_next(request)
+    if cid:
+        response.headers["X-Correlation-Id"] = cid[:64]
+    return response
+
+
 
 @app.exception_handler(RequestValidationError)
 async def eroare_validare(_request: Request, exc: RequestValidationError) -> JSONResponse:

@@ -12,8 +12,11 @@ logging:
 
 resq:
   jwt:
-    # In productie JWT_SECRET este obligatoriu; fara el aplicatia nu porneste.
+    # In productie JWT_SECRET este obligatoriu; tokenuri scurte (30m) + refresh cookie HttpOnly.
     permite-secret-temporar: false
+    valabilitate: 30m
+  security:
+    https-obligatoriu: true
   protectie:
     limita-activa: true
     captcha-activ: true

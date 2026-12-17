@@ -2,6 +2,7 @@ package ro.upb.resq.model.entity;
 
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -17,6 +18,7 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import ro.upb.resq.model.enums.Abilitate;
+import ro.upb.resq.security.CriptareCampConverter;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -37,7 +39,8 @@ public class Voluntar implements Alocabil {
     @Column(nullable = false)
     private long versiune;
 
-    @Column(nullable = false, length = 15)
+    @Convert(converter = CriptareCampConverter.class)
+    @Column(nullable = false, length = 255)
     private String telefon;
 
     @Column(nullable = false)

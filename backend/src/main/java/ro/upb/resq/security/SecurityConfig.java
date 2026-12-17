@@ -23,6 +23,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 import ro.upb.resq.config.ProtectieProperties;
 import ro.upb.resq.model.dto.EroareDto;
 import ro.upb.resq.repository.UtilizatorRepository;
+import ro.upb.resq.security.stocare.StocareRata;
 
 import java.io.IOException;
 import java.time.Clock;
@@ -40,25 +41,35 @@ public class SecurityConfig {
     private static final String[] RUTE_PUBLICE_GET = {
             "/api/captcha", "/api/judete", "/api/resurse", "/api/cereri/RQ-*", "/api/cereri/rq-*",
             "/api/grivei/sfaturi", "/api/grivei/rucsac",
-            "/api/facilitati", "/api/siguranta", "/api/anunturi", "/api/nevoi-publice", "/api/meteo/avertizari"};
+            "/api/facilitati", "/api/siguranta", "/api/anunturi", "/api/nevoi-publice", "/api/meteo/avertizari",
+            "/actuator/health", "/actuator/health/**", "/actuator/info"};
     /** Documentația API: publică doar cât timp springdoc e pornit (oprit în profilul prod). */
     private static final String[] RUTE_DOCUMENTATIE = {"/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**"};
     private static final String[] RUTE_PUBLICE_POST = {
-            "/api/auth/login", "/api/cereri", "/api/ai/extrage-cerere",
+            "/api/auth/login", "/api/auth/refresh", "/api/cereri", "/api/ai/extrage-cerere",
             "/api/grivei/context", "/api/grivei/intreaba", "/api/inscrieri-voluntari",
-            "/api/siguranta", "/api/vulnerabili", "/api/donatii/oferte", "/api/donatii/promisiuni"};
+            "/api/siguranta", "/api/vulnerabili", "/api/donatii/oferte", "/api/donatii/promisiuni",
+            "/api/telemetrie/erori-client"};
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtUtil jwtUtil, RateLimiter rateLimiter,
                                                    UtilizatorRepository utilizatori, ObjectMapper json,
-                                                   @Value("${springdoc.api-docs.enabled:true}") boolean documentatieActiva)
+                                                   @Value("${springdoc.api-docs.enabled:true}") boolean documentatieActiva,
+                                                   @Value("${resq.security.https-obligatoriu:false}") boolean httpsObligatoriu)
             throws Exception {
         http
-                // Fără cookie-uri de sesiune → CSRF nu se aplică; tokenul vine explicit în antet.
+                // Fără cookie-uri de sesiune; refresh cookie folosește SameSite=Strict + CSRF double-submit.
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> { })
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
+                .headers(h -> {
+                    h.frameOptions(f -> f.deny());
+                    h.httpStrictTransportSecurity(hsts -> hsts
+                            .includeSubDomains(true)
+                            .maxAgeInSeconds(31_536_000)
+                            .requestMatcher(req -> httpsObligatoriu || req.isSecure()));
+                })
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(reguli -> {
                     if (documentatieActiva) {
@@ -66,6 +77,7 @@ public class SecurityConfig {
                     }
                     reguli.requestMatchers(HttpMethod.GET, RUTE_PUBLICE_GET).permitAll()
                             .requestMatchers(HttpMethod.POST, RUTE_PUBLICE_POST).permitAll()
+                            .requestMatchers("/actuator/**").hasRole("ADMIN")
                             .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                             .requestMatchers("/error").permitAll()
                             .anyRequest().authenticated();
@@ -84,8 +96,9 @@ public class SecurityConfig {
 
     @Bean
     public RateLimiter rateLimiter(ProtectieProperties config, Clock clock,
-                                   @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) {
-        return new RateLimiter(config, clock, resolver);
+                                   @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver,
+                                   StocareRata stocareRata) {
+        return new RateLimiter(config, clock, resolver, stocareRata);
     }
 
     /** RateLimiter rulează în lanțul Spring Security; nu îl înregistrăm a doua oară ca filtru servlet. */
@@ -101,8 +114,10 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(origini);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "Accept-Language"));
-        config.setExposedHeaders(List.of("Content-Disposition"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key",
+                "Accept-Language", "X-Correlation-Id", "X-Resq-Csrf"));
+        config.setExposedHeaders(List.of("Content-Disposition", "X-Correlation-Id"));
+        config.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource sursa = new UrlBasedCorsConfigurationSource();
         sursa.registerCorsConfiguration("/api/**", config);
         return sursa;

@@ -285,6 +285,11 @@ public class Partener3WService {
     @Scheduled(fixedDelay = 300_000L, initialDelay = 60_000L)
     @SchedulerLock(name = "expirareRevendicariParteneri", lockAtLeastFor = "PT30S", lockAtMostFor = "PT4M")
     @Transactional
+    public void ruleazaExpirareRevendicari() {
+        expiraRevendicariVechi();
+    }
+
+    @Transactional
     public int expiraRevendicariVechi() {
         List<RevendicareCerere> expirate = revendicari.gasesteExpirate(LocalDateTime.now(clock));
         for (RevendicareCerere r : expirate) {

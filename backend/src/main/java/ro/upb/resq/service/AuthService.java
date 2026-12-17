@@ -1,5 +1,6 @@
 package ro.upb.resq.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -27,17 +28,26 @@ public class AuthService {
     private final JwtUtil jwtUtil;
     private final Clock clock;
     private final UtilizatorCurent utilizatorCurent;
+    private final RefreshTokenService refreshTokens;
     /** Hash fals: când emailul nu există, tot rulăm o verificare BCrypt, ca timpul să fie la fel. */
     private final String hashFals;
 
+    @Autowired
     public AuthService(UtilizatorRepository utilizatori, PasswordEncoder encoder, JwtUtil jwtUtil, Clock clock,
-                       UtilizatorCurent utilizatorCurent) {
+                       UtilizatorCurent utilizatorCurent,
+                       @Autowired(required = false) RefreshTokenService refreshTokens) {
         this.utilizatori = utilizatori;
         this.encoder = encoder;
         this.jwtUtil = jwtUtil;
         this.clock = clock;
         this.utilizatorCurent = utilizatorCurent;
+        this.refreshTokens = refreshTokens;
         this.hashFals = encoder.encode("parola-inexistenta-pentru-egalizarea-timpului");
+    }
+
+    public AuthService(UtilizatorRepository utilizatori, PasswordEncoder encoder, JwtUtil jwtUtil, Clock clock,
+                       UtilizatorCurent utilizatorCurent) {
+        this(utilizatori, encoder, jwtUtil, clock, utilizatorCurent, null);
     }
 
     /**
@@ -71,5 +81,8 @@ public class AuthService {
     public void logout() {
         Utilizator utilizator = utilizatorCurent.obtine();
         utilizator.invalideazaTokenurile();
+        if (refreshTokens != null) {
+            refreshTokens.revocaToatePentru(utilizator.getId());
+        }
     }
 }

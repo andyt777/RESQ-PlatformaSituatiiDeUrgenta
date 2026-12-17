@@ -2,6 +2,7 @@ package ro.upb.resq.model.entity;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -18,6 +19,7 @@ import ro.upb.resq.model.enums.NivelUrgenta;
 import ro.upb.resq.model.enums.StareVerificare;
 import ro.upb.resq.model.enums.StatusCerere;
 import ro.upb.resq.model.enums.TipCerere;
+import ro.upb.resq.security.CriptareCampConverter;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -49,17 +51,23 @@ public class CerereAjutor implements Raportabil {
     @Column(name = "incercari_confirmare", nullable = false)
     private int incercariConfirmare;
 
-    @Column(nullable = false, length = 2000)
+    @Convert(converter = CriptareCampConverter.class)
+    @Column(nullable = false, length = 4000)
     private String descriere;
 
-    @Column(nullable = false)
+    @Convert(converter = CriptareCampConverter.class)
+    @Column(nullable = false, length = 1000)
     private String adresa;
 
+    // Coordonatele NU se criptează (PostGIS / hărți / calcul distanțe).
     @Column(nullable = false)
     private double latitudine;
 
     @Column(nullable = false)
     private double longitudine;
+
+    @Column(name = "anonimizata_la")
+    private LocalDateTime anonimizataLa;
 
     @Column(name = "nr_persoane", nullable = false)
     private int nrPersoane;
@@ -467,6 +475,22 @@ public class CerereAjutor implements Raportabil {
 
     public void setInstitutieNume(String institutieNume) {
         this.institutieNume = institutieNume;
+    }
+
+    public LocalDateTime getAnonimizataLa() {
+        return anonimizataLa;
+    }
+
+    /** Anonimizare după 90 de zile de la rezolvare (retenție GDPR); statisticile rămân intacte. */
+    public void anonimizeaza(LocalDateTime moment, String textAnonim) {
+        this.descriere = textAnonim;
+        this.adresa = textAnonim;
+        this.raportorNume = null;
+        this.raportorContact = null;
+        this.beneficiarNume = null;
+        this.latitudine = Math.round(this.latitudine * 100.0) / 100.0;
+        this.longitudine = Math.round(this.longitudine * 100.0) / 100.0;
+        this.anonimizataLa = moment;
     }
 
     /** Listă needitabilă din exterior; modificările trec prin adaugaResursaCeruta. */

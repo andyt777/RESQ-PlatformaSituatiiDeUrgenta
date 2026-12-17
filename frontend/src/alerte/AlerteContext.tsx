@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getAlerte } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
-import { usePolling } from '../hooks/usePolling';
 import { useSseEvenimente } from '../hooks/useSseEvenimente';
 import type { AlertaDto } from '../types/api';
 
@@ -20,22 +20,33 @@ const AlerteContext = createContext<AlerteContextValue | null>(null);
 const INTERVAL_ALERTE_MS = 10_000;
 
 /**
- * Un singur polling pentru `/alerte`, partajat de header (AlertePanel) și dashboard,
- * ca să nu existe două cereri paralele la fiecare 10 secunde.
+ * TanStack Query + SSE pentru `/alerte` (Etapa 7 — înlocuiește polling-ul manual),
+ * partajat de header (AlertePanel) și dashboard.
  */
 export function AlerteProvider({ children }: { children: ReactNode }) {
   const { utilizator, sesiuneExpirata } = useAuth();
   const activ = utilizator?.rol === 'COORDONATOR' && !sesiuneExpirata;
+  const queryClient = useQueryClient();
 
-  const incarca = useCallback((semnal: AbortSignal) => getAlerte(semnal), []);
-  const { date, reincarca } = usePolling(incarca, INTERVAL_ALERTE_MS, { activ });
+  const { data: date, refetch } = useQuery({
+    queryKey: ['alerte-necitite', utilizator?.id ?? 0],
+    queryFn: ({ signal }) => getAlerte(signal),
+    enabled: activ,
+    refetchInterval: activ ? INTERVAL_ALERTE_MS : false,
+    staleTime: 5_000,
+  });
+
   const [ascunse, setAscunse] = useState<ReadonlySet<number>>(() => new Set());
 
-  // Reîncărcare instantă prin SSE când apare o alertă nouă; polling-ul la 10s rămâne rezervă.
+  const reincarca = useCallback(async () => {
+    await refetch();
+  }, [refetch]);
+
+  // Reîncărcare instantă prin SSE când apare o alertă nouă; TanStack Query rămâne rezervă.
   useSseEvenimente(
     useCallback(() => {
-      void reincarca();
-    }, [reincarca]),
+      void queryClient.invalidateQueries({ queryKey: ['alerte-necitite'] });
+    }, [queryClient]),
     { activ, tipuri: ['ALERTA_NOUA'] },
   );
 

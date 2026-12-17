@@ -2,6 +2,7 @@ package ro.upb.resq.ml;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -52,7 +53,14 @@ public class MlClient {
         factory.setReadTimeout(milisecunde(readTimeout));
         RestClient.Builder builder = RestClient.builder()
                 .baseUrl(config.baseUrl())
-                .requestFactory(factory);
+                .requestFactory(factory)
+                .requestInterceptor((req, body, exec) -> {
+                    String cid = MDC.get(ro.upb.resq.security.CorelareFiltru.CHEIE_MDC);
+                    if (cid != null && !cid.isBlank()) {
+                        req.getHeaders().set(ro.upb.resq.security.CorelareFiltru.ANTET_CORELARE, cid);
+                    }
+                    return exec.execute(req, body);
+                });
         if (config.areToken()) {
             builder.defaultHeader(ANTET_TOKEN, config.token());
         }

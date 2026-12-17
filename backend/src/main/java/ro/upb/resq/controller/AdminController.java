@@ -21,6 +21,7 @@ import ro.upb.resq.model.dto.PaginaDto;
 import ro.upb.resq.model.dto.UtilizatorDto;
 import ro.upb.resq.model.dto.UtilizatorRequest;
 import ro.upb.resq.model.enums.TipActiune;
+import ro.upb.resq.service.AuditService;
 import ro.upb.resq.service.JurnalAuditService;
 import ro.upb.resq.service.NomenclatorService;
 import ro.upb.resq.service.UtilizatorAdminService;
@@ -37,12 +38,14 @@ public class AdminController {
     private final UtilizatorAdminService utilizatori;
     private final NomenclatorService nomenclator;
     private final JurnalAuditService jurnal;
+    private final AuditService auditService;
 
     public AdminController(UtilizatorAdminService utilizatori, NomenclatorService nomenclator,
-                           JurnalAuditService jurnal) {
+                           JurnalAuditService jurnal, AuditService auditService) {
         this.utilizatori = utilizatori;
         this.nomenclator = nomenclator;
         this.jurnal = jurnal;
+        this.auditService = auditService;
     }
 
     @GetMapping("/utilizatori")
@@ -93,5 +96,11 @@ public class AdminController {
             @RequestParam(defaultValue = "0") int pagina,
             @RequestParam(defaultValue = "20") int dimensiune) {
         return jurnal.cauta(utilizator, actiune, de, pana, pagina, dimensiune);
+    }
+
+    @GetMapping("/audit/verificare")
+    @Operation(summary = "Verifică integritatea lanțului de hash-uri SHA-256 din jurnalul de audit (Etapa 7)")
+    public AuditService.RaportIntegritateAuditDto verificaIntegritateAudit() {
+        return auditService.verificaIntegritateLant();
     }
 }

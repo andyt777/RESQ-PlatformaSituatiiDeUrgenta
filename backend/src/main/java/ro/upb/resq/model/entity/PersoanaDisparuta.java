@@ -1,6 +1,7 @@
 package ro.upb.resq.model.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -9,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import ro.upb.resq.security.CriptareCampConverter;
 
 import java.time.LocalDateTime;
 
@@ -21,18 +23,22 @@ public class PersoanaDisparuta {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "nume_complet", nullable = false, length = 120)
+    @Convert(converter = CriptareCampConverter.class)
+    @Column(name = "nume_complet", nullable = false, length = 500)
     private String numeComplet;
 
     private Integer varsta;
 
-    @Column(name = "ultima_locatie", nullable = false, length = 255)
+    @Convert(converter = CriptareCampConverter.class)
+    @Column(name = "ultima_locatie", nullable = false, length = 1000)
     private String ultimaLocatie;
 
-    @Column(length = 500)
+    @Convert(converter = CriptareCampConverter.class)
+    @Column(length = 2000)
     private String semnalmente;
 
-    @Column(name = "contact_apartinator", nullable = false, length = 120)
+    @Convert(converter = CriptareCampConverter.class)
+    @Column(name = "contact_apartinator", nullable = false, length = 500)
     private String contactApartinator;
 
     @Column(nullable = false, length = 20)
