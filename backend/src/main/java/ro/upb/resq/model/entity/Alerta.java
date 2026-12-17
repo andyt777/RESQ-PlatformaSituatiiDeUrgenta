@@ -25,7 +25,7 @@ public class Alerta {
     private Long id;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, length = 35)
     private TipAlerta tip;
 
     @Column(nullable = false, length = 500)

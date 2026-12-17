@@ -15,6 +15,8 @@ import { DashboardCoordonatorPage } from './pages/DashboardCoordonatorPage';
 import { DuplicatePage } from './pages/DuplicatePage';
 import { GhidGriveiPage } from './pages/GhidGriveiPage';
 import { HartaIncidentePage } from './pages/HartaIncidentePage';
+import { InscrieriVoluntariPage } from './pages/InscrieriVoluntariPage';
+import { InscriereVoluntarPage } from './pages/InscriereVoluntarPage';
 import { LoginPage } from './pages/LoginPage';
 import { ModeleMlPage } from './pages/ModeleMlPage';
 import { ConfidentialitatePage, TermeniPage } from './pages/PaginiLegale';
@@ -41,6 +43,7 @@ export function App() {
             <Route path="/cerere" element={<CererePublicaPage />} />
             <Route path="/urmarire" element={<UrmarireCererePage />} />
             <Route path="/ghid-grivei" element={<GhidGriveiPage />} />
+            <Route path="/inscriere-voluntar" element={<InscriereVoluntarPage />} />
             <Route path="/urgenta-munte" element={<UrgentaMuntePage />} />
             <Route path="/confidentialitate" element={<ConfidentialitatePage />} />
             <Route path="/termeni" element={<TermeniPage />} />
@@ -91,6 +94,14 @@ export function App() {
               element={
                 <RutaProtejata roluri={['COORDONATOR', 'ADMIN']}>
                   <CopilotPage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/coordonator/voluntari"
+              element={
+                <RutaProtejata roluri={['COORDONATOR', 'ADMIN']}>
+                  <InscrieriVoluntariPage />
                 </RutaProtejata>
               }
             />

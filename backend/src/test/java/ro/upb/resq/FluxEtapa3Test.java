@@ -296,7 +296,9 @@ class FluxEtapa3Test {
                         TipActiune.VERIFICARE_CERERE,
                         TipActiune.INCARCARE_DOCUMENT_RAG,
                         TipActiune.RAPORT_POST_INCIDENT,
-                        TipActiune.TRANSFER_STOC_SUGESTIE)));
+                        TipActiune.TRANSFER_STOC_SUGESTIE,
+                        TipActiune.INSCRIERE_VOLUNTAR,
+                        TipActiune.FORTARE_PRAG_EFORT)));
 
         // Filtrarea din endpoint-ul de audit.
         mvc.perform(cu(get("/api/admin/audit").param("actiune", "MISCARE_STOC").param("dimensiune", "5"), admin))

@@ -134,6 +134,9 @@ export const ETICHETE_ABILITATE: Record<Abilitate, string> = {
   LOGISTICA: 'Logistică',
   MEDIC: 'Medic',
   BARCA: 'Barcă / salvare apă',
+  MASINA_4X4: 'Mașină 4x4',
+  PSIHOLOG: 'Psiholog',
+  INGINER_STRUCTURIST: 'Inginer structurist',
 };
 
 export const ETICHETE_ALERTA: Record<TipAlerta, string> = {
@@ -141,6 +144,7 @@ export const ETICHETE_ALERTA: Record<TipAlerta, string> = {
   PROGNOZA_EPUIZARE: 'Prognoză epuizare',
   MISIUNE_BLOCATA: 'Misiune blocată',
   LOT_EXPIRA_CURAND: 'Lot expiră curând (FEFO)',
+  VOLUNTAR_FARA_CONFIRMARE: 'Voluntar fără confirmare',
 };
 
 export const ETICHETE_PLAN_B: Record<string, string> = {
@@ -203,3 +207,25 @@ export const COORDONATE_JUDETE: Record<string, [number, number]> = {
 };
 
 export const CENTRU_ROMANIA: [number, number] = [45.9432, 24.9668];
+
+/** Link universal de navigare către aplicația de hărți a telefonului (Etapa 5). */
+export function urlNavigareHarti(lat: number, lon: number): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lon}`)}`;
+}
+
+/**
+ * Compune local (funcționează și offline) mesajul scurt și uman al lui Grivei
+ * la finalizarea unei misiuni (IMPLEMENTARE.md — Etapa 5).
+ */
+export function compuneMesajFinalizareGrivei(
+  nrPersoane: number,
+  resurseNume: string[],
+  offline: boolean,
+): string {
+  if (offline) {
+    return 'Misiune încheiată — se confirmă când revine semnalul.';
+  }
+  const persText = nrPersoane === 1 ? '1 persoană a primit' : `${nrPersoane} persoane au primit`;
+  const resText = resurseNume.length > 0 ? resurseNume.slice(0, 2).join(' și ') : 'ajutorul necesar';
+  return `Misiune încheiată — ${persText} ${resText}.`;
+}

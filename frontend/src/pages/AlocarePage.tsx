@@ -4,6 +4,7 @@ import {
   confirmaAlocare,
   getAdaposturi,
   getCoadaCereri,
+  getEfortVoluntari,
   getVoluntari,
   propuneAlocare,
 } from '../api/endpoints';
@@ -11,7 +12,14 @@ import { extrageMesajEroare } from '../api/client';
 import { BadgeUrgenta } from '../components/Badge';
 import { Grivei } from '../components/Grivei';
 import { NotitePanel } from '../components/NotitePanel';
-import type { AdapostDto, CerereCoadaDto, MisiuneDto, PropunereAlocareDto, UtilizatorDto } from '../types/api';
+import type {
+  AdapostDto,
+  CerereCoadaDto,
+  MisiuneDto,
+  PropunereAlocareDto,
+  StareEfortVoluntarDto,
+  UtilizatorDto,
+} from '../types/api';
 import { ETICHETE_ABILITATE, ETICHETE_PLAN_B } from '../utils/format';
 
 export function AlocarePage() {
@@ -25,10 +33,14 @@ export function AlocarePage() {
 
   const [adaposturiJudet, setAdaposturiJudet] = useState<AdapostDto[]>([]);
   const [voluntariJudet, setVoluntariJudet] = useState<UtilizatorDto[]>([]);
+  const [efortPeVoluntar, setEfortPeVoluntar] = useState<Record<number, StareEfortVoluntarDto>>({});
   const [adapostId, setAdapostId] = useState<number | ''>('');
   const [adapostSecundarId, setAdapostSecundarId] = useState<number | ''>('');
   const [voluntarId, setVoluntarId] = useState<number | ''>('');
   const [modifica, setModifica] = useState(false);
+  const [livrareFaraContact, setLivrareFaraContact] = useState(false);
+  const [forteazaPestePrag, setForteazaPestePrag] = useState(false);
+  const [motivFortare, setMotivFortare] = useState('');
 
   const [incarca, setIncarca] = useState(true);
   const [confirmaInCurs, setConfirmaInCurs] = useState(false);
@@ -51,13 +63,17 @@ export function AlocarePage() {
         setCerere(gasita);
 
         if (gasita) {
-          const [listaAdap, listaVol] = await Promise.all([
+          const [listaAdap, listaVol, listaEfort] = await Promise.all([
             getAdaposturi(gasita.judetCod),
             getVoluntari({ judet: gasita.judetCod }),
+            getEfortVoluntari().catch(() => [] as StareEfortVoluntarDto[]),
           ]);
           if (!activ) return;
           setAdaposturiJudet(listaAdap);
           setVoluntariJudet(listaVol);
+          const hartaEfort: Record<number, StareEfortVoluntarDto> = {};
+          for (const ef of listaEfort) hartaEfort[ef.voluntarId] = ef;
+          setEfortPeVoluntar(hartaEfort);
         }
 
         try {
@@ -87,9 +103,17 @@ export function AlocarePage() {
     };
   }, [cerereId]);
 
+  const efortSelectat = voluntarId ? efortPeVoluntar[Number(voluntarId)] : undefined;
+
   const handleConfirma = async () => {
     if (!adapostId || !voluntarId) {
       setEroare('Selectează atât adăpostul, cât și voluntarul.');
+      return;
+    }
+    if (efortSelectat?.pestePrag && (!forteazaPestePrag || motivFortare.trim().length < 5)) {
+      setEroare(
+        'Voluntarul selectat a depășit pragul de efort. Bifează forțarea alocării și completează un motiv (minim 5 caractere).',
+      );
       return;
     }
     setEroare(null);
@@ -100,6 +124,11 @@ export function AlocarePage() {
         Number(adapostId),
         Number(voluntarId),
         adapostSecundarId ? Number(adapostSecundarId) : null,
+        {
+          forteazaPestePrag: efortSelectat?.pestePrag ? forteazaPestePrag : false,
+          motivFortare: efortSelectat?.pestePrag ? motivFortare.trim() : undefined,
+          livrareFaraContact: livrareFaraContact ? true : undefined,
+        },
       );
       setMisiuneCreata(misiune);
     } catch (err) {
@@ -376,19 +405,90 @@ export function AlocarePage() {
                     className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
                     <option value="">— Alege voluntar —</option>
-                    {voluntariJudet.map((v) => (
-                      <option key={v.voluntarId ?? v.id} value={v.voluntarId ?? ''}>
-                        {v.nume} — {v.disponibil ? 'Disponibil' : 'Indisponibil'}
-                        {v.abilitati && v.abilitati.length > 0
-                          ? ` (${v.abilitati.map((a) => ETICHETE_ABILITATE[a]).join(', ')})`
-                          : ''}
-                      </option>
-                    ))}
+                    {voluntariJudet.map((v) => {
+                      const ef = v.voluntarId ? efortPeVoluntar[v.voluntarId] : undefined;
+                      const etichetaEfort = ef?.pestePrag
+                        ? ` [PESTE PRAG: ${ef.oreLucrate.toFixed(1)}h / ${ef.misiuniFinalizate} mis.]`
+                        : ef?.aproapeDePrag
+                          ? ` [Aproape de prag: ${ef.oreLucrate.toFixed(1)}h / ${ef.misiuniFinalizate} mis.]`
+                          : '';
+                      return (
+                        <option key={v.voluntarId ?? v.id} value={v.voluntarId ?? ''}>
+                          {v.nume} — {v.disponibil ? 'Disponibil' : 'Indisponibil'}
+                          {v.abilitati && v.abilitati.length > 0
+                            ? ` (${v.abilitati.map((a) => ETICHETE_ABILITATE[a]).join(', ')})`
+                            : ''}
+                          {etichetaEfort}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
               </div>
             </div>
           )}
+
+          {/* Opțiuni Etapa 5: livrare fără contact & prag de efort voluntar */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+            <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={livrareFaraContact}
+                onChange={(e) => setLivrareFaraContact(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300"
+              />
+              <span>
+                <strong className="text-slate-900">Livrare fără contact</strong> (pentru epidemii / izolare): pachetul
+                se lasă la ușă, iar codul de 6 cifre se confirmă prin ușă sau telefonic. Pentru incidentele de tip{' '}
+                <em>EPIDEMIE</em> se activează automat.
+              </span>
+            </label>
+
+            {efortSelectat?.pestePrag && (
+              <div className="rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs text-red-950 space-y-2">
+                <div className="font-bold">
+                  Atenție — voluntarul {efortSelectat.voluntarNume} a depășit pragul de efort în tura curentă (
+                  {efortSelectat.oreLucrate.toFixed(1)}/{efortSelectat.pragOre}h · {efortSelectat.misiuniFinalizate}/
+                  {efortSelectat.pragMisiuni} misiuni)
+                </div>
+                <p>
+                  Alocarea automată îl exclude pentru protecție împotriva epuizării. O poți forța doar cu un motiv
+                  explicit (înregistrat în jurnalul de audit).
+                </p>
+                <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={forteazaPestePrag}
+                    onChange={(e) => setForteazaPestePrag(e.target.checked)}
+                    className="h-4 w-4 rounded border-red-400"
+                  />
+                  Forțez alocarea peste pragul de efort
+                </label>
+                {forteazaPestePrag && (
+                  <div>
+                    <label htmlFor="motiv-fortare" className="block font-semibold text-red-900">
+                      Motivul forțării (obligatoriu, min. 5 caractere)
+                    </label>
+                    <input
+                      id="motiv-fortare"
+                      type="text"
+                      value={motivFortare}
+                      onChange={(e) => setMotivFortare(e.target.value)}
+                      placeholder="Ex: Singurul voluntar cu barcă disponibil în sectorul inundat"
+                      className="mt-1 w-full rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs text-slate-900"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {efortSelectat && !efortSelectat.pestePrag && efortSelectat.aproapeDePrag && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                Voluntarul selectat este aproape de pragul turei ({efortSelectat.oreLucrate.toFixed(1)}/
+                {efortSelectat.pragOre}h · {efortSelectat.misiuniFinalizate}/{efortSelectat.pragMisiuni} misiuni).
+              </div>
+            )}
+          </div>
 
           {cerere && <NotitePanel cerereId={cerere.id} />}
 

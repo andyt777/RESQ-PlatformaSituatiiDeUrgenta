@@ -8,11 +8,24 @@ export type StatusMisiune = 'ACTIVA' | 'IN_LIVRARE' | 'FINALIZATA' | 'ANULATA';
 
 export type TipMiscare = 'INTRARE' | 'IESIRE';
 
-export type Abilitate = 'SOFER' | 'PRIM_AJUTOR' | 'LOGISTICA' | 'MEDIC' | 'BARCA';
+export type Abilitate =
+  | 'SOFER'
+  | 'PRIM_AJUTOR'
+  | 'LOGISTICA'
+  | 'MEDIC'
+  | 'BARCA'
+  | 'MASINA_4X4'
+  | 'PSIHOLOG'
+  | 'INGINER_STRUCTURIST';
 
-export type TipAlerta = 'STOC_SUB_PRAG' | 'PROGNOZA_EPUIZARE' | 'MISIUNE_BLOCATA' | 'LOT_EXPIRA_CURAND';
+export type TipAlerta =
+  | 'STOC_SUB_PRAG'
+  | 'PROGNOZA_EPUIZARE'
+  | 'MISIUNE_BLOCATA'
+  | 'LOT_EXPIRA_CURAND'
+  | 'VOLUNTAR_FARA_CONFIRMARE';
 
-export type TipActiuneOffline = 'PORNIRE' | 'FINALIZARE';
+export type TipActiuneOffline = 'PORNIRE' | 'FINALIZARE' | 'CHECKIN_SIGURANTA';
 
 export type TipIncident = 'INUNDATIE' | 'CUTREMUR' | 'INCENDIU' | 'EPIDEMIE' | 'ACCIDENT_CHIMIC' | 'REFUGIATI';
 
@@ -358,6 +371,7 @@ export interface MisiuneDto {
   beneficiarNume?: string | null;
   stareVerificare?: StareVerificare;
   ridicari?: RidicareMisiuneDto[];
+  livrareFaraContact?: boolean;
 }
 
 export interface IncidentDto {
@@ -765,4 +779,92 @@ export interface SugestieTransferStocDto {
   cantitateSugerata: number;
   distantaKm: number;
   motiv: string;
+}
+
+// ---- Etapa 5: Voluntarii pe teren ----
+
+export type StareInscriere = 'IN_ASTEPTARE' | 'APROBATA' | 'RESPINSA';
+
+export interface InscriereVoluntarDto {
+  id: number;
+  nume: string;
+  email: string;
+  telefon: string;
+  judetCod: string;
+  judetNume: string;
+  zona: string;
+  disponibilitateText: string;
+  motivatie: string | null;
+  abilitati: Abilitate[];
+  stare: StareInscriere | string;
+  motivRespingere: string | null;
+  decisaDe: string | null;
+  creataLa: string;
+  decisaLa: string | null;
+  parolaTemporara?: string | null;
+}
+
+export interface InscriereVoluntarRequest {
+  nume: string;
+  email: string;
+  telefon: string;
+  judetCod: string;
+  zona: string;
+  disponibilitateText: string;
+  motivatie?: string;
+  abilitati: Abilitate[];
+  consimtamantGdpr: boolean;
+  website?: string;
+}
+
+export interface TuraVoluntarDto {
+  id: number;
+  voluntarId: number;
+  dataStart: string;
+  dataSfarsit: string | null;
+  oreLucrate: number;
+  pragOre: number;
+  misiuniFinalizate: number;
+  pragMisiuni: number;
+  activa: boolean;
+  aproapeDePrag: boolean;
+  pestePrag: boolean;
+}
+
+export interface StareEfortVoluntarDto {
+  voluntarId: number;
+  voluntarNume: string;
+  judetCod: string;
+  turaActiva: boolean;
+  turaId: number | null;
+  oreLucrate: number;
+  pragOre: number;
+  misiuniFinalizate: number;
+  pragMisiuni: number;
+  aproapeDePrag: boolean;
+  pestePrag: boolean;
+  sfatPauza: string | null;
+}
+
+export interface CheckInSigurantaDto {
+  id: number;
+  misiuneId: number;
+  zonaNume: string;
+  tipZona: string;
+  pornitLa: string;
+  termenLimita: string;
+  confirmatLa: string | null;
+  stare: 'ACTIV' | 'CONFIRMAT' | 'EXPIRAT' | string;
+}
+
+export interface NotificareOutboxDto {
+  id: number;
+  destinatarNume: string;
+  canal: 'PUSH' | 'EMAIL' | 'SMS' | string;
+  titlu: string;
+  mesaj: string;
+  stare: 'IN_ASTEPTARE' | 'TRIMISA' | 'ESUATA' | string;
+  incercari: number;
+  creataLa: string;
+  trimisaLa: string | null;
 }

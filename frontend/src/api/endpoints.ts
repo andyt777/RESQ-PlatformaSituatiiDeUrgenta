@@ -11,6 +11,7 @@ import type {
   CerereCoadaDto,
   CerereCreataDto,
   CerereRequest,
+  CheckInSigurantaDto,
   ConfigurareIncidentDto,
   CopilotRaspunsDto,
   CorecturaUrgentaDto,
@@ -19,6 +20,8 @@ import type {
   GrupDuplicatDto,
   IncidentDto,
   IncidentRequest,
+  InscriereVoluntarDto,
+  InscriereVoluntarRequest,
   JudetDto,
   JurnalAuditDto,
   LectieIncidentDto,
@@ -28,6 +31,7 @@ import type {
   MisiuneDto,
   MlHealthDto,
   NivelUrgenta,
+  NotificareOutboxDto,
   NotitaDto,
   PaginaDto,
   PredareTuraDto,
@@ -42,7 +46,9 @@ import type {
   RezultatEvaluareRagDto,
   RezultatExtragereCerereDto,
   RezumatNaturalDto,
+  StareEfortVoluntarDto,
   StareIncident,
+  StareInscriere,
   StareVerificare,
   StatusAiDto,
   StatusCerere,
@@ -54,6 +60,7 @@ import type {
   TipIncident,
   TipMiscare,
   TipSugestieFeedback,
+  TuraVoluntarDto,
   UtilizatorDto,
   UtilizatorRequest,
   ZonaHartaDto,
@@ -181,12 +188,16 @@ export const confirmaAlocare = (
   adapostId: number,
   voluntarId: number,
   adapostSecundarId?: number | null,
+  optiuni?: { forteazaPestePrag?: boolean; motivFortare?: string; livrareFaraContact?: boolean },
 ) =>
   api
     .put<MisiuneDto>(`/cereri/${cerereId}/alocare`, {
       adapostId,
       voluntarId,
       adapostSecundarId: adapostSecundarId ?? null,
+      forteazaPestePrag: optiuni?.forteazaPestePrag ?? false,
+      motivFortare: optiuni?.motivFortare || null,
+      livrareFaraContact: optiuni?.livrareFaraContact ?? null,
     })
     .then((r) => r.data);
 
@@ -432,6 +443,62 @@ export const getSugestiiTransferStoc = (judet?: string) =>
 
 export const executaTransferStoc = (stocSursaId: number, stocDestinatieId: number, cantitate: number) =>
   api.post<void>('/ml/transfer-stoc', { stocSursaId, stocDestinatieId, cantitate }).then(() => undefined);
+
+// ---- Etapa 5: Înscrieri voluntari, ture/efort, check-in siguranță, notificări ----
+
+export const trimiteInscriereVoluntar = (req: InscriereVoluntarRequest) =>
+  api.post<InscriereVoluntarDto>('/inscrieri-voluntari', req).then((r) => r.data);
+
+export const getInscrieriVoluntari = (stare?: StareInscriere) =>
+  api.get<InscriereVoluntarDto[]>('/inscrieri-voluntari', { params: stare ? { stare } : {} }).then((r) => r.data);
+
+export const aprobaInscriereVoluntar = (id: number) =>
+  api.put<InscriereVoluntarDto>(`/inscrieri-voluntari/${id}/aproba`).then((r) => r.data);
+
+export const respingeInscriereVoluntar = (id: number, motiv: string) =>
+  api.put<InscriereVoluntarDto>(`/inscrieri-voluntari/${id}/respinge`, { motiv }).then((r) => r.data);
+
+export const pornesteTuraVoluntar = (pragOre?: number, pragMisiuni?: number) =>
+  api.post<TuraVoluntarDto>('/voluntari/ture/pornire', { pragOre, pragMisiuni }).then((r) => r.data);
+
+export const inchideTuraVoluntar = () =>
+  api.put<TuraVoluntarDto>('/voluntari/ture/inchidere').then((r) => r.data);
+
+export const getTuraCurentaVoluntar = () =>
+  api.get<StareEfortVoluntarDto>('/voluntari/ture/curenta').then((r) => r.data);
+
+export const getEfortVoluntari = () =>
+  api.get<StareEfortVoluntarDto[]>('/voluntari/efort').then((r) => r.data);
+
+export const verificaLocatieCheckIn = (
+  misiuneId: number,
+  latitudine: number,
+  longitudine: number,
+  consimtamantLocatie: boolean,
+) =>
+  api
+    .post<{ inZonaRisc: boolean; checkIn: CheckInSigurantaDto | null }>('/voluntari/checkin/verifica-locatie', {
+      misiuneId,
+      latitudine,
+      longitudine,
+      consimtamantLocatie,
+    })
+    .then((r) => r.data);
+
+export const confirmaCheckInSiguranta = (id: number) =>
+  api.post<CheckInSigurantaDto>(`/voluntari/checkin/${id}/confirma`).then((r) => r.data);
+
+export const getCheckInuriActive = () =>
+  api.get<CheckInSigurantaDto[]>('/voluntari/checkin/active').then((r) => r.data);
+
+export const aboneazaWebPush = (endpoint: string, p256dh: string, auth: string) =>
+  api.post('/notificari/push/abonament', { endpoint, p256dh, auth }).then((r) => r.data);
+
+export const getStarePush = () =>
+  api.get<{ abonat: boolean }>('/notificari/push/stare').then((r) => r.data);
+
+export const getNotificarileMele = () =>
+  api.get<NotificareOutboxDto[]>('/notificari/mele').then((r) => r.data);
 
 // ---- Rapoarte ----
 

@@ -2,6 +2,7 @@ package ro.upb.resq.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -67,11 +68,14 @@ public class SincronizareService {
     private final UtilizatorCurent utilizatorCurent;
     private final TransactionTemplate tranzactie;
     private final Clock clock;
+    private final CheckInSigurantaService checkInService;
 
+    @Autowired
     public SincronizareService(MisiuneService misiuneService, MisiuneRepository misiuni,
                                ActiuneOfflineRepository actiuniOffline, VoluntarRepository voluntari,
                                UtilizatorCurent utilizatorCurent, PlatformTransactionManager managerTranzactii,
-                               Clock clock) {
+                               Clock clock,
+                               @Autowired(required = false) CheckInSigurantaService checkInService) {
         this.misiuneService = misiuneService;
         this.misiuni = misiuni;
         this.actiuniOffline = actiuniOffline;
@@ -79,6 +83,14 @@ public class SincronizareService {
         this.utilizatorCurent = utilizatorCurent;
         this.tranzactie = new TransactionTemplate(managerTranzactii);
         this.clock = clock;
+        this.checkInService = checkInService;
+    }
+
+    SincronizareService(MisiuneService misiuneService, MisiuneRepository misiuni,
+                        ActiuneOfflineRepository actiuniOffline, VoluntarRepository voluntari,
+                        UtilizatorCurent utilizatorCurent, PlatformTransactionManager managerTranzactii,
+                        Clock clock) {
+        this(misiuneService, misiuni, actiuniOffline, voluntari, utilizatorCurent, managerTranzactii, clock, null);
     }
 
     /** Fără @Transactional aici: fiecare acțiune are tranzacția ei, ca o eroare să nu anuleze tot lotul. */
@@ -141,7 +153,7 @@ public class SincronizareService {
                     MisiuneDto.din(misiune, MisiuneService.MAXIM_INCERCARI_CONFIRMARE));
             rezultat.setMesaj(MESAJ_DEJA_IN_STARE);
         } else {
-            rezultat = executa(actiune);
+            rezultat = executa(misiune, actiune);
         }
         evidenta.inregistreazaRezultat(rezultat.isSucces(), limiteazaMesaj(rezultat.getMesaj()));
         return rezultat;
@@ -156,6 +168,7 @@ public class SincronizareService {
         return switch (tip) {
             case PORNIRE -> status == StatusMisiune.IN_LIVRARE || status == StatusMisiune.FINALIZATA;
             case FINALIZARE -> status == StatusMisiune.FINALIZATA;
+            case CHECKIN_SIGURANTA -> false;
         };
     }
 
@@ -167,10 +180,19 @@ public class SincronizareService {
      * - Orice altă excepție din MisiuneService marchează tranzacția „rollback-only”; o propagăm
      *   (ActiuneRespinsa), tranzacția se anulează, iar eșecul se memorează într-o tranzacție separată.
      */
-    private RezultatActiuneOfflineDto executa(ActiuneOfflineRequest actiune) {
+    private RezultatActiuneOfflineDto executa(Misiune misiune, ActiuneOfflineRequest actiune) {
         try {
             if (actiune.getTip() == TipActiuneOffline.PORNIRE) {
                 return RezultatActiuneOfflineDto.reusita(actiune, misiuneService.porneste(actiune.getMisiuneId()));
+            }
+            if (actiune.getTip() == TipActiuneOffline.CHECKIN_SIGURANTA) {
+                if (checkInService != null) {
+                    checkInService.confirmaActivPentruMisiune(misiune.getId(), misiune.getVoluntar());
+                }
+                RezultatActiuneOfflineDto r = RezultatActiuneOfflineDto.reusita(actiune,
+                        MisiuneDto.din(misiune, MisiuneService.MAXIM_INCERCARI_CONFIRMARE));
+                r.setMesaj("Confirmare „Sunt bine” sincronizată.");
+                return r;
             }
             String cod = actiune.getCodConfirmare();
             if (cod == null || !COD_SASE_CIFRE.matcher(cod).matches()) {

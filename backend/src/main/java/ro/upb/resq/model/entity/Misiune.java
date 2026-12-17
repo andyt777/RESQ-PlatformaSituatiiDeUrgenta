@@ -44,6 +44,10 @@ public class Misiune {
     @Column(nullable = false)
     private boolean blocata;
 
+    /** Livrare fără contact (ex. epidemie): resursele se lasă la ușă, codul de 6 cifre se transmite prin ușă/telefon. */
+    @Column(name = "livrare_fara_contact", nullable = false)
+    private boolean livrareFaraContact;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "voluntar_id", nullable = false)
     private Voluntar voluntar;
@@ -102,6 +106,14 @@ public class Misiune {
 
     public void setBlocata(boolean blocata) {
         this.blocata = blocata;
+    }
+
+    public boolean isLivrareFaraContact() {
+        return livrareFaraContact;
+    }
+
+    public void setLivrareFaraContact(boolean livrareFaraContact) {
+        this.livrareFaraContact = livrareFaraContact;
     }
 
     /** true dacă misiunea aparține voluntarului cu acest cont de utilizator. */

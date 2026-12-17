@@ -48,6 +48,7 @@ public class MisiuneDto implements Serializable {
     private String beneficiarNume;
     private StareVerificare stareVerificare;
     private List<RidicareMisiuneDto> ridicari;
+    private boolean livrareFaraContact;
 
     public MisiuneDto() {
     }
@@ -82,6 +83,7 @@ public class MisiuneDto implements Serializable {
         dto.raportorContact = cerere.getRaportorContact();
         dto.beneficiarNume = cerere.getBeneficiarNume();
         dto.stareVerificare = cerere.getStareVerificare();
+        dto.livrareFaraContact = misiune.isLivrareFaraContact();
         if (!misiune.getRidicari().isEmpty()) {
             dto.ridicari = misiune.getRidicari().stream().map(RidicareMisiuneDto::din).toList();
         } else {
@@ -319,5 +321,13 @@ public class MisiuneDto implements Serializable {
 
     public void setRidicari(List<RidicareMisiuneDto> ridicari) {
         this.ridicari = ridicari;
+    }
+
+    public boolean isLivrareFaraContact() {
+        return livrareFaraContact;
+    }
+
+    public void setLivrareFaraContact(boolean livrareFaraContact) {
+        this.livrareFaraContact = livrareFaraContact;
     }
 }

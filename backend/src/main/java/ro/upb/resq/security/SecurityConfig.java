@@ -44,7 +44,7 @@ public class SecurityConfig {
     private static final String[] RUTE_DOCUMENTATIE = {"/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**"};
     private static final String[] RUTE_PUBLICE_POST = {
             "/api/auth/login", "/api/cereri", "/api/ai/extrage-cerere",
-            "/api/grivei/context", "/api/grivei/intreaba"};
+            "/api/grivei/context", "/api/grivei/intreaba", "/api/inscrieri-voluntari"};
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtUtil jwtUtil, RateLimiter rateLimiter,

@@ -46,8 +46,14 @@ public class Voluntar implements Alocabil {
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "voluntar_abilitate", joinColumns = @JoinColumn(name = "voluntar_id"))
     @Enumerated(EnumType.STRING)
-    @Column(name = "abilitate", nullable = false, length = 20)
+    @Column(name = "abilitate", nullable = false, length = 30)
     private Set<Abilitate> abilitati = EnumSet.noneOf(Abilitate.class);
+
+    @Column(name = "prag_ore_tura", nullable = false)
+    private int pragOreTura = 8;
+
+    @Column(name = "prag_misiuni_tura", nullable = false)
+    private int pragMisiuniTura = 5;
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "utilizator_id", nullable = false, unique = true)
@@ -132,5 +138,21 @@ public class Voluntar implements Alocabil {
 
     public List<Misiune> getMisiuni() {
         return Collections.unmodifiableList(misiuni);
+    }
+
+    public int getPragOreTura() {
+        return pragOreTura;
+    }
+
+    public void setPragOreTura(int pragOreTura) {
+        this.pragOreTura = pragOreTura;
+    }
+
+    public int getPragMisiuniTura() {
+        return pragMisiuniTura;
+    }
+
+    public void setPragMisiuniTura(int pragMisiuniTura) {
+        this.pragMisiuniTura = pragMisiuniTura;
     }
 }

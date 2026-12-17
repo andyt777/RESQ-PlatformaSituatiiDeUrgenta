@@ -49,12 +49,14 @@ public class MisiuneService {
     private final Clock clock;
     private final ScopingJudetService scoping;
     private final EvenimenteSseService sse;
+    private final TuraEfortService turaEfort;
 
     @Autowired
     public MisiuneService(MisiuneRepository misiuni, CerereAjutorRepository cereri, VoluntarRepository voluntari,
                           UtilizatorCurent utilizatorCurent, PasswordEncoder encoder, AlertaService alerte,
                           AuditService audit, Clock clock, ScopingJudetService scoping,
-                          EvenimenteSseService sse) {
+                          EvenimenteSseService sse,
+                          @Autowired(required = false) TuraEfortService turaEfort) {
         this.misiuni = misiuni;
         this.cereri = cereri;
         this.voluntari = voluntari;
@@ -65,12 +67,13 @@ public class MisiuneService {
         this.clock = clock;
         this.scoping = scoping;
         this.sse = sse;
+        this.turaEfort = turaEfort;
     }
 
     MisiuneService(MisiuneRepository misiuni, CerereAjutorRepository cereri, VoluntarRepository voluntari,
                    UtilizatorCurent utilizatorCurent, PasswordEncoder encoder, AlertaService alerte,
                    AuditService audit, Clock clock) {
-        this(misiuni, cereri, voluntari, utilizatorCurent, encoder, alerte, audit, clock, null, null);
+        this(misiuni, cereri, voluntari, utilizatorCurent, encoder, alerte, audit, clock, null, null, null);
     }
 
     // ---------------------------------------------------------------- voluntar
@@ -198,6 +201,9 @@ public class MisiuneService {
         Voluntar voluntar = misiune.getVoluntar();
         if (misiuni.countByVoluntarIdAndStatusIn(voluntar.getId(), IN_CURS) == 0) {
             voluntar.setDisponibil(true);
+        }
+        if (turaEfort != null) {
+            turaEfort.inregistreazaMisiuneFinalizata(voluntar.getId());
         }
     }
 

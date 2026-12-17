@@ -84,13 +84,17 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 - `StatusMisiune`: ACTIVA, IN_LIVRARE, FINALIZATA, ANULATA.
 - `TipMiscare`: INTRARE, IESIRE.
 - `Rol`: ADMIN, COORDONATOR, VOLUNTAR.
-- `Abilitate`: SOFER, PRIM_AJUTOR, LOGISTICA, MEDIC, BARCA.
-- `TipAlerta`: STOC_SUB_PRAG, PROGNOZA_EPUIZARE, MISIUNE_BLOCATA, LOT_EXPIRA_CURAND.
-- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, COD_CONFIRMARE_GRESIT, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR, REANTRENARE_ML, DECONECTARE, CREARE_INCIDENT, INCHIDERE_INCIDENT, GESTIONARE_ZONA_HARTA, VERIFICARE_CERERE, INCARCARE_DOCUMENT_RAG, RAPORT_POST_INCIDENT, TRANSFER_STOC_SUGESTIE.
+- `Abilitate`: SOFER, PRIM_AJUTOR, LOGISTICA, MEDIC, BARCA, MASINA_4X4, PSIHOLOG, INGINER_STRUCTURIST.
+- `TipAlerta`: STOC_SUB_PRAG, PROGNOZA_EPUIZARE, MISIUNE_BLOCATA, LOT_EXPIRA_CURAND, VOLUNTAR_FARA_CONFIRMARE.
+- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, COD_CONFIRMARE_GRESIT, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR, REANTRENARE_ML, DECONECTARE, CREARE_INCIDENT, INCHIDERE_INCIDENT, GESTIONARE_ZONA_HARTA, VERIFICARE_CERERE, INCARCARE_DOCUMENT_RAG, RAPORT_POST_INCIDENT, TRANSFER_STOC_SUGESTIE, INSCRIERE_VOLUNTAR, FORTARE_PRAG_EFORT.
 - `CategorieDocument`: PROCEDURA_ISU, PLAN_LOCAL, PROCEDURA_ONG, NORMATIV.
 - `CategorieInstructiune`: ACTIUNE_IMEDIATA, CONTEXT, SIGURANTA_VOLUNTAR, RUCSAC.
 - `TipSugestieFeedback`: URGENTA, ALOCARE, DUPLICAT, COPILOT, STOC_TRANSFER.
-- `TipActiuneOffline`: PORNIRE, FINALIZARE (acțiunile din coada offline a voluntarului, 7.3).
+- `TipActiuneOffline`: PORNIRE, FINALIZARE, CHECKIN_SIGURANTA (acțiunile din coada offline a voluntarului, 7.3).
+- `StareInscriere`: IN_ASTEPTARE, APROBATA, RESPINSA.
+- `StareCheckIn`: ACTIV, CONFIRMAT, EXPIRAT.
+- `CanalNotificareTip`: PUSH, EMAIL, SMS.
+- `StareNotificare`: IN_ASTEPTARE, TRIMISA, ESUATA.
 - `TipIncident`: INUNDATIE, CUTREMUR, INCENDIU, EPIDEMIE, ACCIDENT_CHIMIC, REFUGIATI (configurări JSON validate la pornire prin Factory `ConfigurareIncidentFactory`).
 - `StareIncident`: ACTIV, INCHIS.
 - `TipZonaHarta`: INUNDATA, EVACUARE, EXCLUDERE, DRUM_BLOCAT.
@@ -112,8 +116,13 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 | `CerereAjutor` | id, codUrmarire (unic), codConfirmare, incercariConfirmare, descriere, adresa, latitudine, longitudine, nrPersoane, areVulnerabili, areRaniti, nivelUrgenta, status, stareVerificare, dataCreare, dataRezolvare, consimtamantGdpr, dataConsimtamant, raportatPentruAltcineva, raportorNume, raportorContact, beneficiarNume, nivelSugeratMl, increderePrognozaMl, cuvinteCheieMl, timpEstimatMinute | N–1 `Judet`; N–1 opțional `Incident`; 1–N `ResursaCeruta`; 1–1 opțional `Misiune`; N–1 opțional `GrupDuplicat` |
 | `CerereIdempotenta` | id, cheieIdempotenta (unică), raspunsJson, creataLa, expiraLa (24h) | N–1 `CerereAjutor` |
 | `ResursaCeruta` | id, cantitate | N–1 `CerereAjutor`, N–1 `Resursa` |
-| `Voluntar` | id, telefon, disponibil, abilitati (`Set<Abilitate>`) | 1–1 `Utilizator`; N–1 `Judet`; 1–N `Misiune` |
-| `Misiune` | id, dataStart, dataFinalizare, status, blocata | N–1 `Voluntar`, 1–1 `CerereAjutor`, N–1 `Adapost`; 1–N `RidicareMisiune` (1 sau 2 ridicări ordonate pentru Plan B) |
+| `Voluntar` | id, telefon, disponibil, pragOreTura, pragMisiuniTura, abilitati (`Set<Abilitate>`) | 1–1 `Utilizator`; N–1 `Judet`; 1–N `Misiune`, `TuraVoluntar` |
+| `Misiune` | id, dataStart, dataFinalizare, status, blocata, livrareFaraContact | N–1 `Voluntar`, 1–1 `CerereAjutor`, N–1 `Adapost`; 1–N `RidicareMisiune` (1 sau 2 ridicări ordonate pentru Plan B) |
+| `InscriereVoluntar` | id, nume, email, telefon, zona, disponibilitateText, motivatie, consimtamantGdpr, abilitati, stare (`StareInscriere`), motivRespingere, creataLa, decisaLa | N–1 `Judet`, N–1 opțional `Utilizator` (`decisaDe`) |
+| `TuraVoluntar` | id, dataStart, dataSfarsit, pragOre, pragMisiuni, misiuniFinalizate, activa | N–1 `Voluntar` (monitorizare efort / protecție epuizare) |
+| `CheckInSiguranta` | id, zonaNume, tipZona, pornitLa, termenLimita (15 min), confirmatLa, stare (`StareCheckIn`) | N–1 `Voluntar`, N–1 `Misiune` (coordonatele GPS NU se stochează) |
+| `AbonamentPush` | id, endpoint, p256dh, auth, creatLa, activ | N–1 `Utilizator` (Web Push PWA) |
+| `NotificareOutbox` | id, canal (`CanalNotificareTip`), destinatie, titlu, mesaj, stare (`StareNotificare`), incercari, ultimaEroare, creataLa, trimisaLa | N–1 `Utilizator` (Transactional Outbox + Observer + `CanalNotificare`) |
 | `RidicareMisiune` | id, ordine (1 sau 2), distantaKm | N–1 `Misiune`, N–1 `Adapost`; 1–N `RidicareResursa` |
 | `RidicareResursa` | id, cantitate | N–1 `RidicareMisiune`, N–1 `Resursa` |
 | `LotStoc` | id, codLot, cantitate, dataExpirare, creatLa | N–1 `Stoc` (consum FEFO — *First Expired, First Out*, ordonat cu `PriorityQueue`) |
@@ -283,6 +292,12 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET, POST, DELETE | `/rag/documente`, `/rag/cauta`, `/rag/evaluare`, `/rag/documente/{id}` | proceduri oficiale RAG hibrid + benchmark automat de calitate (încărcare/dezactivare doar `ADMIN`) | COORDONATOR (citire), ADMIN (scriere) |
 | GET, POST | `/rapoarte-post-incident`, `/rapoarte-post-incident/{incidentId}`, `/rapoarte-post-incident/lectii` | lecții post-incident anonimizate, izolate pe județ, retenție 90 zile | COORDONATOR, ADMIN |
 | GET, POST | `/ml/feedback`, `/ml/feedback/sumar`, `/ml/prognoza-zone`, `/ml/sugestii-transfer-stoc`, `/ml/transfer-stoc` | feedback 👍/👎, prognoză cereri pe zone și transfer stocuri între adăposturi (doar cu confirmare umană) | COORDONATOR, ADMIN |
+| POST | `/inscrieri-voluntari` | formular public de înscriere ca voluntar (abilități, disponibilitate, GDPR, honeypot) | public |
+| GET, PUT | `/inscrieri-voluntari`, `/inscrieri-voluntari/{id}/aproba`, `/inscrieri-voluntari/{id}/respinge` | listare și aprobare/respingere înscrieri voluntari (aprobarea creează cont `VOLUNTAR` + audit `INSCRIERE_VOLUNTAR`) | COORDONATOR, ADMIN |
+| POST, PUT, GET | `/voluntari/ture/pornire`, `/voluntari/ture/inchidere`, `/voluntari/ture/curenta` | pornire/închidere tură de teren și stare efort/praguri | VOLUNTAR |
+| GET | `/voluntari/efort` | monitorizare efort și depășiri prag per voluntar (pentru alocare și forțare auditată `FORTARE_PRAG_EFORT`) | COORDONATOR, ADMIN |
+| POST, GET | `/voluntari/checkin/verifica-locatie`, `/voluntari/checkin/{id}/confirma`, `/voluntari/checkin/active` | check-in de siguranță („Sunt bine”, 15 min) în zone inundate/excludere, fără stocare de coordonate; expirarea creează alerta `VOLUNTAR_FARA_CONFIRMARE` | VOLUNTAR |
+| POST, GET | `/notificari/push/abonament`, `/notificari/push/stare`, `/notificari/mele` | abonare Web Push (PWA) și istoric notificări din Transactional Outbox (`PUSH`/`EMAIL`/`SMS`) | orice utilizator autentificat |
 
 La `POST /cereri`, backendul apelează serviciul ML pentru urgență și timp estimat **în paralel** cu `CompletableFuture` pe Virtual Threads (`executorVirtual`) și salvează rezultatele în câmpurile `*Ml`. Dacă ML nu răspunde, cererea se salvează oricum. Apelurile ML se fac înainte de tranzacția de salvare, ca să nu țină o conexiune la bază. Detectarea duplicatelor rulează după commit (`@TransactionalEventListener(AFTER_COMMIT)`, în tranzacții proprii), așa că o eroare acolo nu poate anula cererea cetățeanului.
 

@@ -1,8 +1,11 @@
 package ro.upb.resq.service;
 
+import jakarta.validation.ValidationException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ro.upb.resq.event.NotificareSistemEvent;
 import ro.upb.resq.exception.ResursaInexistentaException;
 import ro.upb.resq.exception.StocInsuficientException;
 import ro.upb.resq.exception.TranzitieInvalidaException;
@@ -23,6 +26,7 @@ import ro.upb.resq.model.entity.Voluntar;
 import ro.upb.resq.model.enums.Abilitate;
 import ro.upb.resq.model.enums.StatusCerere;
 import ro.upb.resq.model.enums.TipActiune;
+import ro.upb.resq.model.enums.TipIncident;
 import ro.upb.resq.model.enums.TipMiscare;
 import ro.upb.resq.repository.AdapostRepository;
 import ro.upb.resq.repository.CerereAjutorRepository;
@@ -74,13 +78,17 @@ public class AlocareService {
     private final RegistruStrategiiAlocare strategii;
     private final RuteService rute;
     private final EvenimenteSseService sse;
+    private final TuraEfortService turaEfort;
+    private final ApplicationEventPublisher evenimente;
 
     @Autowired
     public AlocareService(CerereAjutorRepository cereri, AdapostRepository adaposturi, StocRepository stocuri,
                           VoluntarRepository voluntari, MisiuneRepository misiuni, StocService stocService,
                           AuditService audit, UtilizatorCurent utilizatorCurent, ScopingJudetService scoping,
                           JudetRepository judete, RegistruStrategiiAlocare strategii, RuteService rute,
-                          EvenimenteSseService sse) {
+                          EvenimenteSseService sse,
+                          @Autowired(required = false) TuraEfortService turaEfort,
+                          @Autowired(required = false) ApplicationEventPublisher evenimente) {
         this.cereri = cereri;
         this.adaposturi = adaposturi;
         this.stocuri = stocuri;
@@ -94,13 +102,15 @@ public class AlocareService {
         this.strategii = strategii == null ? new RegistruStrategiiAlocare() : strategii;
         this.rute = rute;
         this.sse = sse;
+        this.turaEfort = turaEfort;
+        this.evenimente = evenimente;
     }
 
     AlocareService(CerereAjutorRepository cereri, AdapostRepository adaposturi, StocRepository stocuri,
                    VoluntarRepository voluntari, MisiuneRepository misiuni, StocService stocService,
                    AuditService audit, UtilizatorCurent utilizatorCurent) {
         this(cereri, adaposturi, stocuri, voluntari, misiuni, stocService, audit, utilizatorCurent,
-                null, null, new RegistruStrategiiAlocare(), null, null);
+                null, null, new RegistruStrategiiAlocare(), null, null, null, null);
     }
 
     // ---------------------------------------------------------------- propunere
@@ -298,10 +308,11 @@ public class AlocareService {
 
         return candidati.stream()
                 .filter(v -> esteVoluntarPotrivit(v, cerere))
+                .filter(v -> turaEfort == null || !turaEfort.estePestePrag(v.getId()))
                 .min(ordine)
                 .orElseThrow(() -> new VoluntarIndisponibilException(cerere.isAreRaniti()
-                        ? "Niciun voluntar disponibil cu prim ajutor sau medic în județul " + cerere.getJudet().getNume() + "."
-                        : "Niciun voluntar disponibil în județul " + cerere.getJudet().getNume() + "."));
+                        ? "Niciun voluntar disponibil (sub pragul de efort) cu prim ajutor sau medic în județul " + cerere.getJudet().getNume() + "."
+                        : "Niciun voluntar disponibil (sub pragul de efort) în județul " + cerere.getJudet().getNume() + "."));
     }
 
     private static boolean esteVoluntarPotrivit(Voluntar voluntar, CerereAjutor cerere) {
@@ -363,6 +374,12 @@ public class AlocareService {
      */
     @Transactional
     public MisiuneDto confirma(Long cerereId, Long adapostId, Long voluntarId, Long adapostSecundarId) {
+        return confirma(cerereId, adapostId, voluntarId, adapostSecundarId, false, null, null);
+    }
+
+    @Transactional
+    public MisiuneDto confirma(Long cerereId, Long adapostId, Long voluntarId, Long adapostSecundarId,
+                               boolean forteazaPestePrag, String motivFortare, Boolean livrareFaraContact) {
         CerereAjutor cerere = cereri.findByIdPentruActualizare(cerereId)
                 .orElseThrow(() -> new ResursaInexistentaException("Cerere", cerereId));
         if (scoping != null) {
@@ -399,10 +416,24 @@ public class AlocareService {
         Optional<PropunereAlocareDto> propunere = propunereDacaExista(cerere);
 
         valideazaVoluntarul(cerere, voluntar, adapost, adapostSecundar);
+        boolean pragDepasit = turaEfort != null && turaEfort.estePestePrag(voluntar.getId());
+        if (pragDepasit) {
+            if (!forteazaPestePrag) {
+                throw new VoluntarIndisponibilException(turaEfort.motivPragDepasit(voluntar.getId())
+                        + " Confirmă forțarea cu un motiv explicit dacă alocarea este neapărat necesară.");
+            }
+            if (motivFortare == null || motivFortare.isBlank()) {
+                throw new ValidationException("Motivul forțării peste pragul de efort al voluntarului este obligatoriu.");
+            }
+        }
         verificaResurseleNuAuExpirat(cerere);
         Utilizator coordonator = utilizatorCurent.obtine();
 
         Misiune misiune = new Misiune(voluntar, cerere, adapost);
+        boolean faraContact = Boolean.TRUE.equals(livrareFaraContact)
+                || (livrareFaraContact == null && cerere.getIncident() != null
+                && cerere.getIncident().getTip() == TipIncident.EPIDEMIE);
+        misiune.setLivrareFaraContact(faraContact);
         Long incidentId = cerere.getIncident() == null ? null : cerere.getIncident().getId();
         List<Map<String, Object>> stocuriModificate;
 
@@ -431,6 +462,20 @@ public class AlocareService {
                         "propunereAdapostId", propunere.map(PropunereAlocareDto::getAdapostId).orElse(null),
                         "propunereVoluntarId", propunere.map(PropunereAlocareDto::getVoluntarId).orElse(null),
                         "stocuri", stocuriModificate));
+        if (pragDepasit) {
+            audit.inregistreaza(TipActiune.FORTARE_PRAG_EFORT, "Misiune", misiune.getId(),
+                    detalii("voluntarId", voluntarId, "motiv", motivFortare.trim(), "cerereId", cerereId));
+        }
+        if (evenimente != null) {
+            evenimente.publishEvent(new NotificareSistemEvent(
+                    voluntar.getUtilizator().getId(),
+                    voluntar.getUtilizator().getEmail(),
+                    voluntar.getTelefon(),
+                    "Misiune nouă ResQ #" + misiune.getId() + " (" + cerere.getCodUrmarire() + ")",
+                    "Ridicare: " + adapost.getNume() + " → Livrare: " + cerere.getAdresa()
+                            + (faraContact ? " [Livrare fără contact]" : "")
+            ));
+        }
         if (sse != null) {
             sse.publica("ALOCARE_CONFIRMATA", cerere.getJudet().getCod(), cerere.getId(),
                     "Cererea " + cerere.getCodUrmarire() + " alocată voluntarului "
