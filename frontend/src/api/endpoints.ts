@@ -1,21 +1,30 @@
 import api from './client';
 import type {
+  Acoperire3WDto,
   ActiuneOfflineRequest,
   AdapostDto,
   AdapostRequest,
   AlertaDto,
+  AnuntOficialDto,
+  Avertizare3WDto,
+  AvertizareMeteoDto,
   CaptchaDto,
   CartonasSfatDto,
+  CategorieAnunt,
   CategorieDocument,
   CautareRapidaDto,
   CerereCoadaDto,
   CerereCreataDto,
+  CererePartenerDto,
   CerereRequest,
   CheckInSigurantaDto,
   ConfigurareIncidentDto,
   CopilotRaspunsDto,
   CorecturaUrgentaDto,
+  DisparutDto,
   DocumentOficialDto,
+  EvaluareCladireDto,
+  FacilitateDto,
   FragmentProceduraDto,
   GrupDuplicatDto,
   IncidentDto,
@@ -25,28 +34,39 @@ import type {
   JudetDto,
   JurnalAuditDto,
   LectieIncidentDto,
+  LocalitateScurtDto,
   LoginDto,
+  MarcajSigurantaDto,
   MetriciMlResponse,
   MiscareStocDto,
   MisiuneDto,
   MlHealthDto,
+  NevoieVerificataDto,
   NivelUrgenta,
   NotificareOutboxDto,
   NotitaDto,
+  OfertaDonatieDto,
   PaginaDto,
+  PagubaRefacereDto,
+  PotrivireEvacuareDto,
   PredareTuraDto,
   PrognozaZonaDto,
+  PromisiuneDonatieDto,
   PropunereAlocareDto,
   RaportDto,
   RaportPostIncidentDto,
   RaspunsIntrebareGriveiDto,
   ReantrenareRezultatDto,
+  ResursaCerutaRequest,
   ResursaDto,
+  RevendicareDto,
   RezultatActiuneOfflineDto,
   RezultatEvaluareRagDto,
   RezultatExtragereCerereDto,
   RezumatNaturalDto,
+  StareCladire,
   StareEfortVoluntarDto,
+  StareFacilitate,
   StareIncident,
   StareInscriere,
   StareVerificare,
@@ -63,6 +83,8 @@ import type {
   TuraVoluntarDto,
   UtilizatorDto,
   UtilizatorRequest,
+  VehiculDto,
+  VulnerabilDto,
   ZonaHartaDto,
   ZonaHartaRequest,
   ZonaTacutaDto,
@@ -499,6 +521,197 @@ export const getStarePush = () =>
 
 export const getNotificarileMele = () =>
   api.get<NotificareOutboxDto[]>('/notificari/mele').then((r) => r.data);
+
+// ---- Etapa 6: Facilități critice, Spitale, Cutremur, Donații, 3W, Meteo, QR Check-in ----
+
+export const getQrAdapost = (adapostId: number) =>
+  api.get<AdapostDto>(`/adaposturi/${adapostId}/qr`).then((r) => r.data);
+
+export const checkinQrAdapost = (adapostId: number, codQr: string, persoane: number) =>
+  api.post<AdapostDto>(`/adaposturi/${adapostId}/checkin-qr`, { codQr, persoane }).then((r) => r.data);
+
+export const getFacilitati = (params?: { judet?: string; tip?: string }) =>
+  api.get<FacilitateDto[]>('/facilitati', { params }).then((r) => r.data);
+
+export const getSpitaleleMele = () =>
+  api.get<FacilitateDto[]>('/spitale/mele').then((r) => r.data);
+
+export const actualizeazaCapacitateSpital = (
+  spitalId: number,
+  req: {
+    paturiTotale?: number;
+    paturiLibere?: number;
+    paturiAtiTotale?: number;
+    paturiAtiLibere?: number;
+    stare?: StareFacilitate;
+  },
+) => api.put<FacilitateDto>(`/spitale/${spitalId}/capacitate`, req).then((r) => r.data);
+
+export const trimiteCerereInstitutionala = (req: {
+  spitalId: number;
+  descriere: string;
+  nivelUrgenta: NivelUrgenta;
+  resurse: ResursaCerutaRequest[];
+}) => api.post<CerereCreataDto>('/spitale/cereri-institutionale', req).then((r) => r.data);
+
+export const getMarcajeSiguranta = (q?: string) =>
+  api.get<MarcajSigurantaDto[]>('/siguranta', { params: q ? { q } : {} }).then((r) => r.data);
+
+export const adaugaMarcajSiguranta = (req: {
+  nume: string;
+  localitate: string;
+  judetCod: string;
+  mesaj: string;
+}) => api.post<MarcajSigurantaDto>('/siguranta', req).then((r) => r.data);
+
+export const getDisparuti = () =>
+  api.get<DisparutDto[]>('/disparuti').then((r) => r.data);
+
+export const raporteazaDisparut = (req: {
+  numeComplet: string;
+  varsta?: number | null;
+  ultimaLocatie: string;
+  semnalmente?: string;
+  contactApartinator: string;
+  judetCod: string;
+}) => api.post<DisparutDto>('/disparuti', req).then((r) => r.data);
+
+export const marcheazaDisparutGasit = (id: number) =>
+  api.put<DisparutDto>(`/disparuti/${id}/gasit`).then((r) => r.data);
+
+export const getEvaluariCladiri = () =>
+  api.get<EvaluareCladireDto[]>('/cladiri/evaluari').then((r) => r.data);
+
+export const creeazaEvaluareCladire = (req: {
+  adresa: string;
+  latitudine: number;
+  longitudine: number;
+  judetCod: string;
+  adapostId?: number | null;
+  stare: StareCladire;
+  observatii: string;
+}) => api.post<EvaluareCladireDto>('/cladiri/evaluari', req).then((r) => r.data);
+
+export const getVulnerabili = (judet?: string) =>
+  api.get<VulnerabilDto[]>('/vulnerabili', { params: judet ? { judet } : {} }).then((r) => r.data);
+
+export const inscrieVulnerabil = (req: {
+  nume: string;
+  adresa: string;
+  telefon: string;
+  nevoiSpeciale: string;
+  latitudine: number;
+  longitudine: number;
+  judetCod: string;
+  consimtamantGdpr: boolean;
+}) => api.post<VulnerabilDto>('/vulnerabili', req).then((r) => r.data);
+
+export const marcheazaVulnerabilContactat = (id: number) =>
+  api.put<VulnerabilDto>(`/vulnerabili/${id}/contactat`).then((r) => r.data);
+
+export const getVehiculeEvacuare = () =>
+  api.get<VehiculDto[]>('/evacuare/vehicule').then((r) => r.data);
+
+export const adaugaVehiculEvacuare = (req: {
+  indicativ: string;
+  tipVehicul: string;
+  soferNume: string;
+  soferTelefon: string;
+  locuriTotale: number;
+  accesibilDizabilitati: boolean;
+  acceptaAnimale: boolean;
+  judetCod: string;
+}) => api.post<VehiculDto>('/evacuare/vehicule', req).then((r) => r.data);
+
+export const getPotriviriEvacuare = (judet?: string) =>
+  api.get<PotrivireEvacuareDto[]>('/evacuare/potriviri', { params: judet ? { judet } : {} }).then((r) => r.data);
+
+export const getAnunturiOficiale = (params?: { judet?: string; limba?: string; categorie?: CategorieAnunt }) =>
+  api.get<AnuntOficialDto[]>('/anunturi', { params }).then((r) => r.data);
+
+export const publicaAnuntOficial = (req: {
+  titlu: string;
+  continut: string;
+  categorie: CategorieAnunt;
+  limba: string;
+  judetCod?: string | null;
+}) => api.post<AnuntOficialDto>('/anunturi', req).then((r) => r.data);
+
+export const getNevoiPublice = (judet?: string) =>
+  api.get<NevoieVerificataDto[]>('/nevoi-publice', { params: judet ? { judet } : {} }).then((r) => r.data);
+
+export const getOferteDonatie = () =>
+  api.get<OfertaDonatieDto[]>('/donatii/oferte').then((r) => r.data);
+
+export const creeazaOfertaDonatie = (req: {
+  donatorNume: string;
+  donatorContact: string;
+  resursaId: number;
+  cantitate: number;
+  judetCod: string;
+  observatii?: string;
+}) => api.post<OfertaDonatieDto>('/donatii/oferte', req).then((r) => r.data);
+
+export const getPromisiuniDonatie = () =>
+  api.get<PromisiuneDonatieDto[]>('/donatii/promisiuni').then((r) => r.data);
+
+export const programeazaPromisiuneDonatie = (req: {
+  donatorNume: string;
+  donatorContact: string;
+  adapostId: number;
+  resursaId: number;
+  cantitate: number;
+  intervalStart: string;
+  intervalSfarsit: string;
+}) => api.post<PromisiuneDonatieDto>('/donatii/promisiuni', req).then((r) => r.data);
+
+export const getPagubeRefacere = (incidentId?: number) =>
+  api.get<PagubaRefacereDto[]>('/refacere/pagube', { params: incidentId ? { incidentId } : {} }).then((r) => r.data);
+
+export const adaugaPagubaRefacere = (req: {
+  incidentId: number;
+  locatie: string;
+  categorie: string;
+  severitate: string;
+  descriere: string;
+  nevoieTermenLung: string;
+  estimareCostRon?: number | null;
+}) => api.post<PagubaRefacereDto>('/refacere/pagube', req).then((r) => r.data);
+
+export const getLocalitati = (judet?: string) =>
+  api.get<LocalitateScurtDto[]>('/localitati', { params: judet ? { judet } : {} }).then((r) => r.data);
+
+export const getAcoperiri3W = (judet?: string) =>
+  api.get<Acoperire3WDto[]>('/parteneri/3w', { params: judet ? { judet } : {} }).then((r) => r.data);
+
+export const adaugaAcoperire3W = (req: {
+  localitateId: number;
+  resursaId: number;
+  dataStart: string;
+  dataSfarsit: string;
+  detalii?: string;
+}) => api.post<Acoperire3WDto>('/parteneri/3w', req).then((r) => r.data);
+
+export const getAvertizari3W = (judet?: string) =>
+  api.get<Avertizare3WDto[]>('/parteneri/3w/avertizari', { params: judet ? { judet } : {} }).then((r) => r.data);
+
+export const getCereriPartener = (judet?: string) =>
+  api.get<CererePartenerDto[]>('/parteneri/cereri', { params: judet ? { judet } : {} }).then((r) => r.data);
+
+export const revendicaCererePartener = (cerereId: number) =>
+  api.post<RevendicareDto>(`/parteneri/cereri/${cerereId}/revendica`).then((r) => r.data);
+
+export const getRevendicariPartener = () =>
+  api.get<RevendicareDto[]>('/parteneri/revendicari').then((r) => r.data);
+
+export const anuleazaRevendicarePartener = (id: number, motiv?: string) =>
+  api.put<RevendicareDto>(`/parteneri/revendicari/${id}/anuleaza`, { motiv }).then((r) => r.data);
+
+export const getAvertizariMeteo = (judet?: string) =>
+  api.get<AvertizareMeteoDto[]>('/meteo/avertizari', { params: judet ? { judet } : {} }).then((r) => r.data);
+
+export const sincronizeazaAvertizariMeteo = () =>
+  api.post<AvertizareMeteoDto[]>('/meteo/sincronizeaza').then((r) => r.data);
 
 // ---- Rapoarte ----
 

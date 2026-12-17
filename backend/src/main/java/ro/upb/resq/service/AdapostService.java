@@ -96,9 +96,51 @@ public class AdapostService {
         Adapost adapost = new Adapost(cerere.getNume().trim(), cerere.getAdresa().trim(),
                 cerere.getLatitudine(), cerere.getLongitudine(),
                 cerere.getCapacitate(), cerere.getOcupare(), judet);
+        adapost.setAcceptaAnimale(cerere.isAcceptaAnimale());
+        adapost.setCodQrCheckin(genereazaCodQr(judet.getCod()));
         Adapost salvat = adaposturi.save(adapost);
         initializeazaStocuri(salvat);
         return AdapostDto.din(salvat);
+    }
+
+    private String genereazaCodQr(String judetCod) {
+        String rand = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        return "QR-" + judetCod.toUpperCase() + "-" + rand;
+    }
+
+    /** Check-in / check-out cu QR la intrarea în adăpost: actualizează ocuparea automat (Etapa 6). */
+    @Transactional
+    public AdapostDto checkinQr(Long id, String codQr, int persoane) {
+        if (persoane == 0 || persoane < -20 || persoane > 50) {
+            throw new jakarta.validation.ValidationException("Numărul de persoane trebuie să fie între -20 și 50 (diferit de 0).");
+        }
+        Adapost adapost = gaseste(id);
+        if (adapost.getCodQrCheckin() == null || adapost.getCodQrCheckin().isBlank()) {
+            adapost.setCodQrCheckin(genereazaCodQr(adapost.getJudet().getCod()));
+        }
+        if (codQr == null || !adapost.getCodQrCheckin().equalsIgnoreCase(codQr.trim())) {
+            throw new jakarta.validation.ValidationException("Cod QR invalid pentru acest adăpost.");
+        }
+        if (persoane > 0 && adapost.getStareCladire() != ro.upb.resq.model.enums.StareCladire.SIGURA) {
+            throw new jakarta.validation.ValidationException(
+                    "Adăpostul nu poate primi persoane noi: evaluarea structurală este " + adapost.getStareCladire() + ".");
+        }
+        int nouaOcupare = Math.max(0, adapost.getOcupare() + persoane);
+        verificaCapacitatea(nouaOcupare, adapost.getCapacitate());
+        adapost.setOcupare(nouaOcupare);
+        audit.inregistreaza(TipActiune.CHECKIN_QR_ADAPOST, "Adapost", id,
+                detalii("deltaPersoane", persoane, "ocupareNoua", nouaOcupare, "capacitate", adapost.getCapacitate()));
+        return AdapostDto.din(adapost);
+    }
+
+    /** Asigură un cod QR generat pentru un adăpost existent (ex. adăposturi din seed). */
+    @Transactional
+    public AdapostDto obtineSauGenereazaQr(Long id) {
+        Adapost adapost = gaseste(id);
+        if (adapost.getCodQrCheckin() == null || adapost.getCodQrCheckin().isBlank()) {
+            adapost.setCodQrCheckin(genereazaCodQr(adapost.getJudet().getCod()));
+        }
+        return AdapostDto.din(adapost);
     }
 
     /**
@@ -127,6 +169,7 @@ public class AdapostService {
         adapost.setLongitudine(cerere.getLongitudine());
         adapost.setCapacitate(cerere.getCapacitate());
         adapost.setOcupare(cerere.getOcupare());
+        adapost.setAcceptaAnimale(cerere.isAcceptaAnimale());
         adapost.setJudet(judetNou);
         audit.inregistreaza(TipActiune.EDITARE_ADAPOST, "Adapost", id, detalii("inainte", inainte, "dupa", detalii(
                 "nume", adapost.getNume(), "capacitate", adapost.getCapacitate(),

@@ -17,6 +17,7 @@ import jakarta.persistence.Version;
 import ro.upb.resq.model.enums.NivelUrgenta;
 import ro.upb.resq.model.enums.StareVerificare;
 import ro.upb.resq.model.enums.StatusCerere;
+import ro.upb.resq.model.enums.TipCerere;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -119,6 +120,14 @@ public class CerereAjutor implements Raportabil {
     // Etapa 4: limbă detectată, traducere automată în română și marcaj completare asistată AI.
     @Column(name = "limba_detectata", length = 8)
     private String limbaDetectata;
+
+    // Etapa 6: tip cerere (PROVIZII, EVACUARE, SPRIJIN_PSIHOLOGIC, ANIMALE, INSTITUTIONALA) & instituție spital.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tip_cerere", nullable = false, length = 25)
+    private TipCerere tipCerere = TipCerere.PROVIZII;
+
+    @Column(name = "institutie_nume", length = 150)
+    private String institutieNume;
 
     @Column(name = "traducere_ro", length = 2000)
     private String traducereRo;
@@ -442,6 +451,22 @@ public class CerereAjutor implements Raportabil {
 
     public void setExtragereAiFolosita(boolean extragereAiFolosita) {
         this.extragereAiFolosita = extragereAiFolosita;
+    }
+
+    public TipCerere getTipCerere() {
+        return tipCerere == null ? TipCerere.PROVIZII : tipCerere;
+    }
+
+    public void setTipCerere(TipCerere tipCerere) {
+        this.tipCerere = tipCerere == null ? TipCerere.PROVIZII : tipCerere;
+    }
+
+    public String getInstitutieNume() {
+        return institutieNume;
+    }
+
+    public void setInstitutieNume(String institutieNume) {
+        this.institutieNume = institutieNume;
     }
 
     /** Listă needitabilă din exterior; modificările trec prin adaugaResursaCeruta. */

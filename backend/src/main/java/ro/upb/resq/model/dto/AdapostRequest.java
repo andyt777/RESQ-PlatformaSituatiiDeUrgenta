@@ -46,8 +46,13 @@ public class AdapostRequest implements Serializable {
     @NotBlank(message = "codul județului este obligatoriu")
     private String judetCod;
 
+    private boolean acceptaAnimale;
+
     public AdapostRequest() {
     }
+
+    public boolean isAcceptaAnimale() { return acceptaAnimale; }
+    public void setAcceptaAnimale(boolean acceptaAnimale) { this.acceptaAnimale = acceptaAnimale; }
 
     public AdapostRequest(String nume, String adresa, Double latitudine, Double longitudine,
                           Integer capacitate, int ocupare, String judetCod) {

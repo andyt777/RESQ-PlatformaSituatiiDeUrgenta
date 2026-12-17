@@ -10,6 +10,7 @@ import {
   creeazaIncident,
   detaseazaCerereDeLaIncident,
   getConfigurariIncidente,
+  getFacilitati,
   getHartaCereri,
   getIncidente,
   getJudete,
@@ -27,6 +28,7 @@ import { useSseEvenimente } from '../hooks/useSseEvenimente';
 import type {
   CerereCoadaDto,
   ConfigurareIncidentDto,
+  FacilitateDto,
   IncidentDto,
   JudetDto,
   NivelUrgenta,
@@ -94,6 +96,7 @@ export function HartaIncidentePage() {
 
   // Date curente pe hartă
   const [cereri, setCereri] = useState<CerereCoadaDto[]>([]);
+  const [facilitati, setFacilitati] = useState<FacilitateDto[]>([]);
   const [zone, setZone] = useState<ZonaHartaDto[]>([]);
   const [zoneTacute, setZoneTacute] = useState<ZonaTacutaDto[]>([]);
   const [oreZoneTacute, setOreZoneTacute] = useState<string>('');
@@ -145,11 +148,12 @@ export function HartaIncidentePage() {
   }, []);
 
   useEffect(() => {
-    void Promise.all([getJudete(), getResurse(), getConfigurariIncidente(), incarcaIncidente()])
-      .then(([j, r, cfg]) => {
+    void Promise.all([getJudete(), getResurse(), getConfigurariIncidente(), getFacilitati().catch(() => []), incarcaIncidente()])
+      .then(([j, r, cfg, fac]) => {
         setJudete(j);
         setResurse(r);
         setConfigurari(cfg);
+        setFacilitati(fac);
       })
       .catch((err) => setEroare(extrageMesajEroare(err)));
   }, [incarcaIncidente]);
@@ -365,7 +369,21 @@ export function HartaIncidentePage() {
       m.bindTooltip(zt.mesajGrivei, { direction: 'top' });
       m.addTo(strat);
     }
-  }, [zoneTacute, arataZoneTacute]);
+
+    for (const f of facilitati) {
+      const bg = f.tip === 'SPITAL' ? '#dc2626' : f.tip === 'CENTRU_TERMIC' ? '#d97706' : f.tip === 'PUNCT_INCARCARE' ? '#0284c7' : '#4f46e5';
+      const litera = f.tip === 'SPITAL' ? 'H' : f.tip === 'CENTRU_TERMIC' ? 'T' : f.tip === 'PUNCT_INCARCARE' ? '⚡' : 'D';
+      const icon = L.divIcon({
+        className: 'resq-facilitate-harta',
+        html: `<div style="width:24px;height:24px;border-radius:6px;background:${bg};color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.35);">${litera}</div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+      });
+      const m = L.marker([f.latitudine, f.longitudine], { icon });
+      m.bindTooltip(`<strong>${f.nume}</strong> · ${f.descriereHarta}`, { direction: 'top' });
+      m.addTo(strat);
+    }
+  }, [zoneTacute, arataZoneTacute, facilitati]);
 
   // Previzualizare desenare interactivă
   useEffect(() => {

@@ -63,4 +63,20 @@ public class AdapostController {
     public List<StocDto> stocuri(@PathVariable Long id) {
         return adapostService.stocuri(id);
     }
+
+    @GetMapping("/{id}/qr")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDONATOR', 'VOLUNTAR')")
+    @Operation(summary = "Obține (sau generează) codul QR pentru check-in la intrarea în adăpost")
+    public AdapostDto codQr(@PathVariable Long id) {
+        return adapostService.obtineSauGenereazaQr(id);
+    }
+
+    public record CheckInQrRequest(String codQr, int persoane) {}
+
+    @PostMapping("/{id}/checkin-qr")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDONATOR', 'VOLUNTAR')")
+    @Operation(summary = "Check-in/out cu QR la intrarea în adăpost (actualizează ocuparea automat)")
+    public AdapostDto checkinQr(@PathVariable Long id, @RequestBody CheckInQrRequest req) {
+        return adapostService.checkinQr(id, req == null ? null : req.codQr(), req == null ? 0 : req.persoane());
+    }
 }

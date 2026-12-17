@@ -38,7 +38,7 @@ class DataInitializerTest {
 
     @Test
     void incarcaDateleDeTestCerute() {
-        assertThat(utilizatori.count()).isEqualTo(9);       // admin + coordonator + 7 voluntari
+        assertThat(utilizatori.count()).isEqualTo(12);      // admin + coordonator + 7 voluntari + spital + partener + inginer
         assertThat(voluntari.count()).isBetween(6L, 8L);
         assertThat(adaposturi.count()).isBetween(8L, 10L);
         assertThat(stocuri.count()).isEqualTo(adaposturi.count() * 7);
@@ -80,6 +80,6 @@ class DataInitializerTest {
         initializer.run();
 
         assertThat(cereri.count()).isEqualTo(inainte);
-        assertThat(utilizatori.count()).isEqualTo(9);
+        assertThat(utilizatori.count()).isEqualTo(12);
     }
 }

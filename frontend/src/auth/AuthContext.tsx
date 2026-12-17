@@ -42,6 +42,12 @@ export function rutaAcasaPentruRol(rol: Rol): string {
       return '/coordonator';
     case 'VOLUNTAR':
       return '/voluntar';
+    case 'SPITAL':
+      return '/spital';
+    case 'PARTENER':
+      return '/partener';
+    case 'INGINER':
+      return '/inginer';
   }
 }
 

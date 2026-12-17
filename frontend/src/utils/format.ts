@@ -229,3 +229,39 @@ export function compuneMesajFinalizareGrivei(
   const resText = resurseNume.length > 0 ? resurseNume.slice(0, 2).join(' și ') : 'ajutorul necesar';
   return `Misiune încheiată — ${persText} ${resText}.`;
 }
+
+export const ETICHETE_TIP_CERERE: Record<string, string> = {
+  PROVIZII: 'Provizii / resurse',
+  EVACUARE: 'Evacuare / transport',
+  SPRIJIN_PSIHOLOGIC: 'Sprijin psihologic',
+  ANIMALE: 'Animale de companie / gospodărie',
+  INSTITUTIONALA: 'Instituțională (Spital)',
+};
+
+export const ETICHETE_TIP_FACILITATE: Record<string, string> = {
+  SPITAL: 'Spital',
+  PUNCT_DISTRIBUTIE: 'Punct distribuție',
+  CENTRU_TERMIC: 'Centru termic',
+  PUNCT_INCARCARE: 'Punct încărcare',
+};
+
+export const ETICHETE_STARE_FACILITATE: Record<string, string> = {
+  NORMAL: 'Normal',
+  AGLOMERAT: 'Aglomerat',
+  PLIN: 'Plin',
+  INCHIS: 'Închis',
+};
+
+export const ETICHETE_STARE_CLADIRE: Record<string, string> = {
+  SIGURA: 'Sigură (verde)',
+  VERIFICARE: 'Necesită verificare (galben)',
+  PERICULOASA: 'Periculoasă (roșu)',
+};
+
+export const ETICHETE_CATEGORIE_ANUNT: Record<string, string> = {
+  GENERAL: 'Anunț general',
+  ADAPOSTIRE_PE_LOC: 'Adăpostire pe loc (chimic)',
+  REFUGIATI: 'Refugiați / sprijin umanitar',
+  METEO: 'Avertizare meteo',
+  EVACUARE: 'Evacuare',
+};

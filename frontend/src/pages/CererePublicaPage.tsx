@@ -34,8 +34,9 @@ import type {
   NivelUrgenta,
   ResursaCerutaRequest,
   ResursaDto,
+  TipCerere,
 } from '../types/api';
-import { CENTRU_ROMANIA, COORDONATE_JUDETE, formateazaMinute } from '../utils/format';
+import { CENTRU_ROMANIA, COORDONATE_JUDETE, ETICHETE_TIP_CERERE, formateazaMinute } from '../utils/format';
 
 const NIVELE_ORDINE: NivelUrgenta[] = ['CRITIC', 'RIDICAT', 'MEDIU', 'SCAZUT'];
 const CHEIE_CACHE_NOMENCLATOR = 'resq_cache_nomenclator_v1';
@@ -82,6 +83,7 @@ export function CererePublicaPage() {
 
   // Pas 1 — Problema
   const [judetCod, setJudetCod] = useState('GL');
+  const [tipCerere, setTipCerere] = useState<TipCerere>('PROVIZII');
   const [nivelUrgenta, setNivelUrgenta] = useState<NivelUrgenta>('MEDIU');
   const [descriere, setDescriere] = useState('');
   const [extragereAiFolosita, setExtragereAiFolosita] = useState(false);
@@ -465,6 +467,7 @@ export function CererePublicaPage() {
       areVulnerabili,
       areRaniti,
       nivelUrgenta,
+      tipCerere,
       judetCod,
       resurse,
       website,
@@ -863,6 +866,26 @@ export function CererePublicaPage() {
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <span className="block text-sm font-semibold text-slate-700">Tipul cererii</span>
+                <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {(['PROVIZII', 'EVACUARE', 'SPRIJIN_PSIHOLOGIC', 'ANIMALE'] as TipCerere[]).map((tc) => (
+                    <button
+                      key={tc}
+                      type="button"
+                      onClick={() => setTipCerere(tc)}
+                      className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
+                        tipCerere === tc
+                          ? 'border-orange-600 bg-orange-50 text-orange-950'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {ETICHETE_TIP_CERERE[tc]}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div>

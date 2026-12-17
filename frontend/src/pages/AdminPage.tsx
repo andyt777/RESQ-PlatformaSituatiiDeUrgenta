@@ -287,6 +287,9 @@ export function AdminPage() {
                   <option value="ADMIN">ADMIN</option>
                   <option value="COORDONATOR">COORDONATOR</option>
                   <option value="VOLUNTAR">VOLUNTAR</option>
+                  <option value="SPITAL">SPITAL</option>
+                  <option value="PARTENER">PARTENER</option>
+                  <option value="INGINER">INGINER</option>
                 </select>
               </div>
 

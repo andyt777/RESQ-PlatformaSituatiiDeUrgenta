@@ -39,12 +39,14 @@ public class SecurityConfig {
 
     private static final String[] RUTE_PUBLICE_GET = {
             "/api/captcha", "/api/judete", "/api/resurse", "/api/cereri/RQ-*", "/api/cereri/rq-*",
-            "/api/grivei/sfaturi", "/api/grivei/rucsac"};
+            "/api/grivei/sfaturi", "/api/grivei/rucsac",
+            "/api/facilitati", "/api/siguranta", "/api/anunturi", "/api/nevoi-publice", "/api/meteo/avertizari"};
     /** Documentația API: publică doar cât timp springdoc e pornit (oprit în profilul prod). */
     private static final String[] RUTE_DOCUMENTATIE = {"/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**"};
     private static final String[] RUTE_PUBLICE_POST = {
             "/api/auth/login", "/api/cereri", "/api/ai/extrage-cerere",
-            "/api/grivei/context", "/api/grivei/intreaba", "/api/inscrieri-voluntari"};
+            "/api/grivei/context", "/api/grivei/intreaba", "/api/inscrieri-voluntari",
+            "/api/siguranta", "/api/vulnerabili", "/api/donatii/oferte", "/api/donatii/promisiuni"};
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtUtil jwtUtil, RateLimiter rateLimiter,

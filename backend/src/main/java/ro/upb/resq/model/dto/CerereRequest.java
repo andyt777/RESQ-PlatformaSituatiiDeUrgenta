@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import ro.upb.resq.model.enums.NivelUrgenta;
+import ro.upb.resq.model.enums.TipCerere;
 
 import static ro.upb.resq.config.Validari.curata;
 
@@ -88,8 +89,17 @@ public class CerereRequest implements Serializable {
     @Size(max = 100, message = "numele beneficiarului are cel mult 100 de caractere")
     private String beneficiarNume;
     private boolean extragereAiFolosita;
+    private TipCerere tipCerere = TipCerere.PROVIZII;
 
     public CerereRequest() {
+    }
+
+    public TipCerere getTipCerere() {
+        return tipCerere == null ? TipCerere.PROVIZII : tipCerere;
+    }
+
+    public void setTipCerere(TipCerere tipCerere) {
+        this.tipCerere = tipCerere == null ? TipCerere.PROVIZII : tipCerere;
     }
 
     public String getCaptchaId() {

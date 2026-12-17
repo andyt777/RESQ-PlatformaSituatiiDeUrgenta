@@ -1,6 +1,7 @@
 package ro.upb.resq.model.dto;
 
 import ro.upb.resq.model.entity.Adapost;
+import ro.upb.resq.model.enums.StareCladire;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -20,6 +21,9 @@ public class AdapostDto implements Serializable {
     private double gradOcupare;
     private String judetCod;
     private String judetNume;
+    private boolean acceptaAnimale;
+    private String codQrCheckin;
+    private StareCladire stareCladire;
 
     public AdapostDto() {
     }
@@ -37,8 +41,18 @@ public class AdapostDto implements Serializable {
         dto.gradOcupare = adapost.gradOcupare();
         dto.judetCod = adapost.getJudet().getCod();
         dto.judetNume = adapost.getJudet().getNume();
+        dto.acceptaAnimale = adapost.isAcceptaAnimale();
+        dto.codQrCheckin = adapost.getCodQrCheckin();
+        dto.stareCladire = adapost.getStareCladire();
         return dto;
     }
+
+    public boolean isAcceptaAnimale() { return acceptaAnimale; }
+    public void setAcceptaAnimale(boolean acceptaAnimale) { this.acceptaAnimale = acceptaAnimale; }
+    public String getCodQrCheckin() { return codQrCheckin; }
+    public void setCodQrCheckin(String codQrCheckin) { this.codQrCheckin = codQrCheckin; }
+    public StareCladire getStareCladire() { return stareCladire; }
+    public void setStareCladire(StareCladire stareCladire) { this.stareCladire = stareCladire; }
 
     public Long getId() {
         return id;

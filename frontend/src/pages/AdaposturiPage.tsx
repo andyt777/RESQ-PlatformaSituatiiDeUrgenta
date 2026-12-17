@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import QRCode from 'qrcode';
 import {
+  checkinQrAdapost,
   creeazaAdapost,
   editeazaAdapost,
   getAdaposturi,
   getJudete,
+  getQrAdapost,
   getStocuriAdapost,
 } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
@@ -16,6 +19,7 @@ import type { AdapostDto, AdapostRequest, JudetDto, StocDto } from '../types/api
 import {
   CENTRU_ROMANIA,
   COORDONATE_JUDETE,
+  ETICHETE_STARE_CLADIRE,
   formateazaData,
   formateazaOreEpuizare,
 } from '../utils/format';
@@ -30,6 +34,7 @@ const FORMULAR_GOL: AdapostRequest = {
   capacitate: 100,
   ocupare: 0,
   judetCod: 'GL',
+  acceptaAnimale: false,
 };
 
 export function AdaposturiPage() {
@@ -56,6 +61,38 @@ export function AdaposturiPage() {
   const [incarca, setIncarca] = useState(true);
   const [eroare, setEroare] = useState<string | null>(null);
   const [mesaj, setMesaj] = useState<string | null>(null);
+  const [qrAdapost, setQrAdapost] = useState<{ adapost: AdapostDto; dataUrl: string } | null>(null);
+  const [qrInCurs, setQrInCurs] = useState(false);
+
+  const deschideQr = async (a: AdapostDto) => {
+    setEroare(null);
+    try {
+      const actualizat = await getQrAdapost(a.id);
+      const cod = actualizat.codQrCheckin ?? `QR-${actualizat.judetCod}-${actualizat.id}`;
+      const dataUrl = await QRCode.toDataURL(cod, { width: 180, margin: 1 });
+      setQrAdapost({ adapost: actualizat, dataUrl });
+    } catch (err) {
+      setEroare(extrageMesajEroare(err));
+    }
+  };
+
+  const executaCheckInQr = async (delta: number) => {
+    if (!qrAdapost || !qrAdapost.adapost.codQrCheckin) return;
+    setQrInCurs(true);
+    setEroare(null);
+    try {
+      const actualizat = await checkinQrAdapost(qrAdapost.adapost.id, qrAdapost.adapost.codQrCheckin, delta);
+      setQrAdapost({ ...qrAdapost, adapost: actualizat });
+      setAdaposturi((prev) => prev.map((x) => (x.id === actualizat.id ? actualizat : x)));
+      setMesaj(
+        `Check-in QR (${delta > 0 ? `+${delta}` : delta} pers.) înregistrat la ${actualizat.nume}: ${actualizat.ocupare}/${actualizat.capacitate}.`,
+      );
+    } catch (err) {
+      setEroare(extrageMesajEroare(err));
+    } finally {
+      setQrInCurs(false);
+    }
+  };
 
   const incarcaAdaposturi = useCallback(async () => {
     try {
@@ -135,6 +172,7 @@ export function AdaposturiPage() {
       capacitate: a.capacitate,
       ocupare: a.ocupare,
       judetCod: a.judetCod,
+      acceptaAnimale: Boolean(a.acceptaAnimale),
     });
     setFormularDeschis(true);
     setEroare(null);
@@ -295,6 +333,15 @@ export function AdaposturiPage() {
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
+            <label className="sm:col-span-2 flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(form.acceptaAnimale)}
+                onChange={(e) => setForm({ ...form, acceptaAnimale: e.target.checked })}
+                className="h-4 w-4 rounded"
+              />
+              Adăpostul acceptă animale de companie
+            </label>
           </div>
 
           <div className="mt-4">
@@ -392,6 +439,26 @@ export function AdaposturiPage() {
                     <p className="text-xs text-slate-500">
                       {a.adresa} • {a.judetNume} ({a.judetCod})
                     </p>
+                    <div className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
+                      {a.acceptaAnimale && (
+                        <span className="rounded-full bg-sky-100 px-2 py-0.5 font-semibold text-sky-900">
+                          Acceptă animale ✓
+                        </span>
+                      )}
+                      {a.stareCladire && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-semibold ${
+                            a.stareCladire === 'SIGURA'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : a.stareCladire === 'PERICULOASA'
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-amber-100 text-amber-900'
+                          }`}
+                        >
+                          Clădire: {ETICHETE_STARE_CLADIRE[a.stareCladire] ?? a.stareCladire}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
@@ -436,6 +503,13 @@ export function AdaposturiPage() {
                   >
                     Editează
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => void deschideQr(a)}
+                    className="rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
+                  >
+                    Check-in QR
+                  </button>
                 </div>
               </div>
             );
@@ -449,6 +523,59 @@ export function AdaposturiPage() {
         totalElemente={filtrate.length}
         onSchimba={setPagina}
       />
+
+      {/* Panou Check-in QR la intrarea în adăpost (Etapa 6) */}
+      {qrAdapost && (
+        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1.5">
+              <h2 className="text-base font-bold text-slate-900">Check-in QR — {qrAdapost.adapost.nume}</h2>
+              <p className="text-xs text-slate-600">
+                Cod QR: <span className="font-mono font-bold text-slate-900">{qrAdapost.adapost.codQrCheckin}</span> ·
+                Ocupare: <strong>{qrAdapost.adapost.ocupare}</strong> / {qrAdapost.adapost.capacitate}
+              </p>
+              <div className="flex flex-wrap gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={qrInCurs}
+                  onClick={() => void executaCheckInQr(1)}
+                  className="rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  +1 persoană (intrare)
+                </button>
+                <button
+                  type="button"
+                  disabled={qrInCurs}
+                  onClick={() => void executaCheckInQr(2)}
+                  className="rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  +2 persoane
+                </button>
+                <button
+                  type="button"
+                  disabled={qrInCurs}
+                  onClick={() => void executaCheckInQr(-1)}
+                  className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  -1 (ieșire)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQrAdapost(null)}
+                  className="rounded-xl px-3 py-1.5 text-xs font-medium text-slate-600 underline"
+                >
+                  Închide
+                </button>
+              </div>
+            </div>
+            <img
+              src={qrAdapost.dataUrl}
+              alt={`Cod QR check-in ${qrAdapost.adapost.nume}`}
+              className="h-32 w-32 rounded-xl border border-indigo-200 bg-white p-1.5"
+            />
+          </div>
+        </div>
+      )}
 
       {/* Panou stocuri pentru adăpostul selectat */}
       {adapostSelectat && (

@@ -191,6 +191,11 @@ public class CerereService {
                         formular.getLatitudine(), formular.getLongitudine(), formular.getNrPersoane(),
                         formular.isAreVulnerabili(), formular.isAreRaniti(), formular.getNivelUrgenta(), judet);
                 aplicaDateEtapa1(cerere, formular, acum);
+                // Cererea publică nu poate seta INSTITUTIONALA; aceasta intră exclusiv prin contul de spital.
+                if (formular.getTipCerere() != null
+                        && formular.getTipCerere() != ro.upb.resq.model.enums.TipCerere.INSTITUTIONALA) {
+                    cerere.setTipCerere(formular.getTipCerere());
+                }
                 cerere.setExtragereAiFolosita(formular.isExtragereAiFolosita());
                 if (tradFinala != null) {
                     cerere.setLimbaDetectata(tradFinala.limbaDetectata());

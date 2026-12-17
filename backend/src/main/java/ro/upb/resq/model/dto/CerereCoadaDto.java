@@ -4,6 +4,7 @@ import ro.upb.resq.model.entity.CerereAjutor;
 import ro.upb.resq.model.enums.NivelUrgenta;
 import ro.upb.resq.model.enums.StareVerificare;
 import ro.upb.resq.model.enums.StatusCerere;
+import ro.upb.resq.model.enums.TipCerere;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -49,6 +50,8 @@ public class CerereCoadaDto implements Serializable {
     private String limbaDetectata;
     private String traducereRo;
     private boolean extragereAiFolosita;
+    private TipCerere tipCerere;
+    private String institutieNume;
 
     public CerereCoadaDto() {
     }
@@ -92,8 +95,15 @@ public class CerereCoadaDto implements Serializable {
         dto.limbaDetectata = cerere.getLimbaDetectata();
         dto.traducereRo = cerere.getTraducereRo();
         dto.extragereAiFolosita = cerere.isExtragereAiFolosita();
+        dto.tipCerere = cerere.getTipCerere();
+        dto.institutieNume = cerere.getInstitutieNume();
         return dto;
     }
+
+    public TipCerere getTipCerere() { return tipCerere; }
+    public void setTipCerere(TipCerere tipCerere) { this.tipCerere = tipCerere; }
+    public String getInstitutieNume() { return institutieNume; }
+    public void setInstitutieNume(String institutieNume) { this.institutieNume = institutieNume; }
 
     public Long getId() {
         return id;

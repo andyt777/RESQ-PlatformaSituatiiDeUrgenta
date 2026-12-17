@@ -20,7 +20,9 @@ import { InscriereVoluntarPage } from './pages/InscriereVoluntarPage';
 import { LoginPage } from './pages/LoginPage';
 import { ModeleMlPage } from './pages/ModeleMlPage';
 import { ConfidentialitatePage, TermeniPage } from './pages/PaginiLegale';
+import { PortalPublicEtapa6Page } from './pages/PortalPublicEtapa6Page';
 import { RapoartePage } from './pages/RapoartePage';
+import { RoluriSpecialePage } from './pages/RoluriSpecialePage';
 import { StocuriPage } from './pages/StocuriPage';
 import { UrgentaMuntePage } from './pages/UrgentaMuntePage';
 import { UrmarireCererePage } from './pages/UrmarireCererePage';
@@ -43,6 +45,7 @@ export function App() {
             <Route path="/cerere" element={<CererePublicaPage />} />
             <Route path="/urmarire" element={<UrmarireCererePage />} />
             <Route path="/ghid-grivei" element={<GhidGriveiPage />} />
+            <Route path="/informatii" element={<PortalPublicEtapa6Page />} />
             <Route path="/inscriere-voluntar" element={<InscriereVoluntarPage />} />
             <Route path="/urgenta-munte" element={<UrgentaMuntePage />} />
             <Route path="/confidentialitate" element={<ConfidentialitatePage />} />
@@ -102,6 +105,38 @@ export function App() {
               element={
                 <RutaProtejata roluri={['COORDONATOR', 'ADMIN']}>
                   <InscrieriVoluntariPage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/coordonator/operatiuni"
+              element={
+                <RutaProtejata roluri={['COORDONATOR', 'ADMIN']}>
+                  <RoluriSpecialePage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/spital"
+              element={
+                <RutaProtejata roluri={['SPITAL', 'COORDONATOR', 'ADMIN']}>
+                  <RoluriSpecialePage sectiuneInitiala="spital" />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/partener"
+              element={
+                <RutaProtejata roluri={['PARTENER', 'COORDONATOR', 'ADMIN']}>
+                  <RoluriSpecialePage sectiuneInitiala="partener" />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/inginer"
+              element={
+                <RutaProtejata roluri={['INGINER', 'COORDONATOR', 'ADMIN']}>
+                  <RoluriSpecialePage sectiuneInitiala="inginer" />
                 </RutaProtejata>
               }
             />

@@ -1,4 +1,14 @@
-export type Rol = 'ADMIN' | 'COORDONATOR' | 'VOLUNTAR';
+export type Rol = 'ADMIN' | 'COORDONATOR' | 'VOLUNTAR' | 'SPITAL' | 'PARTENER' | 'INGINER';
+
+export type TipCerere = 'PROVIZII' | 'EVACUARE' | 'SPRIJIN_PSIHOLOGIC' | 'ANIMALE' | 'INSTITUTIONALA';
+
+export type StareFacilitate = 'NORMAL' | 'AGLOMERAT' | 'PLIN' | 'INCHIS';
+
+export type StareCladire = 'SIGURA' | 'VERIFICARE' | 'PERICULOASA';
+
+export type CategorieAnunt = 'GENERAL' | 'ADAPOSTIRE_PE_LOC' | 'REFUGIATI' | 'METEO' | 'EVACUARE';
+
+export type StareRevendicare = 'ACTIVA' | 'IN_DESFASURARE' | 'FINALIZATA' | 'ANULATA' | 'EXPIRATA';
 
 export type NivelUrgenta = 'CRITIC' | 'RIDICAT' | 'MEDIU' | 'SCAZUT';
 
@@ -122,6 +132,7 @@ export interface CerereRequest {
   raportorContact?: string;
   beneficiarNume?: string;
   extragereAiFolosita?: boolean;
+  tipCerere?: TipCerere;
 }
 
 export interface CerereCreataDto {
@@ -248,6 +259,8 @@ export interface CerereCoadaDto {
   limbaDetectata?: string | null;
   traducereRo?: string | null;
   extragereAiFolosita?: boolean;
+  tipCerere?: TipCerere;
+  institutieNume?: string | null;
 }
 
 export interface PropunereAlocareDto {
@@ -289,6 +302,9 @@ export interface AdapostDto {
   gradOcupare: number;
   judetCod: string;
   judetNume: string;
+  acceptaAnimale?: boolean;
+  codQrCheckin?: string | null;
+  stareCladire?: StareCladire;
 }
 
 export interface AdapostRequest {
@@ -299,6 +315,7 @@ export interface AdapostRequest {
   capacitate: number;
   ocupare: number;
   judetCod: string;
+  acceptaAnimale?: boolean;
 }
 
 export interface StocDto {
@@ -867,4 +884,257 @@ export interface NotificareOutboxDto {
   incercari: number;
   creataLa: string;
   trimisaLa: string | null;
+}
+
+// ---- Etapa 6: Toate tipurile de situații de urgență ----
+
+export interface FacilitateDto {
+  id: number;
+  tip: 'SPITAL' | 'PUNCT_DISTRIBUTIE' | 'CENTRU_TERMIC' | 'PUNCT_INCARCARE' | string;
+  nume: string;
+  adresa: string;
+  latitudine: number;
+  longitudine: number;
+  judetCod: string;
+  judetNume: string;
+  capacitate: number;
+  ocupare: number;
+  program: string;
+  stare: StareFacilitate;
+  contact: string | null;
+  rezumatSpecific: string;
+  descriereHarta: string;
+  paturiTotale: number | null;
+  paturiLibere: number | null;
+  paturiAtiTotale: number | null;
+  paturiAtiLibere: number | null;
+  modTermic: string | null;
+  prizeDisponibile: number | null;
+  generatorActiv: boolean | null;
+  resurseDisponibile: string | null;
+  actualizatLa: string;
+}
+
+export interface MarcajSigurantaDto {
+  id: number;
+  nume: string;
+  localitate: string;
+  judetCod: string;
+  mesaj: string;
+  creatLa: string;
+}
+
+export interface DisparutDto {
+  id: number;
+  numeComplet: string;
+  varsta: number | null;
+  ultimaLocatie: string;
+  semnalmente: string | null;
+  contactApartinator: string;
+  stare: 'CAUTATA' | 'GASITA' | string;
+  judetCod: string;
+  raportataLa: string;
+  gasitaLa: string | null;
+}
+
+export interface EvaluareCladireDto {
+  id: number;
+  adresa: string;
+  latitudine: number;
+  longitudine: number;
+  judetCod: string;
+  adapostId: number | null;
+  adapostNume: string | null;
+  stare: StareCladire;
+  observatii: string;
+  inginerNume: string;
+  evaluataLa: string;
+}
+
+export interface VulnerabilDto {
+  id: number;
+  nume: string;
+  adresa: string;
+  telefon: string;
+  nevoiSpeciale: string;
+  latitudine: number;
+  longitudine: number;
+  judetCod: string;
+  contactata: boolean;
+  contactataLa: string | null;
+}
+
+export interface VehiculDto {
+  id: number;
+  indicativ: string;
+  tipVehicul: string;
+  soferNume: string;
+  soferTelefon: string;
+  locuriTotale: number;
+  locuriOcupate: number;
+  locuriLibere: number;
+  accesibilDizabilitati: boolean;
+  acceptaAnimale: boolean;
+  disponibil: boolean;
+  judetCod: string;
+  actualizatLa: string;
+}
+
+export interface PotrivireEvacuareDto {
+  cerereId: number;
+  codUrmarire: string;
+  adresa: string;
+  nrPersoane: number;
+  areVulnerabili: boolean;
+  vehiculId: number | null;
+  vehiculIndicativ: string;
+  locuriLibere: number;
+}
+
+export interface AnuntOficialDto {
+  id: number;
+  titlu: string;
+  continut: string;
+  categorie: CategorieAnunt;
+  limba: string;
+  judetCod: string | null;
+  incidentId: number | null;
+  autorNume: string;
+  publicatLa: string;
+}
+
+export interface NevoieVerificataDto {
+  resursaId: number;
+  resursaNume: string;
+  unitateMasura: string;
+  stocActual: number;
+  tintaRecomandata: number;
+  cerutActiv: number;
+  procentAcoperire: number;
+  statusDonatie: 'STOP_DONATII' | 'URGENT' | 'NEVOIE_MODERATA' | 'SUFICIENT' | string;
+  mesajPublic: string;
+}
+
+export interface OfertaDonatieDto {
+  id: number;
+  donatorNume: string;
+  donatorContact: string;
+  resursaId: number;
+  resursaNume: string;
+  cantitate: number;
+  judetCod: string;
+  observatii: string | null;
+  stare: string;
+  creataLa: string;
+}
+
+export interface PromisiuneDonatieDto {
+  id: number;
+  donatorNume: string;
+  donatorContact: string;
+  adapostId: number;
+  adapostNume: string;
+  resursaId: number;
+  resursaNume: string;
+  cantitate: number;
+  intervalStart: string;
+  intervalSfarsit: string;
+  stare: string;
+  creataLa: string;
+}
+
+export interface PagubaRefacereDto {
+  id: number;
+  incidentId: number;
+  incidentNume: string;
+  judetCod: string;
+  locatie: string;
+  categorie: string;
+  severitate: string;
+  descriere: string;
+  nevoieTermenLung: string;
+  estimareCostRon: number | null;
+  stare: string;
+  raportatDe: string;
+  creatLa: string;
+}
+
+export interface LocalitateScurtDto {
+  id: number;
+  nume: string;
+  judetCod: string;
+  latitudine: number;
+  longitudine: number;
+}
+
+export interface Acoperire3WDto {
+  id: number;
+  organizatieId: number;
+  organizatieNume: string;
+  organizatieTip: string;
+  localitateId: number;
+  localitateNume: string;
+  judetCod: string;
+  latitudine: number;
+  longitudine: number;
+  resursaId: number;
+  resursaNume: string;
+  dataStart: string;
+  dataSfarsit: string;
+  detalii: string | null;
+}
+
+export interface Avertizare3WDto {
+  tip: 'SUPRAPUNERE' | 'NEACOPERIT' | string;
+  mesaj: string;
+  judetCod: string;
+  localitateNume: string;
+}
+
+export interface CererePartenerDto {
+  cerereId: number;
+  codUrmarire: string;
+  tipCerere: TipCerere;
+  nivelUrgenta: NivelUrgenta;
+  nrPersoane: number;
+  judetCod: string;
+  zonaAproximativa: string;
+  latitudine: number;
+  longitudine: number;
+  revendicata: boolean;
+  revendicataDeMine: boolean;
+  revendicareId: number | null;
+  revendicataDeOrganizatie: string | null;
+  expiraLa: string | null;
+  adresaExacta: string | null;
+  contactRaportor: string | null;
+  descriere: string;
+}
+
+export interface RevendicareDto {
+  id: number;
+  cerereId: number;
+  codUrmarire: string;
+  judetCod: string;
+  organizatieId: number;
+  organizatieNume: string;
+  utilizatorNume: string;
+  stare: StareRevendicare;
+  revendicataLa: string;
+  expiraLa: string;
+  motivAnulare: string | null;
+}
+
+export interface AvertizareMeteoDto {
+  id: number;
+  judetCod: string;
+  judetNume: string;
+  codCuloare: 'GALBEN' | 'PORTOCALIU' | 'ROSU' | string;
+  fenomen: string;
+  mesaj: string;
+  sursa: string;
+  recomandareStoc: string;
+  valabilaDe: string;
+  valabilaPana: string;
+  preluataLa: string;
 }

@@ -12,6 +12,8 @@ public interface JudetRepository extends JpaRepository<Judet, Long> {
 
     Optional<Judet> findByCod(String cod);
 
+    Optional<Judet> findByCodIgnoreCase(String cod);
+
     /** Județele vecine din tabela statică {@code judet_vecin} (Plan B — Etapa 3). */
     @Query(value = "SELECT j.* FROM judet j INNER JOIN judet_vecin jv ON j.id = jv.vecin_id WHERE jv.judet_id = :judetId ORDER BY j.cod",
             nativeQuery = true)

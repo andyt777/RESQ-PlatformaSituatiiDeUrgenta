@@ -2,6 +2,8 @@ package ro.upb.resq.model.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -10,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import ro.upb.resq.model.enums.StareCladire;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +42,16 @@ public class Adapost implements Raportabil {
 
     @Column(nullable = false)
     private int ocupare;
+
+    @Column(name = "accepta_animale", nullable = false)
+    private boolean acceptaAnimale;
+
+    @Column(name = "cod_qr_checkin", length = 40)
+    private String codQrCheckin;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "stare_cladire", nullable = false, length = 20)
+    private StareCladire stareCladire = StareCladire.SIGURA;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "judet_id", nullable = false)
@@ -149,5 +162,16 @@ public class Adapost implements Raportabil {
 
     public List<Stoc> getStocuri() {
         return stocuri;
+    }
+
+    public boolean isAcceptaAnimale() { return acceptaAnimale; }
+    public void setAcceptaAnimale(boolean acceptaAnimale) { this.acceptaAnimale = acceptaAnimale; }
+    public String getCodQrCheckin() { return codQrCheckin; }
+    public void setCodQrCheckin(String codQrCheckin) { this.codQrCheckin = codQrCheckin; }
+    public StareCladire getStareCladire() {
+        return stareCladire == null ? StareCladire.SIGURA : stareCladire;
+    }
+    public void setStareCladire(StareCladire stareCladire) {
+        this.stareCladire = stareCladire == null ? StareCladire.SIGURA : stareCladire;
     }
 }

@@ -17,6 +17,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import ro.upb.resq.config.DataInitializer;
+import ro.upb.resq.config.Etapa6DataInitializer;
 import ro.upb.resq.model.enums.Rol;
 
 import java.util.EnumMap;
@@ -50,6 +51,9 @@ class SecuritateAccesTest {
         tokenuri.put(Rol.ADMIN, login("admin@resq.ro", DataInitializer.PAROLA_ADMIN));
         tokenuri.put(Rol.COORDONATOR, login("coordonator@resq.ro", DataInitializer.PAROLA_COORDONATOR));
         tokenuri.put(Rol.VOLUNTAR, login("voluntar@resq.ro", DataInitializer.PAROLA_VOLUNTAR));
+        tokenuri.put(Rol.SPITAL, login("spital@resq.ro", Etapa6DataInitializer.PAROLA_SPITAL));
+        tokenuri.put(Rol.PARTENER, login("partener@resq.ro", Etapa6DataInitializer.PAROLA_PARTENER));
+        tokenuri.put(Rol.INGINER, login("inginer@resq.ro", Etapa6DataInitializer.PAROLA_INGINER));
     }
 
     private String login(String email, String parola) throws Exception {
@@ -125,7 +129,13 @@ class SecuritateAccesTest {
                 Arguments.of(HttpMethod.GET, "/api/voluntari/efort", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.GET, "/api/voluntari/ture/curenta", null, Set.of(Rol.VOLUNTAR)),
                 Arguments.of(HttpMethod.GET, "/api/voluntari/checkin/active", null, Set.of(Rol.VOLUNTAR)),
-                Arguments.of(HttpMethod.GET, "/api/notificari/outbox", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)));
+                Arguments.of(HttpMethod.GET, "/api/notificari/outbox", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/spitale/mele", null, Set.of(Rol.SPITAL, Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/disparuti", null, Set.of(Rol.ADMIN, Rol.COORDONATOR, Rol.PARTENER)),
+                Arguments.of(HttpMethod.GET, "/api/cladiri/evaluari", null, Set.of(Rol.INGINER, Rol.ADMIN, Rol.COORDONATOR, Rol.PARTENER)),
+                Arguments.of(HttpMethod.GET, "/api/vulnerabili", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/parteneri/3w", null, Set.of(Rol.PARTENER, Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/parteneri/cereri", null, Set.of(Rol.PARTENER, Rol.ADMIN, Rol.COORDONATOR)));
     }
 
     private MockHttpServletRequestBuilder cerere(HttpMethod metoda, String cale, String corp) {

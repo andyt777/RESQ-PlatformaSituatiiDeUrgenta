@@ -87,6 +87,7 @@ export function Layout({ children }: { children: ReactNode }) {
     ? [
         { to: '/cerere', label: t('nav.cereAjutor') },
         { to: '/urmarire', label: t('nav.peUrme') },
+        { to: '/informatii', label: 'Info & Nevoi' },
         { to: '/ghid-grivei', label: 'Ghid Grivei' },
         { to: '/inscriere-voluntar', label: 'Devino voluntar' },
         { to: '/urgenta-munte', label: t('nav.munte112') },
@@ -98,6 +99,7 @@ export function Layout({ children }: { children: ReactNode }) {
           { to: '/coordonator/harta', label: 'Hartă' },
           { to: '/coordonator/coada', label: 'Coadă' },
           { to: '/coordonator/copilot', label: 'Copilot' },
+          { to: '/coordonator/operatiuni', label: 'Operațiuni' },
           { to: '/coordonator/voluntari', label: 'Voluntari' },
           { to: '/coordonator/duplicate', label: 'Duplicate' },
           { to: '/adaposturi', label: 'Adăposturi' },
@@ -105,14 +107,30 @@ export function Layout({ children }: { children: ReactNode }) {
         ]
       : utilizator.rol === 'VOLUNTAR'
         ? [{ to: '/voluntar', label: 'Misiunile mele', end: true }]
-        : [
-            { to: '/admin', label: 'Administrare', end: true },
-            { to: '/coordonator/voluntari', label: 'Voluntari' },
-            { to: '/coordonator/copilot', label: 'Copilot & RAG' },
-            { to: '/adaposturi', label: 'Adăposturi' },
-            { to: '/admin/audit', label: 'Jurnal audit' },
-            { to: '/ml', label: 'Modele ML' },
-          ];
+        : utilizator.rol === 'SPITAL'
+          ? [
+              { to: '/spital', label: 'Portal Spital', end: true },
+              { to: '/informatii', label: 'Info & Nevoi' },
+            ]
+          : utilizator.rol === 'PARTENER'
+            ? [
+                { to: '/partener', label: '3W & Revendicări', end: true },
+                { to: '/informatii', label: 'Info & Nevoi' },
+              ]
+            : utilizator.rol === 'INGINER'
+              ? [
+                  { to: '/inginer', label: 'Evaluări Clădiri', end: true },
+                  { to: '/informatii', label: 'Info & Nevoi' },
+                ]
+              : [
+                  { to: '/admin', label: 'Administrare', end: true },
+                  { to: '/coordonator/operatiuni', label: 'Operațiuni' },
+                  { to: '/coordonator/voluntari', label: 'Voluntari' },
+                  { to: '/coordonator/copilot', label: 'Copilot & RAG' },
+                  { to: '/adaposturi', label: 'Adăposturi' },
+                  { to: '/admin/audit', label: 'Jurnal audit' },
+                  { to: '/ml', label: 'Modele ML' },
+                ];
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">

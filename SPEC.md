@@ -83,10 +83,15 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 - `StatusCerere`: NOUA, ALOCATA, IN_LIVRARE, REZOLVATA, DUPLICAT.
 - `StatusMisiune`: ACTIVA, IN_LIVRARE, FINALIZATA, ANULATA.
 - `TipMiscare`: INTRARE, IESIRE.
-- `Rol`: ADMIN, COORDONATOR, VOLUNTAR.
+- `Rol`: ADMIN, COORDONATOR, VOLUNTAR, SPITAL, PARTENER, INGINER.
 - `Abilitate`: SOFER, PRIM_AJUTOR, LOGISTICA, MEDIC, BARCA, MASINA_4X4, PSIHOLOG, INGINER_STRUCTURIST.
 - `TipAlerta`: STOC_SUB_PRAG, PROGNOZA_EPUIZARE, MISIUNE_BLOCATA, LOT_EXPIRA_CURAND, VOLUNTAR_FARA_CONFIRMARE.
-- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, COD_CONFIRMARE_GRESIT, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR, REANTRENARE_ML, DECONECTARE, CREARE_INCIDENT, INCHIDERE_INCIDENT, GESTIONARE_ZONA_HARTA, VERIFICARE_CERERE, INCARCARE_DOCUMENT_RAG, RAPORT_POST_INCIDENT, TRANSFER_STOC_SUGESTIE, INSCRIERE_VOLUNTAR, FORTARE_PRAG_EFORT.
+- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, COD_CONFIRMARE_GRESIT, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR, REANTRENARE_ML, DECONECTARE, CREARE_INCIDENT, INCHIDERE_INCIDENT, GESTIONARE_ZONA_HARTA, VERIFICARE_CERERE, INCARCARE_DOCUMENT_RAG, RAPORT_POST_INCIDENT, TRANSFER_STOC_SUGESTIE, INSCRIERE_VOLUNTAR, FORTARE_PRAG_EFORT, EVALUARE_CLADIRE, REVENDICARE_CERERE, ANULARE_REVENDICARE, CHECKIN_QR_ADAPOST, ACTUALIZARE_FACILITATE, PUBLICARE_ANUNT, CONTACTARE_VULNERABIL.
+- `TipCerere`: PROVIZII, EVACUARE, SPRIJIN_PSIHOLOGIC, ANIMALE, INSTITUTIONALA.
+- `StareFacilitate`: NORMAL, AGLOMERAT, PLIN, INCHIS.
+- `StareCladire`: SIGURA, VERIFICARE, PERICULOASA.
+- `CategorieAnunt`: GENERAL, ADAPOSTIRE_PE_LOC, REFUGIATI, METEO, EVACUARE.
+- `StareRevendicare`: ACTIVA, IN_DESFASURARE, FINALIZATA, ANULATA, EXPIRATA.
 - `CategorieDocument`: PROCEDURA_ISU, PLAN_LOCAL, PROCEDURA_ONG, NORMATIV.
 - `CategorieInstructiune`: ACTIUNE_IMEDIATA, CONTEXT, SIGURANTA_VOLUNTAR, RUCSAC.
 - `TipSugestieFeedback`: URGENTA, ALOCARE, DUPLICAT, COPILOT, STOC_TRANSFER.
@@ -123,6 +128,16 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 | `CheckInSiguranta` | id, zonaNume, tipZona, pornitLa, termenLimita (15 min), confirmatLa, stare (`StareCheckIn`) | N–1 `Voluntar`, N–1 `Misiune` (coordonatele GPS NU se stochează) |
 | `AbonamentPush` | id, endpoint, p256dh, auth, creatLa, activ | N–1 `Utilizator` (Web Push PWA) |
 | `NotificareOutbox` | id, canal (`CanalNotificareTip`), destinatie, titlu, mesaj, stare (`StareNotificare`), incercari, ultimaEroare, creataLa, trimisaLa | N–1 `Utilizator` (Transactional Outbox + Observer + `CanalNotificare`) |
+| `FacilitateCritica` (abstractă `sealed`) | id, tip, nume, adresa, latitudine, longitudine, capacitate, ocupare, program, stare (`StareFacilitate`), contact, actualizatLa | subclase JPA `SINGLE_TABLE`: `Spital` (paturi, ATI, responsabil), `PunctDistributie`, `CentruTermic`, `PunctIncarcare`; N–1 `Judet` |
+| `MarcajSiguranta` | id, nume, localitate, mesaj, creatLa | N–1 `Judet`, N–1 opțional `Incident` (marcaj public minimal „Sunt în siguranță”) |
+| `PersoanaDisparuta` | id, numeComplet, varsta, ultimaLocatie, semnalmente, contactApartinator, stare, raportataLa, gasitaLa | N–1 `Judet`, N–1 opțional `Incident` (acces controlat `COORDONATOR`/`ADMIN`/`PARTENER`) |
+| `EvaluareCladire` | id, adresa, latitudine, longitudine, stare (`StareCladire`), observatii, evaluataLa | N–1 `Judet`, N–1 `Utilizator` (`INGINER`), N–1 opțional `Adapost` (actualizează `adapost.stareCladire`) |
+| `PersoanaVulnerabila` | id, nume, adresa, telefon, nevoiSpeciale, latitudine, longitudine, consimtamantGdpr, dataConsimtamant, contactata, contactataLa | N–1 `Judet` (contact prioritar la incidente) |
+| `Vehicul` | id, indicativ, tipVehicul, soferNume, soferTelefon, locuriTotale, locuriOcupate, accesibilDizabilitati, acceptaAnimale, disponibil | N–1 `Judet` (transport evacuare + potrivire cu `TipCerere.EVACUARE`) |
+| `AnuntOficial` | id, titlu, continut, categorie (`CategorieAnunt`), limba, publicatLa, activ | N–1 opțional `Judet`/`Incident`, N–1 `Utilizator` (`autor`) |
+| `OfertaDonatie` / `PromisiuneDonatie` | donator, resursa, cantitate, observatii / intervalStart, intervalSfarsit, stare | separate strict de nevoile verificate; `PromisiuneDonatie` respectă „STOP donații” (≥120%) și plafonul de transporturi per interval |
+| `OrganizatiePartener` / `AcoperireZona` / `RevendicareCerere` | 3W (organizație → localitate → resursă → perioadă) + revendicări cu expirare automată (2h) | confidențialitate progresivă pentru `PARTENER` (adresă exactă deblocată doar după revendicarea auditată) |
+| `PagubaRefacere` / `AvertizareMeteo` | pagube & nevoi pe termen lung post-incident; avertizări meteo publice (Open-Meteo + fallback local) | N–1 `Incident`/`Judet` |
 | `RidicareMisiune` | id, ordine (1 sau 2), distantaKm | N–1 `Misiune`, N–1 `Adapost`; 1–N `RidicareResursa` |
 | `RidicareResursa` | id, cantitate | N–1 `RidicareMisiune`, N–1 `Resursa` |
 | `LotStoc` | id, codLot, cantitate, dataExpirare, creatLa | N–1 `Stoc` (consum FEFO — *First Expired, First Out*, ordonat cu `PriorityQueue`) |
@@ -298,6 +313,12 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET | `/voluntari/efort` | monitorizare efort și depășiri prag per voluntar (pentru alocare și forțare auditată `FORTARE_PRAG_EFORT`) | COORDONATOR, ADMIN |
 | POST, GET | `/voluntari/checkin/verifica-locatie`, `/voluntari/checkin/{id}/confirma`, `/voluntari/checkin/active` | check-in de siguranță („Sunt bine”, 15 min) în zone inundate/excludere, fără stocare de coordonate; expirarea creează alerta `VOLUNTAR_FARA_CONFIRMARE` | VOLUNTAR |
 | POST, GET | `/notificari/push/abonament`, `/notificari/push/stare`, `/notificari/mele` | abonare Web Push (PWA) și istoric notificări din Transactional Outbox (`PUSH`/`EMAIL`/`SMS`) | orice utilizator autentificat |
+| GET, POST, PUT | `/facilitati`, `/facilitati/{id}/stare`, `/spitale/mele`, `/spitale/{id}/capacitate`, `/spitale/cereri-institutionale` | facilități critice pe hartă (public GET), capacitate spitale și cereri instituționale cu prioritate separată (fără date despre pacienți) | public (GET `/facilitati`), SPITAL / COORDONATOR / ADMIN |
+| GET, POST | `/adaposturi/{id}/qr`, `/adaposturi/{id}/checkin-qr` | cod QR și check-in/out la intrarea în adăpost (blochează intrările dacă `stareCladire != SIGURA`) | COORDONATOR, ADMIN, VOLUNTAR |
+| GET, POST, PUT | `/siguranta`, `/disparuti`, `/disparuti/{id}/gasit`, `/cladiri/evaluari`, `/vulnerabili`, `/vulnerabili/{id}/contactat` | marcaj public „Sunt în siguranță”, persoane dispărute (acces controlat), evaluare structurală (`INGINER`) și registrul vulnerabililor (GDPR) | public (`siguranta`, POST `vulnerabili`), roluri dedicate |
+| GET, POST, PUT | `/evacuare/vehicule`, `/evacuare/vehicule/{id}/ocupare`, `/evacuare/potriviri` | vehicule de evacuare și potrivire automată cu cererile `EVACUARE` | COORDONATOR, ADMIN, PARTENER |
+| GET, POST | `/anunturi`, `/nevoi-publice`, `/donatii/oferte`, `/donatii/promisiuni`, `/refacere/pagube`, `/meteo/avertizari`, `/meteo/sincronizeaza` | anunțuri oficiale, lista publică „De ce avem nevoie” + „STOP donații”, oferte/promisiuni pe interval orar, faza de refacere și meteo public | public (citire + oferte/promisiuni), COORDONATOR / ADMIN / INGINER / PARTENER |
+| GET, POST, PUT | `/parteneri/3w`, `/parteneri/3w/avertizari`, `/parteneri/cereri`, `/parteneri/cereri/{id}/revendica`, `/parteneri/revendicari`, `/parteneri/revendicari/{id}/anuleaza` | registru 3W + detector suprapuneri/lacune și revendicări ONG cu confidențialitate progresivă și expirare automată | PARTENER, COORDONATOR, ADMIN |
 
 La `POST /cereri`, backendul apelează serviciul ML pentru urgență și timp estimat **în paralel** cu `CompletableFuture` pe Virtual Threads (`executorVirtual`) și salvează rezultatele în câmpurile `*Ml`. Dacă ML nu răspunde, cererea se salvează oricum. Apelurile ML se fac înainte de tranzacția de salvare, ca să nu țină o conexiune la bază. Detectarea duplicatelor rulează după commit (`@TransactionalEventListener(AFTER_COMMIT)`, în tranzacții proprii), așa că o eroare acolo nu poate anula cererea cetățeanului.
 

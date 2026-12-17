@@ -10,6 +10,7 @@ import ro.upb.resq.model.dto.DescompunereScorDto;
 import ro.upb.resq.model.entity.CerereAjutor;
 import ro.upb.resq.model.enums.NivelUrgenta;
 import ro.upb.resq.model.enums.StatusCerere;
+import ro.upb.resq.model.enums.TipCerere;
 import ro.upb.resq.repository.CerereAjutorRepository;
 import ro.upb.resq.repository.CerereSpecificatii;
 import ro.upb.resq.service.strategie.RegistruStrategiiAlocare;
@@ -70,6 +71,10 @@ public class PrioritateService {
 
         StrategieAlocare strategie = strategii.pentru(cerere);
         double ajustare = strategie.ajustareScor(cerere);
+        if (cerere.getTipCerere() == TipCerere.INSTITUTIONALA) {
+            // Cererile instituționale (spitale) au prioritate separată peste cererile individuale.
+            ajustare += 120.0;
+        }
         double total = pctUrgenta + pctPersoane + pctVulnerabili + pctAsteptare + ajustare;
 
         StringBuilder grivei = new StringBuilder("Grivei a pus cererea în față pentru că are nivel ")
