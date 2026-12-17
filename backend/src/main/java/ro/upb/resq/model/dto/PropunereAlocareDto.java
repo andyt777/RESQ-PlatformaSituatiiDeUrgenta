@@ -6,9 +6,10 @@ import ro.upb.resq.model.enums.Abilitate;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.List;
 import java.util.Set;
 
-/** Propunerea sistemului pentru o cerere. Nu se salvează nimic până la confirmare. */
+/** Propunerea sistemului pentru o cerere, cu explicații, strategie, Plan B și rută Dijkstra (Etapa 3). */
 public class PropunereAlocareDto implements Serializable {
 
     @Serial
@@ -23,6 +24,13 @@ public class PropunereAlocareDto implements Serializable {
     private String voluntarNume;
     private String voluntarTelefon;
     private Set<Abilitate> voluntarAbilitati;
+    private String strategie;
+    /** NICIUNUL, JUDET_VECIN sau IMPARTIT_DOUA_ADAPOSTURI (Plan B — Etapa 3). */
+    private String planB = "NICIUNUL";
+    private boolean ocolireDrumBlocat;
+    private List<String> traseuDrum = List.of();
+    private List<String> motive = List.of();
+    private List<RidicareMisiuneDto> ridicari = List.of();
 
     public PropunereAlocareDto() {
     }
@@ -111,5 +119,53 @@ public class PropunereAlocareDto implements Serializable {
 
     public void setVoluntarAbilitati(Set<Abilitate> voluntarAbilitati) {
         this.voluntarAbilitati = voluntarAbilitati;
+    }
+
+    public String getStrategie() {
+        return strategie;
+    }
+
+    public void setStrategie(String strategie) {
+        this.strategie = strategie;
+    }
+
+    public String getPlanB() {
+        return planB;
+    }
+
+    public void setPlanB(String planB) {
+        this.planB = planB;
+    }
+
+    public boolean isOcolireDrumBlocat() {
+        return ocolireDrumBlocat;
+    }
+
+    public void setOcolireDrumBlocat(boolean ocolireDrumBlocat) {
+        this.ocolireDrumBlocat = ocolireDrumBlocat;
+    }
+
+    public List<String> getTraseuDrum() {
+        return traseuDrum;
+    }
+
+    public void setTraseuDrum(List<String> traseuDrum) {
+        this.traseuDrum = traseuDrum;
+    }
+
+    public List<String> getMotive() {
+        return motive;
+    }
+
+    public void setMotive(List<String> motive) {
+        this.motive = motive;
+    }
+
+    public List<RidicareMisiuneDto> getRidicari() {
+        return ridicari;
+    }
+
+    public void setRidicari(List<RidicareMisiuneDto> ridicari) {
+        this.ridicari = ridicari;
     }
 }

@@ -17,6 +17,7 @@ import ro.upb.resq.repository.MiscareStocRepository;
 import ro.upb.resq.repository.StocRepository;
 import ro.upb.resq.security.UtilizatorCurent;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static ro.upb.resq.service.AuditService.detalii;
@@ -34,21 +35,24 @@ public class StocService {
     private final AuditService audit;
     private final AlertaService alerte;
     private final ScopingJudetService scoping;
+    private final LotStocService loturi;
 
     @Autowired
     public StocService(StocRepository stocuri, MiscareStocRepository miscari, UtilizatorCurent utilizatorCurent,
-                       AuditService audit, AlertaService alerte, ScopingJudetService scoping) {
+                       AuditService audit, AlertaService alerte, ScopingJudetService scoping,
+                       LotStocService loturi) {
         this.stocuri = stocuri;
         this.miscari = miscari;
         this.utilizatorCurent = utilizatorCurent;
         this.audit = audit;
         this.alerte = alerte;
         this.scoping = scoping;
+        this.loturi = loturi;
     }
 
     StocService(StocRepository stocuri, MiscareStocRepository miscari, UtilizatorCurent utilizatorCurent,
                 AuditService audit, AlertaService alerte) {
-        this(stocuri, miscari, utilizatorCurent, audit, alerte, null);
+        this(stocuri, miscari, utilizatorCurent, audit, alerte, null, null);
     }
 
     @Transactional
@@ -58,21 +62,32 @@ public class StocService {
         if (scoping != null) {
             scoping.verificaAccesJudet(stoc.getAdapost().getJudet().getCod());
         }
-        return MiscareStocDto.din(aplica(stoc, cerere.getTip(), cerere.getCantitate(), utilizatorCurent.obtine()));
+        return MiscareStocDto.din(aplica(stoc, cerere.getTip(), cerere.getCantitate(),
+                utilizatorCurent.obtine(), cerere.getDataExpirare()));
     }
 
     /**
-     * Aplică mișcarea pe un stoc deja blocat, o salvează, o trece în jurnal și verifică pragul.
-     * Folosită și de alocare. MANDATORY: trebuie apelată din tranzacția care a blocat stocul,
-     * altfel aruncă eroare (fără blocare, două apeluri simultane ar pierde una dintre actualizări).
+     * Aplică mișcarea pe un stoc deja blocat, o salvează, aplică FEFO pe loturi, o trece în jurnal și verifică pragul.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public MiscareStoc aplica(Stoc stoc, TipMiscare tip, int cantitate, Utilizator responsabil) {
+        return aplica(stoc, tip, cantitate, responsabil, null);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public MiscareStoc aplica(Stoc stoc, TipMiscare tip, int cantitate, Utilizator responsabil, LocalDate dataExpirare) {
         if (tip == TipMiscare.IESIRE && !stoc.acopera(cantitate)) {
             throw new StocInsuficientException(stoc.getResursa().getNume(), stoc.getCantitate(), cantitate);
         }
         int inainte = stoc.getCantitate();
         stoc.setCantitate(cantitateNoua(stoc, tip, cantitate));
+        if (loturi != null && stoc.getResursa().estePerisabila()) {
+            if (tip == TipMiscare.INTRARE) {
+                loturi.inregistreazaIntrareLot(stoc, cantitate, dataExpirare);
+            } else {
+                loturi.consumaFefo(stoc, cantitate);
+            }
+        }
         MiscareStoc miscare = miscari.save(new MiscareStoc(stoc, tip, cantitate, responsabil));
 
         audit.inregistreaza(TipActiune.MISCARE_STOC, "Stoc", stoc.getId(), detalii(

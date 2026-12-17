@@ -47,6 +47,7 @@ public class MisiuneDto implements Serializable {
     private String raportorContact;
     private String beneficiarNume;
     private StareVerificare stareVerificare;
+    private List<RidicareMisiuneDto> ridicari;
 
     public MisiuneDto() {
     }
@@ -81,6 +82,18 @@ public class MisiuneDto implements Serializable {
         dto.raportorContact = cerere.getRaportorContact();
         dto.beneficiarNume = cerere.getBeneficiarNume();
         dto.stareVerificare = cerere.getStareVerificare();
+        if (!misiune.getRidicari().isEmpty()) {
+            dto.ridicari = misiune.getRidicari().stream().map(RidicareMisiuneDto::din).toList();
+        } else {
+            dto.ridicari = List.of(new RidicareMisiuneDto(
+                    1,
+                    misiune.getAdapost().getId(),
+                    misiune.getAdapost().getNume(),
+                    misiune.getAdapost().getAdresa(),
+                    misiune.getAdapost().getJudet() == null ? null : misiune.getAdapost().getJudet().getCod(),
+                    0.0,
+                    dto.resurse));
+        }
         return dto;
     }
 
@@ -298,5 +311,13 @@ public class MisiuneDto implements Serializable {
 
     public void setStareVerificare(StareVerificare stareVerificare) {
         this.stareVerificare = stareVerificare;
+    }
+
+    public List<RidicareMisiuneDto> getRidicari() {
+        return ridicari;
+    }
+
+    public void setRidicari(List<RidicareMisiuneDto> ridicari) {
+        this.ridicari = ridicari;
     }
 }

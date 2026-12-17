@@ -132,13 +132,29 @@ export const ETICHETE_ABILITATE: Record<Abilitate, string> = {
   SOFER: 'Șofer',
   PRIM_AJUTOR: 'Prim ajutor',
   LOGISTICA: 'Logistică',
+  MEDIC: 'Medic',
+  BARCA: 'Barcă / salvare apă',
 };
 
 export const ETICHETE_ALERTA: Record<TipAlerta, string> = {
   STOC_SUB_PRAG: 'Stoc sub prag',
   PROGNOZA_EPUIZARE: 'Prognoză epuizare',
   MISIUNE_BLOCATA: 'Misiune blocată',
+  LOT_EXPIRA_CURAND: 'Lot expiră curând (FEFO)',
 };
+
+export const ETICHETE_PLAN_B: Record<string, string> = {
+  NICIUNUL: 'Standard (județ propriu)',
+  JUDET_VECIN: 'Plan B — Județ vecin',
+  IMPARTIT_DOUA_ADAPOSTURI: 'Plan B — Împărțit pe 2 adăposturi',
+};
+
+export function formateazaOreEpuizare(ore: number | null | undefined): string {
+  if (ore === null || ore === undefined) return '—';
+  if (ore < 1) return '< 1 oră';
+  if (ore < 48) return `~${ore.toFixed(1)} ore`;
+  return `~${(ore / 24).toFixed(1)} zile`;
+}
 
 export const ETICHETE_VERIFICARE: Record<StareVerificare, string> = {
   NEVERIFICATA: 'Neverificată',

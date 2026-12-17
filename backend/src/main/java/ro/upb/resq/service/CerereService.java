@@ -49,6 +49,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import static ro.upb.resq.service.AuditService.detalii;
 
@@ -82,6 +85,8 @@ public class CerereService {
     private final IdempotentaCerereService idempotenta;
     private final IncidentService incidentService;
     private final ScopingJudetService scoping;
+    private final EvenimenteSseService sse;
+    private final ExecutorService executorVirtual;
 
     @Autowired
     public CerereService(CerereAjutorRepository cereri, JudetRepository judete, ResursaRepository resurse,
@@ -91,7 +96,8 @@ public class CerereService {
                          MlClient mlClient, ApplicationEventPublisher evenimente,
                          PlatformTransactionManager transactionManager, Clock clock,
                          IdempotentaCerereService idempotenta, IncidentService incidentService,
-                         ScopingJudetService scoping) {
+                         ScopingJudetService scoping, EvenimenteSseService sse,
+                         ExecutorService executorVirtual) {
         this.cereri = cereri;
         this.judete = judete;
         this.resurse = resurse;
@@ -110,6 +116,8 @@ public class CerereService {
         this.idempotenta = idempotenta;
         this.incidentService = incidentService;
         this.scoping = scoping;
+        this.sse = sse;
+        this.executorVirtual = executorVirtual;
     }
 
     CerereService(CerereAjutorRepository cereri, JudetRepository judete, ResursaRepository resurse,
@@ -119,7 +127,8 @@ public class CerereService {
                   MlClient mlClient, ApplicationEventPublisher evenimente,
                   PlatformTransactionManager transactionManager, Clock clock) {
         this(cereri, judete, resurse, corecturi, voluntari, generator, encoder, captcha,
-                prioritate, audit, utilizatorCurent, mlClient, evenimente, transactionManager, clock, null, null, null);
+                prioritate, audit, utilizatorCurent, mlClient, evenimente, transactionManager, clock,
+                null, null, null, null, null);
     }
 
     /**
@@ -185,6 +194,10 @@ public class CerereService {
                 }
                 // Ascultătorul @TransactionalEventListener(AFTER_COMMIT) rulează doar dacă tranzacția reușește.
                 evenimente.publishEvent(new CerereSalvataEvent(salvata.getId(), judet.getId()));
+                if (sse != null) {
+                    sse.publica("CERERE_NOUA", judet.getCod(), salvata.getId(),
+                            "Cerere nouă " + salvata.getCodUrmarire() + " (" + salvata.getNivelUrgenta() + ")");
+                }
                 return raspuns;
             });
         } catch (DataIntegrityViolationException conflict) {
@@ -240,38 +253,63 @@ public class CerereService {
     }
 
     /**
-     * Apelează ML pentru urgență din text și timp estimat, ÎNAINTE de tranzacția de salvare; dacă ML
-     * e oprit sau aruncă excepție, câmpurile *Ml rămân null și cererea se salvează normal (SPEC 8.8).
+     * Apelează ML pentru urgență din text și timp estimat ÎN PARALEL cu {@link CompletableFuture}
+     * (IMPLEMENTARE.md — Etapa 3), ÎNAINTE de tranzacția de salvare; dacă ML e oprit sau depășește
+     * timeout-ul, câmpurile *Ml rămân null și cererea se salvează normal (SPEC 8.8).
      */
     private SugestiiMl sugestiiMl(CerereRequest formular, Judet judet) {
+        String descriere = formular.getDescriere().trim();
+        int ora = LocalDateTime.now(clock).getHour();
+        long activeJudet = cereri.countByJudetIdAndStatusIn(judet.getId(), STATUSURI_ACTIVE);
+        long voluntariDisp = voluntari.countByJudetIdAndDisponibilTrue(judet.getId());
+
+        CompletableFuture<Optional<PredictieUrgentaDto>> viitorUrgenta = pornesteAsync(() -> {
+            try {
+                return mlClient.clasificaUrgenta(descriere);
+            } catch (RuntimeException ex) {
+                log.warn("Clasificarea ML a urgenței a eșuat; cererea continuă fără sugestie: {}", ex.getMessage());
+                return Optional.empty();
+            }
+        });
+        CompletableFuture<Optional<PredictieTimpDto>> viitorTimp = pornesteAsync(() -> {
+            try {
+                return mlClient.estimeazaTimp(formular.getNivelUrgenta(), judet.getCod(), formular.getNrPersoane(),
+                        formular.isAreRaniti(), ora, activeJudet, voluntariDisp);
+            } catch (RuntimeException ex) {
+                log.warn("Estimarea ML a timpului de rezolvare a eșuat: {}", ex.getMessage());
+                return Optional.empty();
+            }
+        });
+
         NivelUrgenta nivel = null;
         Double incredere = null;
         String cuvinte = null;
+        Integer minute = null;
         try {
-            PredictieUrgentaDto p = mlClient.clasificaUrgenta(formular.getDescriere().trim()).orElse(null);
+            CompletableFuture.allOf(viitorUrgenta, viitorTimp).get(3, TimeUnit.SECONDS);
+            PredictieUrgentaDto p = viitorUrgenta.getNow(Optional.empty()).orElse(null);
             if (p != null && p.getNivelSugerat() != null) {
                 nivel = p.getNivelSugerat();
                 incredere = p.getIncredere();
                 String toate = String.join(", ", p.getCuvinteCheie());
                 cuvinte = toate.length() > 500 ? toate.substring(0, 500) : toate;
             }
-        } catch (RuntimeException ex) {
-            log.warn("Clasificarea ML a urgenței a eșuat; cererea continuă fără sugestie: {}", ex.getMessage());
-        }
-
-        Integer minute = null;
-        try {
-            int ora = LocalDateTime.now(clock).getHour();
-            long activeJudet = cereri.countByJudetIdAndStatusIn(judet.getId(), STATUSURI_ACTIVE);
-            long voluntariDisp = voluntari.countByJudetIdAndDisponibilTrue(judet.getId());
-            minute = mlClient.estimeazaTimp(formular.getNivelUrgenta(), judet.getCod(), formular.getNrPersoane(),
-                            formular.isAreRaniti(), ora, activeJudet, voluntariDisp)
+            minute = viitorTimp.getNow(Optional.empty())
                     .map(PredictieTimpDto::getMinuteEstimate)
                     .orElse(null);
-        } catch (RuntimeException ex) {
-            log.warn("Estimarea ML a timpului de rezolvare a eșuat: {}", ex.getMessage());
+        } catch (Exception ex) {
+            if (ex instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            log.warn("Apelurile paralele ML nu au finalizat în timp util: {}", ex.getMessage());
         }
         return new SugestiiMl(nivel, incredere, cuvinte, minute);
+    }
+
+    private <T> CompletableFuture<T> pornesteAsync(java.util.function.Supplier<T> sarcina) {
+        return executorVirtual != null
+                ? CompletableFuture.supplyAsync(sarcina, executorVirtual)
+                : CompletableFuture.supplyAsync(sarcina);
     }
 
     /**
@@ -322,8 +360,13 @@ public class CerereService {
                 "inainte", inainte, "dupa", nivelNou, "sugestieMl", cerere.getNivelSugeratMl(),
                 "corecturaSalvata", corectura == RezultatCorectura.SALVATA || corectura == RezultatCorectura.ACTUALIZATA,
                 "corectura", corectura));
+        if (sse != null) {
+            sse.publica("CERERE_ACTUALIZATA", cerere.getJudet().getCod(), cerere.getId(),
+                    "Nivel actualizat pentru " + cerere.getCodUrmarire() + ": " + nivelNou);
+        }
 
-        return CerereCoadaDto.din(cerere, prioritate.scor(cerere, acum), prioritate.minuteAsteptare(cerere, acum));
+        return CerereCoadaDto.din(cerere, prioritate.scor(cerere, acum),
+                prioritate.minuteAsteptare(cerere, acum), prioritate.descompune(cerere, acum));
     }
 
     /**
@@ -343,8 +386,13 @@ public class CerereService {
             cerere.setStareVerificare(stareNoua);
             audit.inregistreaza(TipActiune.VERIFICARE_CERERE, "CerereAjutor", cerere.getId(),
                     detalii("inainte", inainte, "dupa", stareNoua));
+            if (sse != null) {
+                sse.publica("CERERE_ACTUALIZATA", cerere.getJudet().getCod(), cerere.getId(),
+                        "Verificare " + cerere.getCodUrmarire() + ": " + stareNoua);
+            }
         }
-        return CerereCoadaDto.din(cerere, prioritate.scor(cerere, acum), prioritate.minuteAsteptare(cerere, acum));
+        return CerereCoadaDto.din(cerere, prioritate.scor(cerere, acum),
+                prioritate.minuteAsteptare(cerere, acum), prioritate.descompune(cerere, acum));
     }
 
     /**

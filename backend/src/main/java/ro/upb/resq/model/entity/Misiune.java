@@ -1,5 +1,6 @@
 package ro.upb.resq.model.entity;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -10,11 +11,16 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import ro.upb.resq.model.enums.StatusMisiune;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 @Entity
 @Table(name = "misiune")
@@ -49,6 +55,11 @@ public class Misiune {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "adapost_id", nullable = false)
     private Adapost adapost;
+
+    /** Ridicările în ordine (1 pentru alocare simplă, până la 2 pentru Plan B împărțit). */
+    @OneToMany(mappedBy = "misiune", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("ordine ASC")
+    private List<RidicareMisiune> ridicari = new ArrayList<>();
 
     protected Misiune() {
     }
@@ -108,5 +119,15 @@ public class Misiune {
 
     public Adapost getAdapost() {
         return adapost;
+    }
+
+    public List<RidicareMisiune> getRidicari() {
+        return Collections.unmodifiableList(ridicari);
+    }
+
+    public RidicareMisiune adaugaRidicare(Adapost adapostRidicare, int ordine, double distantaKm) {
+        RidicareMisiune ridicare = new RidicareMisiune(this, adapostRidicare, ordine, distantaKm);
+        this.ridicari.add(ridicare);
+        return ridicare;
     }
 }

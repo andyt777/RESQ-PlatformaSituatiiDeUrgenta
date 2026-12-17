@@ -3,6 +3,7 @@ package ro.upb.resq.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.ValidationException;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -93,8 +94,14 @@ public class IdempotentaCerereService {
         repository.saveAndFlush(new CerereIdempotenta(cheie, cerere, payload, acum, acum.plus(DURATA_VALABILITATE)));
     }
 
-    /** Curăță zilnic cheile de idempotență expirate, pentru ca codurile temporare să nu persiste inutil. */
+    /** Curăță zilnic cheile de idempotență expirate, protejat cu ShedLock pe mai multe instanțe. */
     @Scheduled(cron = "0 30 3 * * *")
+    @SchedulerLock(name = "curataIdempotentaCereri", lockAtLeastFor = "1m", lockAtMostFor = "10m")
+    @Transactional
+    public void ruleazaCuratareExpirate() {
+        curataExpirate();
+    }
+
     @Transactional
     public long curataExpirate() {
         long sterse = repository.deleteByExpiraLaBefore(LocalDateTime.now(clock));

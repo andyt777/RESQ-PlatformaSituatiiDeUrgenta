@@ -7,6 +7,7 @@ import ro.upb.resq.model.enums.TipMiscare;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.LocalDate;
 
 /** O donație (INTRARE) sau o distribuire (IESIRE). */
 public class MiscareStocRequest implements Serializable {
@@ -20,6 +21,9 @@ public class MiscareStocRequest implements Serializable {
     @Min(value = 1, message = "cantitatea trebuie să fie cel puțin 1")
     @Max(value = 1_000_000, message = "cantitatea este prea mare")
     private int cantitate;
+
+    /** Opțional la INTRARE pentru resurse perisabile: data de expirare a lotului (FEFO — Etapa 3). */
+    private LocalDate dataExpirare;
 
     public MiscareStocRequest() {
     }
@@ -43,5 +47,13 @@ public class MiscareStocRequest implements Serializable {
 
     public void setCantitate(int cantitate) {
         this.cantitate = cantitate;
+    }
+
+    public LocalDate getDataExpirare() {
+        return dataExpirare;
+    }
+
+    public void setDataExpirare(LocalDate dataExpirare) {
+        this.dataExpirare = dataExpirare;
     }
 }

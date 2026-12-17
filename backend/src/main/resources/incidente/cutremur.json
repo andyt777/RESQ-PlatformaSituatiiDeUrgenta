@@ -13,7 +13,7 @@
     "Apă, alimente și lanterne / baterii"
   ],
   "resurseRecomandate": ["Trusă medicală", "Apă potabilă", "Pături și saci de dormit", "Corturi / cazare"],
-  "abilitatiRecomandate": ["PRIM_AJUTOR", "SOFER", "LOGISTICA"],
+  "abilitatiRecomandate": ["MEDIC", "PRIM_AJUTOR", "SOFER", "LOGISTICA"],
   "straturiHarta": ["EXCLUDERE", "EVACUARE", "DRUM_BLOCAT"],
   "pragOreZonaTacuta": 2
 }

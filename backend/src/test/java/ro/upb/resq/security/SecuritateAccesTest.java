@@ -104,7 +104,11 @@ class SecuritateAccesTest {
                 Arguments.of(HttpMethod.GET, "/api/cereri/harta", null, Set.of(Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.PUT, "/api/cereri/1/verificare", "{\"stareVerificare\":\"CONFIRMATA_OFICIAL\"}", Set.of(Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.GET, "/api/incidente", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
-                Arguments.of(HttpMethod.GET, "/api/incidente/configurari", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)));
+                Arguments.of(HttpMethod.GET, "/api/incidente/configurari", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/predare-tura", null, Set.of(Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/cautare?q=GL", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/cereri/1/notite", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/evenimente/stream", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)));
     }
 
     private MockHttpServletRequestBuilder cerere(HttpMethod metoda, String cale, String corp) {

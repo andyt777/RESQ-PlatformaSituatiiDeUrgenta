@@ -48,11 +48,13 @@ public class MisiuneService {
     private final AuditService audit;
     private final Clock clock;
     private final ScopingJudetService scoping;
+    private final EvenimenteSseService sse;
 
     @Autowired
     public MisiuneService(MisiuneRepository misiuni, CerereAjutorRepository cereri, VoluntarRepository voluntari,
                           UtilizatorCurent utilizatorCurent, PasswordEncoder encoder, AlertaService alerte,
-                          AuditService audit, Clock clock, ScopingJudetService scoping) {
+                          AuditService audit, Clock clock, ScopingJudetService scoping,
+                          EvenimenteSseService sse) {
         this.misiuni = misiuni;
         this.cereri = cereri;
         this.voluntari = voluntari;
@@ -62,12 +64,13 @@ public class MisiuneService {
         this.audit = audit;
         this.clock = clock;
         this.scoping = scoping;
+        this.sse = sse;
     }
 
     MisiuneService(MisiuneRepository misiuni, CerereAjutorRepository cereri, VoluntarRepository voluntari,
                    UtilizatorCurent utilizatorCurent, PasswordEncoder encoder, AlertaService alerte,
                    AuditService audit, Clock clock) {
-        this(misiuni, cereri, voluntari, utilizatorCurent, encoder, alerte, audit, clock, null);
+        this(misiuni, cereri, voluntari, utilizatorCurent, encoder, alerte, audit, clock, null, null);
     }
 
     // ---------------------------------------------------------------- voluntar
@@ -94,6 +97,7 @@ public class MisiuneService {
         }
         audit.inregistreaza(TipActiune.PORNIRE_MISIUNE, "Misiune", misiune.getId(),
                 detalii("inainte", StatusMisiune.ACTIVA, "dupa", StatusMisiune.IN_LIVRARE));
+        emiteMisiune(misiune, "Misiune pornită pentru " + cerere.getCodUrmarire());
         return MisiuneDto.din(misiune, MAXIM_INCERCARI_CONFIRMARE);
     }
 
@@ -116,6 +120,7 @@ public class MisiuneService {
         inchide(misiune);
         audit.inregistreaza(TipActiune.FINALIZARE_MISIUNE, "Misiune", misiune.getId(),
                 detalii("manual", false, "cerere", cerere.getCodUrmarire()));
+        emiteMisiune(misiune, "Cererea " + cerere.getCodUrmarire() + " a fost livrată și finalizată");
         return MisiuneDto.din(misiune, MAXIM_INCERCARI_CONFIRMARE);
     }
 
@@ -223,6 +228,12 @@ public class MisiuneService {
             throw new AccessDeniedException("Misiunea nu îți aparține.");
         }
         return misiune;
+    }
+
+    private void emiteMisiune(Misiune misiune, String mesaj) {
+        if (sse != null && misiune.getCerere() != null && misiune.getCerere().getJudet() != null) {
+            sse.publica("MISIUNE_ACTUALIZATA", misiune.getCerere().getJudet().getCod(), misiune.getId(), mesaj);
+        }
     }
 
     private Voluntar voluntarCurent() {

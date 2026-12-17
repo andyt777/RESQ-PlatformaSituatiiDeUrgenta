@@ -4,6 +4,7 @@ import { esteEroareDeRetea, extrageMesajEroare } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { BadgeStatusMisiune, BadgeUrgenta } from '../components/Badge';
 import { Grivei } from '../components/Grivei';
+import { NotitePanel } from '../components/NotitePanel';
 import {
   citesteMisiuniCache,
   citesteProfilCache,
@@ -388,9 +389,38 @@ export function VoluntarPage() {
 
                 <div className="mt-3 grid gap-2 rounded-xl bg-slate-50 p-3 text-xs sm:grid-cols-2">
                   <div>
-                    <div className="font-semibold text-slate-500">Ridicare resurse (adăpost)</div>
-                    <div className="mt-0.5 font-bold text-slate-900">{m.adapostNume}</div>
-                    <div className="text-slate-600">{m.adapostAdresa}</div>
+                    <div className="font-semibold text-slate-500">
+                      {m.ridicari && m.ridicari.length > 1
+                        ? `Ridicări în ordine (${m.ridicari.length} adăposturi — Plan B)`
+                        : 'Ridicare resurse (adăpost)'}
+                    </div>
+                    {m.ridicari && m.ridicari.length > 1 ? (
+                      <ol className="mt-1 space-y-1.5">
+                        {m.ridicari.map((r) => (
+                          <li key={r.ordine} className="rounded-lg bg-white p-2 ring-1 ring-slate-200">
+                            <div className="font-bold text-slate-900">
+                              {r.ordine}. {r.adapostNume} {r.judetCod ? `(${r.judetCod})` : ''}
+                            </div>
+                            <div className="text-slate-600">{r.adapostAdresa}</div>
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {r.resurse.map((res) => (
+                                <span
+                                  key={res.resursaId}
+                                  className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-800"
+                                >
+                                  {res.nume}: {res.cantitate} {res.unitateMasura}
+                                </span>
+                              ))}
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <>
+                        <div className="mt-0.5 font-bold text-slate-900">{m.adapostNume}</div>
+                        <div className="text-slate-600">{m.adapostAdresa}</div>
+                      </>
+                    )}
                   </div>
                   <div>
                     <div className="font-semibold text-slate-500">Destinație livrare</div>
@@ -498,6 +528,11 @@ export function VoluntarPage() {
                   </div>
                 ) : (
                   <div className="mt-3 text-xs text-slate-500">Misiune anulată.</div>
+                )}
+                {m.status !== 'ANULATA' && sync.online && !sesiuneExpirata && (
+                  <div className="mt-3">
+                    <NotitePanel misiuneId={m.id} titlu="Notițe cu coordonatorul" />
+                  </div>
                 )}
               </div>
             );

@@ -8,9 +8,9 @@ export type StatusMisiune = 'ACTIVA' | 'IN_LIVRARE' | 'FINALIZATA' | 'ANULATA';
 
 export type TipMiscare = 'INTRARE' | 'IESIRE';
 
-export type Abilitate = 'SOFER' | 'PRIM_AJUTOR' | 'LOGISTICA';
+export type Abilitate = 'SOFER' | 'PRIM_AJUTOR' | 'LOGISTICA' | 'MEDIC' | 'BARCA';
 
-export type TipAlerta = 'STOC_SUB_PRAG' | 'PROGNOZA_EPUIZARE' | 'MISIUNE_BLOCATA';
+export type TipAlerta = 'STOC_SUB_PRAG' | 'PROGNOZA_EPUIZARE' | 'MISIUNE_BLOCATA' | 'LOT_EXPIRA_CURAND';
 
 export type TipActiuneOffline = 'PORNIRE' | 'FINALIZARE';
 
@@ -128,6 +128,79 @@ export interface StatusCerereDto {
   evaluata?: boolean;
 }
 
+export interface DescompunereScorDto {
+  puncteUrgenta: number;
+  punctePersoane: number;
+  puncteVulnerabili: number;
+  puncteAsteptare: number;
+  ajustareStrategie: number;
+  strategie: string;
+  motivStrategie: string | null;
+  total: number;
+  explicatieGrivei: string;
+}
+
+export interface RidicareMisiuneDto {
+  ordine: number;
+  adapostId: number;
+  adapostNume: string;
+  adapostAdresa: string;
+  judetCod: string | null;
+  distantaKm: number;
+  resurse: ResursaCerutaDto[];
+}
+
+export interface LotStocDto {
+  id: number;
+  codLot: string;
+  cantitate: number;
+  dataExpirare: string;
+  expiraInCurand: boolean;
+}
+
+export interface NotitaDto {
+  id: number;
+  cerereId: number;
+  misiuneId: number | null;
+  autorNume: string;
+  autorRol: Rol;
+  mesaj: string;
+  creataLa: string;
+}
+
+export interface PredareTuraDto {
+  oreAnalizate: number;
+  generatLa: string;
+  cereriPrimite: number;
+  cereriRezolvate: number;
+  cereriCriticeActive: number;
+  misiuniBlocate: number;
+  incidenteActive: number;
+  stocuriInScadere: {
+    stocId: number;
+    adapostId: number;
+    adapostNume: string;
+    judetCod: string;
+    resursaNume: string;
+    cantitate: number;
+    unitateMasura: string;
+    oreRamaseEstimat: number | null;
+  }[];
+  loturiExpiraCurand: string[];
+  puncteAtentie: string[];
+}
+
+export interface CautareRapidaDto {
+  interogare: string;
+  rezultate: {
+    tip: 'CERERE' | 'ADAPOST' | 'VOLUNTAR' | 'INCIDENT' | string;
+    id: number;
+    titlu: string;
+    subtitlu: string;
+    ruta: string;
+  }[];
+}
+
 export interface CerereCoadaDto {
   id: number;
   codUrmarire: string;
@@ -157,6 +230,7 @@ export interface CerereCoadaDto {
   incidentId?: number | null;
   incidentNume?: string | null;
   stareVerificare?: StareVerificare;
+  descompunereScor?: DescompunereScorDto | null;
 }
 
 export interface PropunereAlocareDto {
@@ -169,6 +243,12 @@ export interface PropunereAlocareDto {
   voluntarNume: string;
   voluntarTelefon: string;
   voluntarAbilitati: Abilitate[];
+  strategie?: string | null;
+  planB?: 'NICIUNUL' | 'JUDET_VECIN' | 'IMPARTIT_DOUA_ADAPOSTURI' | string;
+  ocolireDrumBlocat?: boolean;
+  traseuDrum?: string[];
+  motive?: string[];
+  ridicari?: RidicareMisiuneDto[];
 }
 
 export interface GrupDuplicatDto {
@@ -214,6 +294,8 @@ export interface StocDto {
   dataExpirare: string | null;
   dataActualizare: string;
   zileRamase: number | null;
+  oreRamaseEstimat?: number | null;
+  loturi?: LotStocDto[];
 }
 
 export interface MiscareStocDto {
@@ -267,6 +349,7 @@ export interface MisiuneDto {
   raportorContact?: string | null;
   beneficiarNume?: string | null;
   stareVerificare?: StareVerificare;
+  ridicari?: RidicareMisiuneDto[];
 }
 
 export interface IncidentDto {

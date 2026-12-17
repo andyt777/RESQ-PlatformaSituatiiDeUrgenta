@@ -1,6 +1,9 @@
 spring:
   application:
     name: resq
+  threads:
+    virtual:
+      enabled: true
   # Intentionat FARA profil implicit: datele de test (conturi cu parole cunoscute) se incarca doar
   # daca se alege explicit profilul dev sau demo (SPRING_PROFILES_ACTIVE).
   datasource:

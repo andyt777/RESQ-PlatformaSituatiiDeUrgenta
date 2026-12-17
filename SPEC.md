@@ -40,7 +40,7 @@ Containere: `db` (PostgreSQL 16), `backend` (port 8080), `ml` (port 8000), `fron
 
 | Zonă | Tehnologie |
 |---|---|
-| Backend | Java 21, Spring Boot 3, Spring Web, Spring AOP, Spring Data JPA + Hibernate, Spring Security + JWT, Jakarta Bean Validation, Maven, springdoc-openapi (Swagger) |
+| Backend | Java 21 (Virtual Threads activate), Spring Boot 3, Spring Web + SSE (`SseEmitter`), Spring AOP, Spring Data JPA + Hibernate, Spring Security + JWT, ShedLock (`shedlock-spring` + `JdbcTemplateLockProvider`), Jakarta Bean Validation, Maven, springdoc-openapi (Swagger) |
 | Bază de date | PostgreSQL 16 + PostGIS (`postgis/postgis:16-3.4-alpine`, coloane `geometry` și indecși `GIST` în `V10__postgis_geometrie.sql`), H2 (teste rapide cu fallback geometric Java), Flyway (migrări) |
 | Frontend | React + TypeScript, Vite, React Router, Axios, Tailwind CSS, font local Atkinson Hyperlegible, `i18next` + `react-i18next` (RO/EN/UA/HU), `qrcode` (bilet PNG), Leaflet + OpenStreetMap + `leaflet.markercluster` + `leaflet.heat`, Recharts, vite-plugin-pwa, idb (IndexedDB) |
 | ML | Python, FastAPI, scikit-learn, pandas, numpy, joblib |
@@ -84,8 +84,8 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 - `StatusMisiune`: ACTIVA, IN_LIVRARE, FINALIZATA, ANULATA.
 - `TipMiscare`: INTRARE, IESIRE.
 - `Rol`: ADMIN, COORDONATOR, VOLUNTAR.
-- `Abilitate`: SOFER, PRIM_AJUTOR, LOGISTICA.
-- `TipAlerta`: STOC_SUB_PRAG, PROGNOZA_EPUIZARE, MISIUNE_BLOCATA.
+- `Abilitate`: SOFER, PRIM_AJUTOR, LOGISTICA, MEDIC, BARCA.
+- `TipAlerta`: STOC_SUB_PRAG, PROGNOZA_EPUIZARE, MISIUNE_BLOCATA, LOT_EXPIRA_CURAND.
 - `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, COD_CONFIRMARE_GRESIT, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR, REANTRENARE_ML, DECONECTARE, CREARE_INCIDENT, INCHIDERE_INCIDENT, GESTIONARE_ZONA_HARTA, VERIFICARE_CERERE.
 - `TipActiuneOffline`: PORNIRE, FINALIZARE (acțiunile din coada offline a voluntarului, 7.3).
 - `TipIncident`: INUNDATIE, CUTREMUR, INCENDIU, EPIDEMIE, ACCIDENT_CHIMIC, REFUGIATI (configurări JSON validate la pornire prin Factory `ConfigurareIncidentFactory`).
@@ -110,7 +110,12 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 | `CerereIdempotenta` | id, cheieIdempotenta (unică), raspunsJson, creataLa, expiraLa (24h) | N–1 `CerereAjutor` |
 | `ResursaCeruta` | id, cantitate | N–1 `CerereAjutor`, N–1 `Resursa` |
 | `Voluntar` | id, telefon, disponibil, abilitati (`Set<Abilitate>`) | 1–1 `Utilizator`; N–1 `Judet`; 1–N `Misiune` |
-| `Misiune` | id, dataStart, dataFinalizare, status, blocata | N–1 `Voluntar`, 1–1 `CerereAjutor`, N–1 `Adapost` |
+| `Misiune` | id, dataStart, dataFinalizare, status, blocata | N–1 `Voluntar`, 1–1 `CerereAjutor`, N–1 `Adapost`; 1–N `RidicareMisiune` (1 sau 2 ridicări ordonate pentru Plan B) |
+| `RidicareMisiune` | id, ordine (1 sau 2), distantaKm | N–1 `Misiune`, N–1 `Adapost`; 1–N `RidicareResursa` |
+| `RidicareResursa` | id, cantitate | N–1 `RidicareMisiune`, N–1 `Resursa` |
+| `LotStoc` | id, codLot, cantitate, dataExpirare, creatLa | N–1 `Stoc` (consum FEFO — *First Expired, First Out*, ordonat cu `PriorityQueue`) |
+| `NotitaMisiune` | id, mesaj, creataLa | N–1 `CerereAjutor`, N–1 opțional `Misiune`, N–1 `Utilizator` (`autor`) |
+| `shedlock` | name (PK), lock_until, locked_at, locked_by | tabelă tehnică ShedLock pentru execuție unică a joburilor `@Scheduled` (migrarea `V11`) |
 | `Alerta` | id, tip, mesaj, data, citita, zileRamase (doar la prognoză) | N–1 opțional `Stoc`, N–1 opțional `Misiune` (cel puțin una dintre ele) |
 | `GrupDuplicat` | id, dataCreare, cerereReprezentativa | 1–N `CerereAjutor` |
 | `JurnalAudit` | id, actiune (`TipActiune`), entitate, entitateId, detalii (JSON text), data | N–1 `Utilizator` |
@@ -155,6 +160,8 @@ scor = 100·N + 5·min(P, 20) + 30·V + T/10
 
 Ponderile sunt constante `static final` într-o clasă `PondereScor`. Coada folosește o `PriorityQueue<CerereAjutor>` cu un `Comparator` descrescător după scor. Intră în coadă doar cererile cu status NOUA.
 
+Pentru transparență („De ce e pe locul 1?”), `PrioritateService.descompune(...)` returnează un `DescompunereScorDto` cu contribuția fiecărui termen (urgență, persoane, vulnerabili/răniți, așteptare, ajustarea strategiei `StrategieAlocare` după tipul de incident) și o explicație scurtă în vocea lui Grivei.
+
 Alegere asumată: o cerere SCAZUT are nevoie de aproximativ 3.000 de minute (circa 50 de ore) de așteptare ca să depășească o cerere CRITIC nouă. Ponderea mare a nivelului este intenționată.
 
 Nivelul sugerat de ML **nu schimbă automat scorul**. Coordonatorul vede sugestia și poate modifica nivelul cererii (vezi `PUT /api/cereri/{id}/nivel`).
@@ -163,27 +170,28 @@ Nivelul sugerat de ML **nu schimbă automat scorul**. Coordonatorul vede sugesti
 
 În `AlocareService.propune(cerereId)`:
 
-1. Se citește cererea (trebuie să fie NOUA).
-2. Se filtrează adăposturile din același județ care au, pentru fiecare `ResursaCeruta`, `stoc.cantitate >= cantitateCeruta`.
-3. Dintre ele se alege cel mai apropiat de locația cererii, cu distanța Haversine (metodă statică în `GeoUtil`).
-4. Se caută un voluntar din județ cu `disponibil = true`. Dacă cererea are `areRaniti`, voluntarul trebuie să aibă `PRIM_AJUTOR`. Dintre candidați se preferă cel cu cele mai puține misiuni active.
-5. Se returnează o propunere (adăpost, distanță în km, voluntar). Nimic nu se salvează încă.
+1. Se citește cererea (trebuie să fie NOUA) și se selectează strategia activă din `RegistruStrategiiAlocare` (pattern **Strategy**, câte o implementare per `TipIncident`, ex. `MEDIC` pentru cutremur cu răniți, `BARCA` pentru inundații / evacuare pe apă).
+2. Distanța și traseul se calculează prin `RuteService` (**Dijkstra** cu `PriorityQueue` pe graful rutier demo `graf/drumuri_demo.json`, excluzând muchiile intersectate de zone `DRUM_BLOCAT` ale incidentului activ; în afara grafului se face fallback la distanța Haversine din `GeoUtil`).
+3. **Plan A (standard):** se caută cel mai apropiat adăpost din același județ cu stoc complet pentru fiecare `ResursaCeruta`.
+4. **Plan B — județ vecin (`JUDET_VECIN`):** dacă niciun adăpost din județ nu are stoc complet, se caută în județele vecine din tabela `judet_vecin`.
+5. **Plan B — împărțire greedy pe 2 adăposturi (`IMPARTIT_DOUA_ADAPOSTURI`):** dacă niciun adăpost individual nu poate acoperi integral cererea, se alege perechea (principal + secundar) care acoperă împreună toate resursele, minimizând distanța totală.
+6. Se caută un voluntar disponibil din județul cererii (sau al adăpostului Plan B), prioritizând abilitatea recomandată de `StrategieAlocare` (sau `PRIM_AJUTOR` / `MEDIC` dacă `areRaniti`), apoi voluntarul cu cele mai puține misiuni active.
+7. Se returnează o propunere cu lista explicită de `motive` („De ce adăpostul X și voluntarul Y?”), strategia folosită, tipul Plan B, traseul Dijkstra și lista de `ridicari` (1 sau 2 opriri). Nimic nu se salvează încă.
 
 Cazuri în care nu se poate aloca:
 
-- Niciun adăpost din județ cu stoc suficient → `StocInsuficientException` (409).
+- Niciun adăpost (nici singur în județ/vecini, nici în pereche de 2 adăposturi) cu stoc suficient → `StocInsuficientException` (409).
 - Niciun voluntar potrivit → `VoluntarIndisponibilException` (409).
-- Județul nu are niciun adăpost → `StocInsuficientException` cu mesaj separat.
+- Județul (și vecinii săi) nu au niciun adăpost → `StocInsuficientException` cu mesaj separat.
 
-În toate cazurile cererea rămâne NOUA, în coadă, și apare marcată la coordonator cu motivul. Nu se caută în alte județe în versiunea de bază.
+În toate cazurile cererea rămâne NOUA, în coadă, și apare marcată la coordonator cu motivul.
 
-În `AlocareService.confirma(cerereId, adapostId, voluntarId)`, totul într-o singură tranzacție (`@Transactional`):
+În `AlocareService.confirma(cerereId, adapostId, voluntarId, adapostSecundarId)`, totul într-o singură tranzacție (`@Transactional`), cu blocare pesimistă în ordinea crescătoare a ID-urilor de adăpost (fără deadlock):
 
-1. Se scade stocul pentru fiecare `ResursaCeruta` și se creează câte o `MiscareStoc` de tip IESIRE.
-2. Se creează `Misiune` cu status ACTIVA.
-3. Voluntarul devine indisponibil.
-4. Cererea devine ALOCATA.
-5. Se verifică pragurile de stoc și se generează alerte dacă e cazul.
+1. Se scade stocul pentru fiecare `ResursaCeruta` din adăpostul principal (și, dacă există Plan B împărțit, restul din adăpostul secundar), consumând **FEFO** loturile perisabile (`LotStocService`), și se creează câte o `MiscareStoc` de tip IESIRE.
+2. Se creează `Misiune` cu status ACTIVA și 1–2 înregistrări `RidicareMisiune` / `RidicareResursa` în ordine.
+3. Voluntarul devine indisponibil, cererea devine ALOCATA și se emite eveniment SSE `ALOCARE_CONFIRMATA`.
+4. Se verifică pragurile de stoc și se generează alerte dacă e cazul.
 
 Coordonatorul poate trimite alt adăpost sau alt voluntar decât cei propuși. Se validează la fel.
 
@@ -201,7 +209,9 @@ Coordonatorul poate trimite alt adăpost sau alt voluntar decât cei propuși. S
 - O ieșire mai mare decât stocul aruncă `StocInsuficientException`.
 - Cazarea peste capacitate aruncă `AdapostPlinException`.
 - După fiecare mișcare se verifică `cantitate < resursa.pragAlerta` și se creează `Alerta` STOC_SUB_PRAG, dacă nu există deja una necitită pentru același stoc.
-- Un job programat (`@Scheduled`, o dată pe oră) cere prognoza ML și creează `Alerta` PROGNOZA_EPUIZARE când `zileRamase < 2`.
+- Pentru resursele perisabile, `LotStocService` gestionează loturi cu dată de expirare și consum **FEFO** (*First Expired, First Out*, `PriorityQueue<LotStoc>` ordonat după `dataExpirare`), iar jobul periodic `@Scheduled @SchedulerLock` emite alerte `LOT_EXPIRA_CURAND` pentru loturile care expiră curând.
+- `LotStocService.estimeazaOreRamase` calculează și o estimare deterministă în ore („~X ore la ritmul actual”) din ieșirile recente, disponibilă chiar și când serviciul ML este oprit.
+- Un job programat (`@Scheduled @SchedulerLock`, o dată pe oră) cere prognoza ML și creează `Alerta` PROGNOZA_EPUIZARE când `zileRamase < 2`. Toate joburile `@Scheduled` sunt protejate cu ShedLock (`shedlock`).
 
 ### 6.8 Endpoint-uri REST
 
@@ -235,6 +245,10 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET | `/stocuri/{id}/miscari` | istoricul mișcărilor | COORDONATOR |
 | GET | `/alerte` | alertele necitite | COORDONATOR |
 | PUT | `/alerte/{id}/citita` | marchează alerta ca citită | COORDONATOR |
+| GET | `/evenimente/stream` | stream Server-Sent Events (SSE) în timp real pe Virtual Threads pentru coadă, hartă și alerte (respectă izolarea pe județe; acceptă și `?token=` pentru `EventSource`) | COORDONATOR, ADMIN, VOLUNTAR |
+| GET, POST | `/cereri/{id}/notite`, `/misiuni/{id}/notite` | fir de notițe operaționale între coordonator și voluntar | COORDONATOR, ADMIN, VOLUNTAR (propria misiune) |
+| GET | `/predare-tura?ore=8` | sumar determinist de predare a turei (fără LLM): cereri primite/rezolvate/critice, misiuni blocate, stocuri în scădere, loturi FEFO | COORDONATOR, ADMIN |
+| GET | `/cautare?q=` | căutare rapidă globală (`Ctrl+K`) în cereri, adăposturi, voluntari și incidente | COORDONATOR, ADMIN |
 | GET | `/voluntari` | lista voluntarilor (filtrabilă după județ și disponibilitate, pentru modificarea alocării) | COORDONATOR, ADMIN |
 | GET | `/voluntari/profil` | profilul și disponibilitatea voluntarului logat | VOLUNTAR |
 | GET | `/voluntari/misiuni` | misiunile voluntarului logat | VOLUNTAR |
@@ -253,7 +267,7 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET | `/ml/corecturi?nefolosite=true` | corecturile de urgență, pentru reantrenare (cel mult cele mai recente 500) | ADMIN |
 | POST | `/ml/reantrenare/urgenta` | pornește reantrenarea modelului de urgență | ADMIN |
 
-La `POST /cereri`, backendul apelează serviciul ML pentru urgență și timp estimat și salvează rezultatele în câmpurile `*Ml`. Dacă ML nu răspunde, cererea se salvează oricum. Apelurile ML se fac înainte de tranzacția de salvare, ca să nu țină o conexiune la bază. Detectarea duplicatelor rulează după commit (`@TransactionalEventListener(AFTER_COMMIT)`, în tranzacții proprii), așa că o eroare acolo nu poate anula cererea cetățeanului.
+La `POST /cereri`, backendul apelează serviciul ML pentru urgență și timp estimat **în paralel** cu `CompletableFuture` pe Virtual Threads (`executorVirtual`) și salvează rezultatele în câmpurile `*Ml`. Dacă ML nu răspunde, cererea se salvează oricum. Apelurile ML se fac înainte de tranzacția de salvare, ca să nu țină o conexiune la bază. Detectarea duplicatelor rulează după commit (`@TransactionalEventListener(AFTER_COMMIT)`, în tranzacții proprii), așa că o eroare acolo nu poate anula cererea cetățeanului.
 
 La `PUT /cereri/{id}/nivel`, dacă nivelul nou diferă de `nivelSugeratMl`, se salvează o `CorecturaUrgenta` (sau se actualizează cea nefolosită existentă; vezi 6.3). Dacă nivelul nou e egal cu cel curent, nu se schimbă nimic.
 
@@ -354,7 +368,8 @@ Aplicație single-page React + TypeScript, responsive (voluntarii o folosesc pe 
 - Tabelele au sortare, filtrare și paginare. Cererile critice sunt evidențiate.
 - Formularele validează înainte de trimitere și afișează erorile primite de la backend.
 - Alertele apar ca notificări în colț și într-o listă dedicată.
-- Coada și harta se actualizează automat la 10 secunde (polling).
+- Coada, harta și alertele primesc actualizări în timp real prin Server-Sent Events (`/api/evenimente/stream`), cu polling la 10 secunde păstrat ca rezervă automată.
+- Căutare rapidă globală (`Ctrl+K`), scurtături din tastatură în coadă (`J`/`K` navigare, `A` alocare), predarea turei în dashboard și notițe coordonator ↔ voluntar pe cerere/misiune.
 - JWT-ul se păstrează după login și se atașează automat printr-un interceptor Axios. Un 401 trimite la login.
 - Rutele sunt protejate după rol.
 - Sugestiile ML sunt marcate vizual ca sugestii (de exemplu o etichetă „sugestie AI”), nu ca date sigure.

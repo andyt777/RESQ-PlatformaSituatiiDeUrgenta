@@ -11,6 +11,7 @@ import ro.upb.resq.model.entity.Adapost;
 import ro.upb.resq.model.entity.CerereAjutor;
 import ro.upb.resq.model.entity.Incident;
 import ro.upb.resq.model.entity.Judet;
+import ro.upb.resq.model.entity.LotStoc;
 import ro.upb.resq.model.entity.MiscareStoc;
 import ro.upb.resq.model.entity.Misiune;
 import ro.upb.resq.model.entity.Resursa;
@@ -32,6 +33,7 @@ import ro.upb.resq.repository.AdapostRepository;
 import ro.upb.resq.repository.CerereAjutorRepository;
 import ro.upb.resq.repository.IncidentRepository;
 import ro.upb.resq.repository.JudetRepository;
+import ro.upb.resq.repository.LotStocRepository;
 import ro.upb.resq.repository.MiscareStocRepository;
 import ro.upb.resq.repository.MisiuneRepository;
 import ro.upb.resq.repository.ResursaRepository;
@@ -78,6 +80,7 @@ public class DataInitializer implements CommandLineRunner {
     private final MisiuneRepository misiuni;
     private final IncidentRepository incidente;
     private final ZonaHartaRepository zone;
+    private final LotStocRepository loturi;
     private final PasswordEncoder encoder;
     private final GeneratorCoduri generator;
 
@@ -86,8 +89,8 @@ public class DataInitializer implements CommandLineRunner {
                            StocRepository stocuri, MiscareStocRepository miscari,
                            VoluntarRepository voluntari, CerereAjutorRepository cereri,
                            MisiuneRepository misiuni, IncidentRepository incidente,
-                           ZonaHartaRepository zone, PasswordEncoder encoder,
-                           GeneratorCoduri generator) {
+                           ZonaHartaRepository zone, LotStocRepository loturi,
+                           PasswordEncoder encoder, GeneratorCoduri generator) {
         this.utilizatori = utilizatori;
         this.judete = judete;
         this.adaposturi = adaposturi;
@@ -99,6 +102,7 @@ public class DataInitializer implements CommandLineRunner {
         this.misiuni = misiuni;
         this.incidente = incidente;
         this.zone = zone;
+        this.loturi = loturi;
         this.encoder = encoder;
         this.generator = generator;
     }
@@ -136,19 +140,19 @@ public class DataInitializer implements CommandLineRunner {
     private List<Voluntar> incarcaVoluntari() {
         List<Voluntar> galati = new ArrayList<>();
         galati.add(voluntar("Andrei Popescu", "voluntar@resq.ro", "GL", "0722111222",
-                EnumSet.of(Abilitate.SOFER, Abilitate.PRIM_AJUTOR)));
+                EnumSet.of(Abilitate.SOFER, Abilitate.PRIM_AJUTOR, Abilitate.BARCA)));
         galati.add(voluntar("Maria Ionescu", "voluntar2@resq.ro", "GL", "0733222333",
-                EnumSet.of(Abilitate.PRIM_AJUTOR)));
+                EnumSet.of(Abilitate.PRIM_AJUTOR, Abilitate.MEDIC)));
         galati.add(voluntar("Mihai Stan", "voluntar3@resq.ro", "GL", "0744333444",
                 EnumSet.of(Abilitate.SOFER, Abilitate.LOGISTICA)));
         galati.add(voluntar("Elena Dumitru", "voluntar4@resq.ro", "GL", "0755444555",
-                EnumSet.of(Abilitate.LOGISTICA)));
+                EnumSet.of(Abilitate.LOGISTICA, Abilitate.BARCA)));
         voluntar("Radu Georgescu", "voluntar5@resq.ro", "B", "0766555666",
-                EnumSet.of(Abilitate.SOFER));
+                EnumSet.of(Abilitate.SOFER, Abilitate.MEDIC));
         voluntar("Ana Constantin", "voluntar6@resq.ro", "B", "0777666777",
                 EnumSet.of(Abilitate.PRIM_AJUTOR, Abilitate.LOGISTICA));
         voluntar("Vlad Mureșan", "voluntar7@resq.ro", "CJ", "0788777888",
-                EnumSet.of(Abilitate.SOFER, Abilitate.PRIM_AJUTOR));
+                EnumSet.of(Abilitate.SOFER, Abilitate.PRIM_AJUTOR, Abilitate.MEDIC));
         return galati;
     }
 
@@ -181,7 +185,17 @@ public class DataInitializer implements CommandLineRunner {
                 new Adapost(nume, adresa, lat, lon, capacitate, ocupare, judet(codJudet)));
         int index = 0;
         for (Resursa resursa : resurse.findAll()) {
-            stocuri.save(new Stoc(adapost, resursa, cantitateInitiala(resursa, capacitate, index++)));
+            int cantitate = cantitateInitiala(resursa, capacitate, index++);
+            Stoc salvat = stocuri.save(new Stoc(adapost, resursa, cantitate));
+            if (resursa.estePerisabila() && cantitate > 0) {
+                int lot1 = Math.max(1, cantitate / 3);
+                int lot2 = cantitate - lot1;
+                java.time.LocalDate azi = java.time.LocalDate.now();
+                loturi.save(new LotStoc(salvat, "LOT-" + adapost.getId() + "-A", lot1, azi.plusDays(5)));
+                if (lot2 > 0) {
+                    loturi.save(new LotStoc(salvat, "LOT-" + adapost.getId() + "-B", lot2, azi.plusDays(60)));
+                }
+            }
         }
         return adapost;
     }

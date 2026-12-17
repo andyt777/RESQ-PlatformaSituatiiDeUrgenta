@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { actualizeazaVerificareCerere, getCoadaCereri, getJudete, schimbaNivelCerere } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { BadgeStatusCerere, BadgeSugestieAi, BadgeUrgenta, Paginare } from '../components/Badge';
 import { Grivei } from '../components/Grivei';
 import { usePolling } from '../hooks/usePolling';
+import { useSseEvenimente } from '../hooks/useSseEvenimente';
 import type { CerereCoadaDto, JudetDto, NivelUrgenta, StatusCerere } from '../types/api';
 import { CLASE_VERIFICARE, ETICHETE_NIVEL, ETICHETE_VERIFICARE, formateazaMinute } from '../utils/format';
 
@@ -13,6 +14,7 @@ type CheieSortare = 'scor' | 'minuteAsteptare' | 'nrPersoane';
 const PE_PAGINA = 10;
 
 export function CoadaCereriPage() {
+  const navigate = useNavigate();
   const [judete, setJudete] = useState<JudetDto[]>([]);
   const [judet, setJudet] = useState('');
   const [nivel, setNivel] = useState<NivelUrgenta | ''>('');
@@ -21,6 +23,8 @@ export function CoadaCereriPage() {
   const [sortCheie, setSortCheie] = useState<CheieSortare>('scor');
   const [sortAsc, setSortAsc] = useState(false);
   const [pagina, setPagina] = useState(0);
+  const [indexSelectat, setIndexSelectat] = useState(0);
+  const [explicatieDeschisaId, setExplicatieDeschisaId] = useState<number | null>(null);
 
   const [eroareActiune, setEroareActiune] = useState<string | null>(null);
   const [mesaj, setMesaj] = useState<string | null>(null);
@@ -33,6 +37,12 @@ export function CoadaCereriPage() {
     [judet, nivel, status],
   );
   const { date, eroare: eroarePolling, incarca, ultimaActualizare, reincarca } = usePolling(incarcaCoada, 10_000);
+  const { conectat: sseConectat } = useSseEvenimente(
+    useCallback(() => {
+      void reincarca();
+    }, [reincarca]),
+    { tipuri: ['CERERE_NOUA', 'CERERE_ACTUALIZATA', 'ALOCARE_CONFIRMATA', 'MISIUNE_ACTUALIZATA'] },
+  );
 
   const cereri = useMemo(() => {
     const momentDate = ultimaActualizare?.getTime() ?? 0;
@@ -93,7 +103,37 @@ export function CoadaCereriPage() {
 
   const totalPagini = Math.max(1, Math.ceil(filtrateSiOrdonate.length / PE_PAGINA));
   const paginaCurenta = Math.min(pagina, totalPagini - 1);
-  const randuri = filtrateSiOrdonate.slice(paginaCurenta * PE_PAGINA, (paginaCurenta + 1) * PE_PAGINA);
+  const randuri = useMemo(
+    () => filtrateSiOrdonate.slice(paginaCurenta * PE_PAGINA, (paginaCurenta + 1) * PE_PAGINA),
+    [filtrateSiOrdonate, paginaCurenta],
+  );
+
+  // Scurtături tastatură în coadă (Etapa 3): J = jos, K = sus, A = alocă cererea selectată.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || randuri.length === 0) return;
+      const key = e.key.toLowerCase();
+      if (key === 'j') {
+        e.preventDefault();
+        setIndexSelectat((i) => Math.min(randuri.length - 1, i + 1));
+      } else if (key === 'k') {
+        e.preventDefault();
+        setIndexSelectat((i) => Math.max(0, i - 1));
+      } else if (key === 'a') {
+        const curent = randuri[Math.min(indexSelectat, randuri.length - 1)];
+        if (curent && curent.status === 'NOUA') {
+          e.preventDefault();
+          navigate(`/coordonator/alocare/${curent.id}`);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [randuri, indexSelectat, navigate]);
 
   const toggleSort = (cheie: CheieSortare) => {
     if (sortCheie === cheie) {
@@ -108,9 +148,22 @@ export function CoadaCereriPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Coada de cereri</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900">Coada de cereri</h1>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                sseConectat ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-700'
+              }`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${sseConectat ? 'bg-emerald-600' : 'bg-slate-500'}`} />
+              {sseConectat ? 'Live (SSE)' : 'Polling 10s'}
+            </span>
+          </div>
           <p className="text-xs text-slate-500">
-            Ordonare dinamică după scorul de prioritate (actualizare automată la 10 s).
+            Ordonare dinamică după scor · Scurtături:{' '}
+            <kbd className="rounded border border-slate-300 bg-white px-1 font-mono text-[10px]">J</kbd>/
+            <kbd className="rounded border border-slate-300 bg-white px-1 font-mono text-[10px]">K</kbd> navigare,{' '}
+            <kbd className="rounded border border-slate-300 bg-white px-1 font-mono text-[10px]">A</kbd> alocă.
           </p>
         </div>
         <button
@@ -246,11 +299,32 @@ export function CoadaCereriPage() {
                 </td>
               </tr>
             ) : (
-              randuri.map((c) => (
-                <tr key={c.id} className={c.nivelUrgenta === 'CRITIC' ? 'bg-red-50/60' : 'hover:bg-slate-50'}>
+              randuri.map((c, idx) => {
+                const esteSelectat = idx === Math.min(indexSelectat, randuri.length - 1);
+                const arataExplicatie = explicatieDeschisaId === c.id;
+                return (
+                <tr
+                  key={c.id}
+                  onClick={() => setIndexSelectat(idx)}
+                  className={`${c.nivelUrgenta === 'CRITIC' ? 'bg-red-50/60' : 'hover:bg-slate-50'} ${
+                    esteSelectat ? 'ring-2 ring-inset ring-orange-400' : ''
+                  }`}
+                >
                   <td className="px-4 py-3.5 align-top">
                     <div className="text-lg font-extrabold text-slate-900">{c.scor.toFixed(1)}</div>
                     <div className="text-xs font-semibold text-slate-500">{c.judetCod}</div>
+                    {c.descompunereScor && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setExplicatieDeschisaId(arataExplicatie ? null : c.id);
+                        }}
+                        className="mt-1 text-[11px] font-semibold text-orange-700 underline hover:text-orange-900"
+                      >
+                        {arataExplicatie ? 'Ascunde' : idx === 0 && paginaCurenta === 0 ? 'De ce pe locul 1?' : 'De ce acest scor?'}
+                      </button>
+                    )}
                   </td>
                   <td className="max-w-md px-4 py-3.5 align-top">
                     <div className="flex flex-wrap items-center gap-2">
@@ -300,6 +374,37 @@ export function CoadaCereriPage() {
                             {r.nume}: {r.cantitate} {r.unitateMasura}
                           </span>
                         ))}
+                      </div>
+                    )}
+                    {arataExplicatie && c.descompunereScor && (
+                      <div className="mt-2 rounded-xl border border-orange-200 bg-orange-50/80 p-2.5 text-xs">
+                        <Grivei
+                          ipostaza="atent"
+                          ton="calm"
+                          compact
+                          dimensiune="mic"
+                          titlu={`Descompunere scor (${c.descompunereScor.strategie})`}
+                          mesaj={c.descompunereScor.explicatieGrivei}
+                        />
+                        <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold text-slate-800">
+                          <span className="rounded bg-white px-2 py-0.5">
+                            Urgență: +{c.descompunereScor.puncteUrgenta}
+                          </span>
+                          <span className="rounded bg-white px-2 py-0.5">
+                            Persoane: +{c.descompunereScor.punctePersoane}
+                          </span>
+                          <span className="rounded bg-white px-2 py-0.5">
+                            Vulnerabili/răniți: +{c.descompunereScor.puncteVulnerabili}
+                          </span>
+                          <span className="rounded bg-white px-2 py-0.5">
+                            Așteptare: +{c.descompunereScor.puncteAsteptare}
+                          </span>
+                          {c.descompunereScor.ajustareStrategie > 0 && (
+                            <span className="rounded bg-orange-200 px-2 py-0.5 text-orange-950">
+                              Strategie: +{c.descompunereScor.ajustareStrategie}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     )}
                   </td>
@@ -373,7 +478,8 @@ export function CoadaCereriPage() {
                     </div>
                   </td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>

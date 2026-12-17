@@ -39,9 +39,19 @@ public class JwtFiltru extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        String token = null;
         String antet = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (antet != null && antet.startsWith(PREFIX)) {
-            jwtUtil.valideaza(antet.substring(PREFIX.length()).trim())
+            token = antet.substring(PREFIX.length()).trim();
+        } else if ("/api/evenimente/stream".equals(request.getRequestURI())) {
+            // EventSource nativ din browser nu permite antet Authorization custom; acceptăm ?token= doar pe SSE.
+            String param = request.getParameter("token");
+            if (param != null && !param.isBlank()) {
+                token = param.trim();
+            }
+        }
+        if (token != null) {
+            jwtUtil.valideaza(token)
                     .flatMap(this::confirmatInBaza)
                     .ifPresent(utilizator -> {
                         var autentificare = new UsernamePasswordAuthenticationToken(

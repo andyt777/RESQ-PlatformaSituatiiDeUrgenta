@@ -21,6 +21,10 @@ import java.util.Optional;
 public interface CerereAjutorRepository extends JpaRepository<CerereAjutor, Long>,
         JpaSpecificationExecutor<CerereAjutor> {
 
+    @Override
+    @EntityGraph(attributePaths = {"judet", "incident"})
+    Optional<CerereAjutor> findById(Long id);
+
     Optional<CerereAjutor> findByCodUrmarire(String codUrmarire);
 
     boolean existsByCodUrmarire(String codUrmarire);

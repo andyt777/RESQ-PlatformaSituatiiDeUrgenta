@@ -5,6 +5,7 @@ import type {
   AdapostRequest,
   AlertaDto,
   CaptchaDto,
+  CautareRapidaDto,
   CerereCoadaDto,
   CerereCreataDto,
   CerereRequest,
@@ -21,7 +22,9 @@ import type {
   MisiuneDto,
   MlHealthDto,
   NivelUrgenta,
+  NotitaDto,
   PaginaDto,
+  PredareTuraDto,
   PropunereAlocareDto,
   RaportDto,
   ReantrenareRezultatDto,
@@ -156,8 +159,19 @@ export const getZoneTacute = (incidentId: number, ore?: number) =>
 export const propuneAlocare = (cerereId: number) =>
   api.post<PropunereAlocareDto>(`/cereri/${cerereId}/alocare`).then((r) => r.data);
 
-export const confirmaAlocare = (cerereId: number, adapostId: number, voluntarId: number) =>
-  api.put<MisiuneDto>(`/cereri/${cerereId}/alocare`, { adapostId, voluntarId }).then((r) => r.data);
+export const confirmaAlocare = (
+  cerereId: number,
+  adapostId: number,
+  voluntarId: number,
+  adapostSecundarId?: number | null,
+) =>
+  api
+    .put<MisiuneDto>(`/cereri/${cerereId}/alocare`, {
+      adapostId,
+      voluntarId,
+      adapostSecundarId: adapostSecundarId ?? null,
+    })
+    .then((r) => r.data);
 
 export const getGrupuriDuplicate = () =>
   api.get<GrupDuplicatDto[]>('/cereri/duplicate').then((r) => r.data);
@@ -187,8 +201,39 @@ export const getStocuriAdapost = (adapostId: number, semnal?: AbortSignal) =>
 export const getMiscariStoc = (stocId: number) =>
   api.get<MiscareStocDto[]>(`/stocuri/${stocId}/miscari`).then((r) => r.data);
 
-export const inregistreazaMiscareStoc = (stocId: number, tip: TipMiscare, cantitate: number) =>
-  api.post<MiscareStocDto>(`/stocuri/${stocId}/miscari`, { tip, cantitate }).then((r) => r.data);
+export const inregistreazaMiscareStoc = (
+  stocId: number,
+  tip: TipMiscare,
+  cantitate: number,
+  dataExpirare?: string,
+) =>
+  api
+    .post<MiscareStocDto>(`/stocuri/${stocId}/miscari`, {
+      tip,
+      cantitate,
+      dataExpirare: dataExpirare || undefined,
+    })
+    .then((r) => r.data);
+
+// ---- Notițe, Predarea turei & Căutare rapidă (Etapa 3) ----
+
+export const getNotiteCerere = (cerereId: number) =>
+  api.get<NotitaDto[]>(`/cereri/${cerereId}/notite`).then((r) => r.data);
+
+export const adaugaNotitaCerere = (cerereId: number, mesaj: string) =>
+  api.post<NotitaDto>(`/cereri/${cerereId}/notite`, { mesaj }).then((r) => r.data);
+
+export const getNotiteMisiune = (misiuneId: number) =>
+  api.get<NotitaDto[]>(`/misiuni/${misiuneId}/notite`).then((r) => r.data);
+
+export const adaugaNotitaMisiune = (misiuneId: number, mesaj: string) =>
+  api.post<NotitaDto>(`/misiuni/${misiuneId}/notite`, { mesaj }).then((r) => r.data);
+
+export const getPredareTura = (ore = 8) =>
+  api.get<PredareTuraDto>('/predare-tura', { params: { ore } }).then((r) => r.data);
+
+export const cautaRapid = (q: string) =>
+  api.get<CautareRapidaDto>('/cautare', { params: { q } }).then((r) => r.data);
 
 // ---- Alerte ----
 

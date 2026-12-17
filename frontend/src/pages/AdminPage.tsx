@@ -12,7 +12,7 @@ import { Grivei } from '../components/Grivei';
 import type { Abilitate, JudetDto, Rol, UtilizatorDto, UtilizatorRequest } from '../types/api';
 import { ETICHETE_ABILITATE } from '../utils/format';
 
-const TOATE_ABILITATILE: Abilitate[] = ['SOFER', 'PRIM_AJUTOR', 'LOGISTICA'];
+const TOATE_ABILITATILE: Abilitate[] = ['SOFER', 'PRIM_AJUTOR', 'LOGISTICA', 'MEDIC', 'BARCA'];
 const REGEX_TELEFON_RO = /^(\+40|0)7\d{8}$/;
 
 export function AdminPage() {

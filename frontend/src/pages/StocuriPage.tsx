@@ -16,6 +16,7 @@ export function StocuriPage() {
   const [miscari, setMiscari] = useState<MiscareStocDto[]>([]);
   const [tip, setTip] = useState<TipMiscare>('INTRARE');
   const [cantitate, setCantitate] = useState(10);
+  const [dataExpirare, setDataExpirare] = useState('');
   const [pagina, setPagina] = useState(0);
 
   const [incarca, setIncarca] = useState(true);
@@ -54,12 +55,18 @@ export function StocuriPage() {
     setEroare(null);
     setMesaj(null);
     try {
-      await inregistreazaMiscareStoc(stocId, tip, cantitate);
+      await inregistreazaMiscareStoc(
+        stocId,
+        tip,
+        cantitate,
+        tip === 'INTRARE' && dataExpirare ? dataExpirare : undefined,
+      );
       setMesaj(
         tip === 'INTRARE'
-          ? `Intrare (donație) de ${cantitate} înregistrată cu succes.`
-          : `Ieșire (distribuire) de ${cantitate} înregistrată cu succes.`,
+          ? `Intrare (donație) de ${cantitate} înregistrată cu succes${dataExpirare ? ` (lot FEFO exp. ${dataExpirare})` : ''}.`
+          : `Ieșire (distribuire) de ${cantitate} înregistrată cu succes (consum FEFO din loturile care expiră primele).`,
       );
+      setDataExpirare('');
       await incarcaIstoric();
     } catch (err) {
       setEroare(extrageMesajEroare(err));
@@ -95,7 +102,7 @@ export function StocuriPage() {
 
       <form
         onSubmit={handleSubmit}
-        className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-3 sm:items-end"
+        className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-4 sm:items-end"
       >
         <div>
           <label className="block text-xs font-semibold text-slate-600" htmlFor="misc-tip">
@@ -108,7 +115,7 @@ export function StocuriPage() {
             className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
           >
             <option value="INTRARE">INTRARE (Donație / Aprovizionare)</option>
-            <option value="IESIRE">IESIRE (Distribuire)</option>
+            <option value="IESIRE">IESIRE (Distribuire FEFO)</option>
           </select>
         </div>
 
@@ -124,6 +131,20 @@ export function StocuriPage() {
             value={cantitate}
             onChange={(e) => setCantitate(Number(e.target.value))}
             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-600" htmlFor="misc-exp">
+            Expirare lot FEFO (opțional)
+          </label>
+          <input
+            id="misc-exp"
+            type="date"
+            disabled={tip !== 'INTRARE'}
+            value={tip === 'INTRARE' ? dataExpirare : ''}
+            onChange={(e) => setDataExpirare(e.target.value)}
+            className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm disabled:bg-slate-100 disabled:text-slate-400"
           />
         </div>
 

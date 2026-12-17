@@ -13,7 +13,12 @@ import { HartaLeaflet } from '../components/HartaLeaflet';
 import { EtichetaSugestieAi, Paginare } from '../components/Badge';
 import { Grivei } from '../components/Grivei';
 import type { AdapostDto, AdapostRequest, JudetDto, StocDto } from '../types/api';
-import { CENTRU_ROMANIA, COORDONATE_JUDETE, formateazaData } from '../utils/format';
+import {
+  CENTRU_ROMANIA,
+  COORDONATE_JUDETE,
+  formateazaData,
+  formateazaOreEpuizare,
+} from '../utils/format';
 
 const PE_PAGINA = 8;
 
@@ -473,8 +478,8 @@ export function AdaposturiPage() {
                     <th className="px-3 py-2.5">Resursă</th>
                     <th className="px-3 py-2.5">Cantitate</th>
                     <th className="px-3 py-2.5">Prag alertă</th>
-                    <th className="px-3 py-2.5">Expirare</th>
-                    <th className="px-3 py-2.5">Zile rămase (prognoză)</th>
+                    <th className="px-3 py-2.5">Expirare / Loturi FEFO</th>
+                    <th className="px-3 py-2.5">Epuizare estimată</th>
                     <th className="px-3 py-2.5">Actualizat</th>
                     {utilizator?.rol === 'COORDONATOR' && <th className="px-3 py-2.5 text-right">Mișcări</th>}
                   </tr>
@@ -498,19 +503,62 @@ export function AdaposturiPage() {
                         {s.pragAlerta} {s.unitateMasura}
                       </td>
                       <td className="px-3 py-2.5 text-xs text-slate-600">
-                        {s.perisabila ? s.dataExpirare ?? '—' : 'Neperisabilă'}
+                        {!s.perisabila ? (
+                          'Neperisabilă'
+                        ) : s.loturi && s.loturi.length > 0 ? (
+                          <div className="space-y-1">
+                            {s.loturi.map((lot) => (
+                              <div
+                                key={lot.id}
+                                className={`flex flex-wrap items-center gap-1.5 rounded-md px-1.5 py-0.5 ${
+                                  lot.expiraInCurand
+                                    ? 'bg-orange-100 text-orange-900'
+                                    : 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                <span className="font-mono text-[11px] font-semibold">{lot.codLot}</span>
+                                <span>
+                                  {lot.cantitate} {s.unitateMasura}
+                                </span>
+                                <span className="text-[11px]">· exp. {lot.dataExpirare}</span>
+                                {lot.expiraInCurand && (
+                                  <span className="rounded bg-red-600 px-1 text-[10px] font-bold text-white">
+                                    FEFO urgent
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          s.dataExpirare ?? '—'
+                        )}
                       </td>
                       <td className="px-3 py-2.5 text-xs">
-                        {s.zileRamase !== null ? (
-                          <span className="inline-flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold text-purple-800">~{s.zileRamase.toFixed(1)} zile</span>
-                            <EtichetaSugestieAi titlu="Prognoză de consum generată de modelul ML; estimare, nu valoare sigură." />
-                          </span>
-                        ) : (
-                          <span className="text-slate-400" title="Fără prognoză (consum estimat zero sau model indisponibil)">
-                            —
-                          </span>
-                        )}
+                        <div className="flex flex-col gap-1">
+                          {s.oreRamaseEstimat != null && (
+                            <span
+                              className={`font-semibold ${
+                                s.oreRamaseEstimat <= 24 ? 'text-red-700' : 'text-amber-800'
+                              }`}
+                              title="Estimare deterministă din ritmul recent al ieșirilor (funcționează și fără ML)"
+                            >
+                              {formateazaOreEpuizare(s.oreRamaseEstimat)} (ritm actual)
+                            </span>
+                          )}
+                          {s.zileRamase !== null ? (
+                            <span className="inline-flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-purple-800">~{s.zileRamase.toFixed(1)} zile</span>
+                              <EtichetaSugestieAi titlu="Prognoză de consum generată de modelul ML; estimare, nu valoare sigură." />
+                            </span>
+                          ) : s.oreRamaseEstimat == null ? (
+                            <span
+                              className="text-slate-400"
+                              title="Fără prognoză (consum recent zero sau model indisponibil)"
+                            >
+                              —
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="px-3 py-2.5 text-xs text-slate-500">{formateazaData(s.dataActualizare)}</td>
                       {utilizator?.rol === 'COORDONATOR' && (

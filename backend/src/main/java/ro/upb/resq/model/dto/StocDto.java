@@ -7,6 +7,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 public class StocDto implements Serializable {
 
@@ -27,6 +28,10 @@ public class StocDto implements Serializable {
     private LocalDateTime dataActualizare;
     /** Prognoza ML (Etapa 5); null când serviciul ML lipsește. */
     private Double zileRamase;
+    /** Estimare deterministă în ore din rata ieșirilor recente (fără ML — Etapa 3). */
+    private Double oreRamaseEstimat;
+    /** Loturi active ordonate FEFO (Etapa 3). */
+    private List<LotStocDto> loturi = List.of();
 
     public StocDto() {
     }
@@ -151,5 +156,21 @@ public class StocDto implements Serializable {
 
     public void setZileRamase(Double zileRamase) {
         this.zileRamase = zileRamase;
+    }
+
+    public Double getOreRamaseEstimat() {
+        return oreRamaseEstimat;
+    }
+
+    public void setOreRamaseEstimat(Double oreRamaseEstimat) {
+        this.oreRamaseEstimat = oreRamaseEstimat;
+    }
+
+    public List<LotStocDto> getLoturi() {
+        return loturi;
+    }
+
+    public void setLoturi(List<LotStocDto> loturi) {
+        this.loturi = loturi == null ? List.of() : loturi;
     }
 }

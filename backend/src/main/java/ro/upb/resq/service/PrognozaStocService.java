@@ -1,5 +1,6 @@
 package ro.upb.resq.service;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -113,6 +114,7 @@ public class PrognozaStocService {
      * Citirea și scrierea sunt tranzacții scurte; apelul ML se face între ele, fără tranzacție.
      */
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT2M")
+    @SchedulerLock(name = "prognozaStocAlerte", lockAtLeastFor = "1m", lockAtMostFor = "10m")
     public void verificaPrognozeSiGenereazaAlerte() {
         List<Stoc> toate = stocuri.findToateCuDetalii(); // join fetch pe resursă și adăpost
         if (toate.isEmpty()) {

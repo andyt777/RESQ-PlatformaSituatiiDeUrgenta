@@ -18,6 +18,13 @@ public class ResursaCerutaDto implements Serializable {
     public ResursaCerutaDto() {
     }
 
+    public ResursaCerutaDto(Long resursaId, String nume, int cantitate, String unitateMasura) {
+        this.resursaId = resursaId;
+        this.nume = nume;
+        this.cantitate = cantitate;
+        this.unitateMasura = unitateMasura;
+    }
+
     public static ResursaCerutaDto din(ResursaCeruta rc) {
         ResursaCerutaDto dto = new ResursaCerutaDto();
         dto.resursaId = rc.getResursa().getId();

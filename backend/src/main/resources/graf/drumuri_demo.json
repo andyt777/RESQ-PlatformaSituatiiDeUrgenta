@@ -1,0 +1,32 @@
+{
+  "noduri": [
+    { "id": "GALATI", "nume": "Galați", "judet": "GL", "lat": 45.4353, "lon": 28.0080 },
+    { "id": "SENDRENI", "nume": "Șendreni", "judet": "GL", "lat": 45.4020, "lon": 27.9170 },
+    { "id": "SLOBOZIA_CONACHI", "nume": "Slobozia Conachi", "judet": "GL", "lat": 45.5810, "lon": 27.7810 },
+    { "id": "PECHEA", "nume": "Pechea", "judet": "GL", "lat": 45.6250, "lon": 27.7980 },
+    { "id": "COSTACHE_NEGRI", "nume": "Costache Negri", "judet": "GL", "lat": 45.7020, "lon": 27.7190 },
+    { "id": "CUDALBI", "nume": "Cudalbi", "judet": "GL", "lat": 45.7860, "lon": 27.6940 },
+    { "id": "TECUCI", "nume": "Tecuci", "judet": "GL", "lat": 45.8492, "lon": 27.4300 },
+    { "id": "BRAILA", "nume": "Brăila", "judet": "BR", "lat": 45.2692, "lon": 27.9575 },
+    { "id": "FOCSANI", "nume": "Focșani", "judet": "VN", "lat": 45.7000, "lon": 27.1833 },
+    { "id": "BARLAD", "nume": "Bârlad", "judet": "VS", "lat": 46.2289, "lon": 27.6683 },
+    { "id": "TULCEA", "nume": "Tulcea", "judet": "TL", "lat": 45.1700, "lon": 28.8000 }
+  ],
+  "muchii": [
+    { "deLa": "GALATI", "panaLa": "SENDRENI", "distantaKm": 10.5, "drum": "DN25 Galați – Șendreni" },
+    { "deLa": "GALATI", "panaLa": "SLOBOZIA_CONACHI", "distantaKm": 24.0, "drum": "DJ255 Galați – Slobozia Conachi" },
+    { "deLa": "GALATI", "panaLa": "BRAILA", "distantaKm": 21.0, "drum": "DN2B Galați – Brăila" },
+    { "deLa": "GALATI", "panaLa": "TULCEA", "distantaKm": 82.0, "drum": "DN22E Galați – Tulcea (bac)" },
+    { "deLa": "SENDRENI", "panaLa": "BRAILA", "distantaKm": 18.0, "drum": "DN22B Șendreni – Brăila" },
+    { "deLa": "SENDRENI", "panaLa": "SLOBOZIA_CONACHI", "distantaKm": 22.0, "drum": "DJ251 Șendreni – Slobozia Conachi" },
+    { "deLa": "SENDRENI", "panaLa": "TECUCI", "distantaKm": 68.0, "drum": "DN25 Șendreni – Tecuci" },
+    { "deLa": "SLOBOZIA_CONACHI", "panaLa": "PECHEA", "distantaKm": 7.0, "drum": "DJ251 Slobozia Conachi – Pechea" },
+    { "deLa": "PECHEA", "panaLa": "COSTACHE_NEGRI", "distantaKm": 11.0, "drum": "DJ251 Pechea – Costache Negri" },
+    { "deLa": "COSTACHE_NEGRI", "panaLa": "CUDALBI", "distantaKm": 10.0, "drum": "DJ251 Costache Negri – Cudalbi" },
+    { "deLa": "CUDALBI", "panaLa": "TECUCI", "distantaKm": 23.0, "drum": "DJ251 Cudalbi – Tecuci" },
+    { "deLa": "TECUCI", "panaLa": "FOCSANI", "distantaKm": 38.0, "drum": "DN24 Tecuci – Focșani" },
+    { "deLa": "TECUCI", "panaLa": "BARLAD", "distantaKm": 46.0, "drum": "DN24 Tecuci – Bârlad" },
+    { "deLa": "BRAILA", "panaLa": "FOCSANI", "distantaKm": 88.0, "drum": "DN23 Brăila – Focșani" },
+    { "deLa": "BRAILA", "panaLa": "TULCEA", "distantaKm": 76.0, "drum": "DN22D Brăila – Tulcea" }
+  ]
+}

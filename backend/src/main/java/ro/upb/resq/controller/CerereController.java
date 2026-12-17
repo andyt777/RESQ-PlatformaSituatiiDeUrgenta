@@ -132,9 +132,11 @@ public class CerereController {
 
     @PutMapping("/{id}/alocare")
     @PreAuthorize("hasRole('COORDONATOR')")
-    @Operation(summary = "Confirmă alocarea propusă sau una modificată de coordonator")
+    @Operation(summary = "Confirmă alocarea propusă sau una modificată de coordonator (inclusiv Plan B cu 2 adăposturi)")
     public MisiuneDto confirma(@PathVariable Long id, @Valid @RequestBody AlocareRequest cerere) {
-        return alocareService.confirma(id, cerere.getAdapostId(), cerere.getVoluntarId());
+        return cerere.getAdapostSecundarId() == null
+                ? alocareService.confirma(id, cerere.getAdapostId(), cerere.getVoluntarId())
+                : alocareService.confirma(id, cerere.getAdapostId(), cerere.getVoluntarId(), cerere.getAdapostSecundarId());
     }
 
     @GetMapping("/duplicate")

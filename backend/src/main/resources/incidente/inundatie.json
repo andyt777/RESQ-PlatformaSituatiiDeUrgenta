@@ -13,7 +13,7 @@
     "Pături, haine uscate și cazare temporară"
   ],
   "resurseRecomandate": ["Apă potabilă", "Pachete alimentare", "Pături și saci de dormit", "Trusă medicală"],
-  "abilitatiRecomandate": ["SOFER", "PRIM_AJUTOR", "LOGISTICA"],
+  "abilitatiRecomandate": ["BARCA", "SOFER", "PRIM_AJUTOR", "LOGISTICA"],
   "straturiHarta": ["INUNDATA", "EVACUARE", "DRUM_BLOCAT"],
   "pragOreZonaTacuta": 3
 }

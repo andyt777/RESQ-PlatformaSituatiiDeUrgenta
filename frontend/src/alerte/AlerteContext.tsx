@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { getAlerte } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { usePolling } from '../hooks/usePolling';
+import { useSseEvenimente } from '../hooks/useSseEvenimente';
 import type { AlertaDto } from '../types/api';
 
 interface AlerteContextValue {
@@ -29,6 +30,14 @@ export function AlerteProvider({ children }: { children: ReactNode }) {
   const incarca = useCallback((semnal: AbortSignal) => getAlerte(semnal), []);
   const { date, reincarca } = usePolling(incarca, INTERVAL_ALERTE_MS, { activ });
   const [ascunse, setAscunse] = useState<ReadonlySet<number>>(() => new Set());
+
+  // Reîncărcare instantă prin SSE când apare o alertă nouă; polling-ul la 10s rămâne rezervă.
+  useSseEvenimente(
+    useCallback(() => {
+      void reincarca();
+    }, [reincarca]),
+    { activ, tipuri: ['ALERTA_NOUA'] },
+  );
 
   const ascundeLocal = useCallback((id: number) => {
     setAscunse((prev) => new Set(prev).add(id));

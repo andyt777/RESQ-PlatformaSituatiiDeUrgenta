@@ -1,14 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getAdaposturi, getCoadaCereri, getJudete, getMlHealth, getStocuriAdapost } from '../api/endpoints';
+import {
+  getAdaposturi,
+  getCoadaCereri,
+  getJudete,
+  getMlHealth,
+  getPredareTura,
+  getStocuriAdapost,
+} from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { useAlerte } from '../alerte/AlerteContext';
 import { HartaLeaflet, type StareStocAdapost } from '../components/HartaLeaflet';
 import { BadgeUrgenta } from '../components/Badge';
 import { Grivei } from '../components/Grivei';
 import { usePolling } from '../hooks/usePolling';
-import type { AdapostDto, CerereCoadaDto, JudetDto, MlHealthDto, StocDto } from '../types/api';
-import { CENTRU_ROMANIA, COORDONATE_JUDETE, ETICHETE_ALERTA, formateazaData } from '../utils/format';
+import { useSseEvenimente } from '../hooks/useSseEvenimente';
+import type { AdapostDto, CerereCoadaDto, JudetDto, MlHealthDto, PredareTuraDto, StocDto } from '../types/api';
+import {
+  CENTRU_ROMANIA,
+  COORDONATE_JUDETE,
+  ETICHETE_ALERTA,
+  formateazaData,
+  formateazaOreEpuizare,
+} from '../utils/format';
 
 function evalueazaStareStoc(stocuri: StocDto[]): StareStocAdapost {
   if (stocuri.some((s) => s.cantitate === 0 || (s.zileRamase !== null && s.zileRamase < 1))) {
@@ -37,6 +51,9 @@ export function DashboardCoordonatorPage() {
   const [judete, setJudete] = useState<JudetDto[]>([]);
   const [judetCod, setJudetCod] = useState<string>('GL');
   const [mlHealth, setMlHealth] = useState<MlHealthDto | null>(null);
+  const [orePredare, setOrePredare] = useState<number>(8);
+  const [predare, setPredare] = useState<PredareTuraDto | null>(null);
+  const [incarcaPredare, setIncarcaPredare] = useState(false);
   // Alertele vin din AlerteProvider (același polling ca header-ul), nu dintr-o cerere separată.
   const { alerte } = useAlerte();
 
@@ -66,8 +83,32 @@ export function DashboardCoordonatorPage() {
     [judetCod],
   );
 
-  const { date, eroare: eroarePolling, incarca, ultimaActualizare } = usePolling(incarcaDate, 10_000);
+  const { date, eroare: eroarePolling, incarca, ultimaActualizare, reincarca } = usePolling(incarcaDate, 10_000);
   const eroare = eroarePolling ? extrageMesajEroare(eroarePolling) : null;
+
+  const incarcaPredareTura = useCallback(async (ore: number) => {
+    setIncarcaPredare(true);
+    try {
+      const rez = await getPredareTura(ore);
+      setPredare(rez);
+    } catch {
+      // Nu blocăm dashboard-ul dacă sumarul turei eșuează temporar
+    } finally {
+      setIncarcaPredare(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void incarcaPredareTura(orePredare);
+  }, [incarcaPredareTura, orePredare]);
+
+  const { conectat: sseConectat } = useSseEvenimente(
+    useCallback(() => {
+      reincarca();
+      void incarcaPredareTura(orePredare);
+    }, [reincarca, incarcaPredareTura, orePredare]),
+    { tipuri: ['CERERE_NOUA', 'CERERE_ACTUALIZATA', 'ALOCARE_CONFIRMATA', 'MISIUNE_ACTUALIZATA', 'ALERTA_NOUA'] },
+  );
   const cereriNoi = date?.cereriNoi ?? FARA_CERERI;
   const cereriAlocate = date?.cereriAlocate ?? FARA_CERERI;
   const cereriInLivrare = date?.cereriInLivrare ?? FARA_CERERI;
@@ -115,6 +156,19 @@ export function DashboardCoordonatorPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold text-slate-900">Dashboard operațional</h1>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                sseConectat ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
+              }`}
+              title={
+                sseConectat
+                  ? 'Conectat în timp real prin Server-Sent Events (SSE)'
+                  : 'Rezervă automată: actualizare la 10 secunde'
+              }
+            >
+              <span className={`h-2 w-2 rounded-full ${sseConectat ? 'bg-emerald-600' : 'bg-slate-500'}`} />
+              {sseConectat ? 'Live (SSE)' : 'Polling 10s'}
+            </span>
             {mlHealth && (
               <Link
                 to="/ml"
@@ -132,7 +186,7 @@ export function DashboardCoordonatorPage() {
             )}
           </div>
           <p className="mt-0.5 text-xs text-slate-500">
-            Actualizare automată la 10 secunde
+            {sseConectat ? 'Actualizare în timp real (SSE) + rezervă la 10s' : 'Actualizare automată la 10 secunde'}
             {ultimaActualizare ? ` • Ultima actualizare: ${ultimaActualizare.toLocaleTimeString('ro-RO')}` : ''}
             {eroare && ultimaActualizare ? ' • datele pot fi învechite' : ''}
           </p>
@@ -297,6 +351,122 @@ export function DashboardCoordonatorPage() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Predarea turei (sumar determinist, fără LLM) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Predarea turei — rezumat operațional</h2>
+            <p className="text-xs text-slate-500">
+              Rezumat determinist pentru schimbul de tură: cereri, misiuni blocate, stocuri în scădere și loturi FEFO.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="ore-predare" className="text-xs font-semibold text-slate-600">
+              Interval:
+            </label>
+            <select
+              id="ore-predare"
+              value={orePredare}
+              onChange={(e) => setOrePredare(Number(e.target.value))}
+              className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold"
+            >
+              <option value={4}>Ultimele 4 ore</option>
+              <option value={8}>Ultimele 8 ore (o tură)</option>
+              <option value={12}>Ultimele 12 ore</option>
+              <option value={24}>Ultimele 24 ore</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => void incarcaPredareTura(orePredare)}
+              className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              {incarcaPredare ? '...' : 'Actualizează'}
+            </button>
+          </div>
+        </div>
+
+        {!predare ? (
+          <p className="mt-3 text-xs text-slate-500">Se calculează sumarul turei...</p>
+        ) : (
+          <div className="mt-4 space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="rounded-xl bg-slate-50 p-3">
+                <div className="text-[11px] font-semibold uppercase text-slate-500">Cereri primite</div>
+                <div className="mt-1 text-xl font-extrabold text-slate-900">{predare.cereriPrimite}</div>
+              </div>
+              <div className="rounded-xl bg-emerald-50/70 p-3">
+                <div className="text-[11px] font-semibold uppercase text-emerald-700">Cereri rezolvate</div>
+                <div className="mt-1 text-xl font-extrabold text-emerald-900">{predare.cereriRezolvate}</div>
+              </div>
+              <div className="rounded-xl bg-red-50/70 p-3">
+                <div className="text-[11px] font-semibold uppercase text-red-700">Critice active</div>
+                <div className="mt-1 text-xl font-extrabold text-red-900">{predare.cereriCriticeActive}</div>
+              </div>
+              <div className="rounded-xl bg-amber-50/70 p-3">
+                <div className="text-[11px] font-semibold uppercase text-amber-800">Misiuni blocate</div>
+                <div className="mt-1 text-xl font-extrabold text-amber-900">{predare.misiuniBlocate}</div>
+              </div>
+              <div className="rounded-xl bg-orange-50/70 p-3">
+                <div className="text-[11px] font-semibold uppercase text-orange-800">Incidente active</div>
+                <div className="mt-1 text-xl font-extrabold text-orange-900">{predare.incidenteActive}</div>
+              </div>
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                  Puncte de atenție pentru tura următoare
+                </h3>
+                <ul className="mt-2 space-y-1.5 text-xs text-slate-700">
+                  {predare.puncteAtentie.map((p, idx) => (
+                    <li key={idx} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                      • {p}
+                    </li>
+                  ))}
+                  {predare.loturiExpiraCurand.map((lot, idx) => (
+                    <li
+                      key={`lot-${idx}`}
+                      className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-orange-900"
+                    >
+                      ⏳ Lot FEFO expiră curând: {lot}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                  Stocuri în scădere ({predare.stocuriInScadere.length})
+                </h3>
+                {predare.stocuriInScadere.length === 0 ? (
+                  <p className="mt-2 text-xs text-slate-500">Niciun stoc sub prag sau în epuizare rapidă.</p>
+                ) : (
+                  <ul className="mt-2 max-h-44 space-y-1.5 overflow-y-auto text-xs">
+                    {predare.stocuriInScadere.map((s) => (
+                      <li
+                        key={s.stocId}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2"
+                      >
+                        <div>
+                          <span className="font-semibold text-slate-900">{s.resursaNume}</span> — {s.adapostNume} (
+                          {s.judetCod})
+                        </div>
+                        <div className="shrink-0 text-right font-semibold text-amber-900">
+                          {s.cantitate} {s.unitateMasura}
+                          {s.oreRamaseEstimat != null && (
+                            <span className="ml-1.5 text-red-700">({formateazaOreEpuizare(s.oreRamaseEstimat)})</span>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

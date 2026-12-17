@@ -35,11 +35,13 @@ public class AdapostService {
     private final AuditService audit;
     private final PrognozaStocService prognozaStoc;
     private final ScopingJudetService scoping;
+    private final LotStocService loturi;
 
     @Autowired
     public AdapostService(AdapostRepository adaposturi, JudetRepository judete,
                           StocRepository stocuri, ResursaRepository resurse, AuditService audit,
-                          PrognozaStocService prognozaStoc, ScopingJudetService scoping) {
+                          PrognozaStocService prognozaStoc, ScopingJudetService scoping,
+                          LotStocService loturi) {
         this.adaposturi = adaposturi;
         this.judete = judete;
         this.stocuri = stocuri;
@@ -47,12 +49,13 @@ public class AdapostService {
         this.audit = audit;
         this.prognozaStoc = prognozaStoc;
         this.scoping = scoping;
+        this.loturi = loturi;
     }
 
     AdapostService(AdapostRepository adaposturi, JudetRepository judete,
                    StocRepository stocuri, ResursaRepository resurse, AuditService audit,
                    PrognozaStocService prognozaStoc) {
-        this(adaposturi, judete, stocuri, resurse, audit, prognozaStoc, null);
+        this(adaposturi, judete, stocuri, resurse, audit, prognozaStoc, null, null);
     }
 
     /** Toate adăposturile sau, dacă se dă un cod, doar cele din județul respectiv. */
@@ -140,9 +143,14 @@ public class AdapostService {
         gaseste(adapostId);
         List<Stoc> lista = stocuri.findByAdapostId(adapostId);
         Map<Long, Double> zilePeStoc = prognozaStoc.estimeazaZileRamase(lista);
+        Map<Long, Double> orePeStoc = loturi == null ? Map.of() : loturi.estimeazaOreRamase(lista);
         return lista.stream().map(s -> {
             StocDto dto = StocDto.din(s);
             dto.setZileRamase(zilePeStoc.get(s.getId()));
+            dto.setOreRamaseEstimat(orePeStoc.get(s.getId()));
+            if (loturi != null && s.getResursa().estePerisabila()) {
+                dto.setLoturi(loturi.loturiActive(s.getId()));
+            }
             return dto;
         }).toList();
     }

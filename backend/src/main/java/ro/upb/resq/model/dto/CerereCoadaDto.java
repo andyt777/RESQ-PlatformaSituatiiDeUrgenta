@@ -45,11 +45,17 @@ public class CerereCoadaDto implements Serializable {
     private Long incidentId;
     private String incidentNume;
     private StareVerificare stareVerificare;
+    private DescompunereScorDto descompunereScor;
 
     public CerereCoadaDto() {
     }
 
     public static CerereCoadaDto din(CerereAjutor cerere, double scor, long minuteAsteptare) {
+        return din(cerere, scor, minuteAsteptare, null);
+    }
+
+    public static CerereCoadaDto din(CerereAjutor cerere, double scor, long minuteAsteptare,
+                                     DescompunereScorDto descompunereScor) {
         CerereCoadaDto dto = new CerereCoadaDto();
         dto.id = cerere.getId();
         dto.codUrmarire = cerere.getCodUrmarire();
@@ -79,6 +85,7 @@ public class CerereCoadaDto implements Serializable {
         dto.incidentId = cerere.getIncident() == null ? null : cerere.getIncident().getId();
         dto.incidentNume = cerere.getIncident() == null ? null : cerere.getIncident().getNume();
         dto.stareVerificare = cerere.getStareVerificare();
+        dto.descompunereScor = descompunereScor;
         return dto;
     }
 
@@ -304,5 +311,13 @@ public class CerereCoadaDto implements Serializable {
 
     public void setStareVerificare(StareVerificare stareVerificare) {
         this.stareVerificare = stareVerificare;
+    }
+
+    public DescompunereScorDto getDescompunereScor() {
+        return descompunereScor;
+    }
+
+    public void setDescompunereScor(DescompunereScorDto descompunereScor) {
+        this.descompunereScor = descompunereScor;
     }
 }

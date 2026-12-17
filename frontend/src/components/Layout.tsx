@@ -7,6 +7,7 @@ import { citesteCerereActiva, stergeCerereActiva, type CerereActivaLocal } from 
 import { numaraActiuniInCoada } from '../offline/db';
 import { AlertePanel } from './AlertePanel';
 import { BaraStareSistem } from './BaraStareSistem';
+import { CautareRapidaModal } from './CautareRapidaModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { LogoResq } from './Grivei';
 
@@ -22,9 +23,24 @@ export function Layout({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
   const { utilizator, logout } = useAuth();
   const [meniuDeschis, setMeniuDeschis] = useState(false);
+  const [cautareDeschisa, setCautareDeschisa] = useState(false);
   const [actiuniNesincronizate, setActiuniNesincronizate] = useState<number | null>(null);
   const [iesireInCurs, setIesireInCurs] = useState(false);
   const [cerereActiva, setCerereActiva] = useState<CerereActivaLocal | null>(() => citesteCerereActiva());
+
+  const poateCautaRapid = utilizator?.rol === 'COORDONATOR' || utilizator?.rol === 'ADMIN';
+
+  useEffect(() => {
+    if (!poateCautaRapid) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCautareDeschisa((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [poateCautaRapid]);
 
   useEffect(() => {
     const actualizeaza = () => setCerereActiva(citesteCerereActiva());
@@ -163,6 +179,18 @@ export function Layout({ children }: { children: ReactNode }) {
               })}
             </div>
 
+            {poateCautaRapid && (
+              <button
+                type="button"
+                onClick={() => setCautareDeschisa(true)}
+                title="Căutare rapidă (Ctrl+K)"
+                className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 sm:inline-flex"
+              >
+                <span>Caută</span>
+                <kbd className="rounded border border-slate-300 bg-white px-1 font-mono text-[10px]">Ctrl+K</kbd>
+              </button>
+            )}
+
             {utilizator?.rol === 'COORDONATOR' && <AlertePanel />}
 
             {utilizator && (
@@ -281,6 +309,8 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
+
+      <CautareRapidaModal deschis={cautareDeschisa} onInchide={() => setCautareDeschisa(false)} />
 
       <ConfirmDialog
         deschis={actiuniNesincronizate !== null}

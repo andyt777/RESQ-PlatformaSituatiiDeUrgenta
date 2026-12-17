@@ -22,6 +22,8 @@ import {
 import { extrageMesajEroare } from '../api/client';
 import { BadgeStatusCerere, BadgeUrgenta } from '../components/Badge';
 import { Grivei } from '../components/Grivei';
+import { NotitePanel } from '../components/NotitePanel';
+import { useSseEvenimente } from '../hooks/useSseEvenimente';
 import type {
   CerereCoadaDto,
   ConfigurareIncidentDto,
@@ -201,6 +203,14 @@ export function HartaIncidentePage() {
   useEffect(() => {
     void incarcaDetaliiIncident();
   }, [incarcaDetaliiIncident]);
+
+  const { conectat: sseConectat } = useSseEvenimente(
+    useCallback(() => {
+      void incarcaCereriHarta();
+      void incarcaIncidente();
+    }, [incarcaCereriHarta, incarcaIncidente]),
+    { tipuri: ['CERERE_NOUA', 'CERERE_ACTUALIZATA', 'ALOCARE_CONFIRMATA', 'MISIUNE_ACTUALIZATA'] },
+  );
 
   // Inițializare hartă Leaflet
   useEffect(() => {
@@ -512,7 +522,22 @@ export function HartaIncidentePage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Harta incidentelor</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900">Harta incidentelor</h1>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                sseConectat ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
+              }`}
+              title={
+                sseConectat
+                  ? 'Cererile noi apar automat pe hartă prin SSE'
+                  : 'Apasă Reîncarcă dacă stream-ul live este deconectat'
+              }
+            >
+              <span className={`h-2 w-2 rounded-full ${sseConectat ? 'bg-emerald-600' : 'bg-slate-500'}`} />
+              {sseConectat ? 'Live (SSE)' : 'Manual'}
+            </span>
+          </div>
           <p className="text-xs text-slate-600">
             Vizualizare completă (inclusiv cereri rezolvate), clustering, heatmap, zone desenate și detecție „Zone
             tăcute”.
@@ -946,6 +971,10 @@ export function HartaIncidentePage() {
                         : 'Atașează la incident'}
                     </button>
                   )}
+                </div>
+
+                <div className="pt-2">
+                  <NotitePanel cerereId={cerereSelectata.id} />
                 </div>
               </div>
             )}

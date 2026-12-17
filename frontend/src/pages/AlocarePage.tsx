@@ -10,8 +10,9 @@ import {
 import { extrageMesajEroare } from '../api/client';
 import { BadgeUrgenta } from '../components/Badge';
 import { Grivei } from '../components/Grivei';
+import { NotitePanel } from '../components/NotitePanel';
 import type { AdapostDto, CerereCoadaDto, MisiuneDto, PropunereAlocareDto, UtilizatorDto } from '../types/api';
-import { ETICHETE_ABILITATE } from '../utils/format';
+import { ETICHETE_ABILITATE, ETICHETE_PLAN_B } from '../utils/format';
 
 export function AlocarePage() {
   const { id } = useParams();
@@ -25,6 +26,7 @@ export function AlocarePage() {
   const [adaposturiJudet, setAdaposturiJudet] = useState<AdapostDto[]>([]);
   const [voluntariJudet, setVoluntariJudet] = useState<UtilizatorDto[]>([]);
   const [adapostId, setAdapostId] = useState<number | ''>('');
+  const [adapostSecundarId, setAdapostSecundarId] = useState<number | ''>('');
   const [voluntarId, setVoluntarId] = useState<number | ''>('');
   const [modifica, setModifica] = useState(false);
 
@@ -63,6 +65,9 @@ export function AlocarePage() {
           if (!activ) return;
           setPropunere(prop);
           setAdapostId(prop.adapostId);
+          setAdapostSecundarId(
+            prop.ridicari && prop.ridicari.length > 1 ? prop.ridicari[1].adapostId : '',
+          );
           setVoluntarId(prop.voluntarId);
           setMotivFaraPropunere(null);
         } catch (errProp) {
@@ -90,7 +95,12 @@ export function AlocarePage() {
     setEroare(null);
     setConfirmaInCurs(true);
     try {
-      const misiune = await confirmaAlocare(cerereId, Number(adapostId), Number(voluntarId));
+      const misiune = await confirmaAlocare(
+        cerereId,
+        Number(adapostId),
+        Number(voluntarId),
+        adapostSecundarId ? Number(adapostSecundarId) : null,
+      );
       setMisiuneCreata(misiune);
     } catch (err) {
       setEroare(extrageMesajEroare(err));
@@ -216,21 +226,92 @@ export function AlocarePage() {
                   ton="calm"
                   compact
                   dimensiune="mic"
-                  mesaj={`Propunere optimă identificată în același județ: adăpostul cu toate resursele neexpirate la ${propunere.distantaKm.toFixed(1)} km și voluntar disponibil verificat.`}
+                  titlu={
+                    propunere.planB && propunere.planB !== 'NICIUNUL'
+                      ? ETICHETE_PLAN_B[propunere.planB] ?? propunere.planB
+                      : `Propunere optimă (${propunere.strategie ?? 'Standard ResQ'})`
+                  }
+                  mesaj={
+                    propunere.motive && propunere.motive.length > 0
+                      ? propunere.motive.join(' · ')
+                      : `Propunere optimă identificată la ${propunere.distantaKm.toFixed(1)} km.`
+                  }
                 />
               </div>
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold text-emerald-950">Propunerea sistemului</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-bold text-emerald-950">De ce această propunere?</h2>
+                  {propunere.strategie && (
+                    <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                      Strategie: {propunere.strategie}
+                    </span>
+                  )}
+                  {propunere.planB && propunere.planB !== 'NICIUNUL' && (
+                    <span className="rounded-full bg-amber-200 px-2.5 py-0.5 text-[11px] font-bold text-amber-950">
+                      {ETICHETE_PLAN_B[propunere.planB] ?? propunere.planB}
+                    </span>
+                  )}
+                  {propunere.ocolireDrumBlocat && (
+                    <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-800">
+                      Ocolire drum blocat (Dijkstra)
+                    </span>
+                  )}
+                </div>
                 <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
                   Distanță: {propunere.distantaKm.toFixed(1)} km
                 </span>
               </div>
 
+              {propunere.motive && propunere.motive.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {propunere.motive.map((motiv, i) => (
+                    <span
+                      key={i}
+                      className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-xs font-medium text-emerald-950"
+                    >
+                      ✓ {motiv}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {propunere.traseuDrum && propunere.traseuDrum.length > 1 && (
+                <div className="mt-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
+                  <strong>Traseu rutier (Dijkstra):</strong> {propunere.traseuDrum.join(' → ')}
+                </div>
+              )}
+
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <div className="rounded-xl border border-emerald-200 bg-white p-4">
-                  <div className="text-xs font-semibold uppercase text-slate-500">Adăpost propus</div>
-                  <div className="mt-1 font-bold text-slate-900">{propunere.adapostNume}</div>
-                  <div className="text-xs text-slate-600">{propunere.adapostAdresa}</div>
+                  <div className="text-xs font-semibold uppercase text-slate-500">
+                    {propunere.ridicari && propunere.ridicari.length > 1
+                      ? `Ridicări propuse (${propunere.ridicari.length} adăposturi)`
+                      : 'Adăpost propus'}
+                  </div>
+                  {propunere.ridicari && propunere.ridicari.length > 1 ? (
+                    <ol className="mt-2 space-y-2 text-xs">
+                      {propunere.ridicari.map((r) => (
+                        <li key={r.ordine} className="rounded-lg bg-slate-50 p-2">
+                          <div className="font-bold text-slate-900">
+                            {r.ordine}. {r.adapostNume} {r.judetCod ? `(${r.judetCod})` : ''} · {r.distantaKm.toFixed(1)} km
+                          </div>
+                          <div className="text-slate-600">{r.adapostAdresa}</div>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {r.resurse.map((res) => (
+                              <span key={res.resursaId} className="rounded bg-white px-1.5 py-0.5 font-semibold text-slate-800">
+                                {res.nume}: {res.cantitate} {res.unitateMasura}
+                              </span>
+                            ))}
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <>
+                      <div className="mt-1 font-bold text-slate-900">{propunere.adapostNume}</div>
+                      <div className="text-xs text-slate-600">{propunere.adapostAdresa}</div>
+                    </>
+                  )}
                 </div>
                 <div className="rounded-xl border border-emerald-200 bg-white p-4">
                   <div className="text-xs font-semibold uppercase text-slate-500">Voluntar propus</div>
@@ -269,7 +350,10 @@ export function AlocarePage() {
                   <select
                     id="sel-adapost"
                     value={adapostId}
-                    onChange={(e) => setAdapostId(e.target.value ? Number(e.target.value) : '')}
+                    onChange={(e) => {
+                      setAdapostId(e.target.value ? Number(e.target.value) : '');
+                      setAdapostSecundarId('');
+                    }}
                     className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
                     <option value="">— Alege adăpost —</option>
@@ -305,6 +389,8 @@ export function AlocarePage() {
               </div>
             </div>
           )}
+
+          {cerere && <NotitePanel cerereId={cerere.id} />}
 
           {eroare && (
             <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{eroare}</div>
