@@ -1,0 +1,27 @@
+# Overlay Docker Compose pentru deploy public cu HTTPS automat (Caddy + Let's Encrypt) și Redis opțional (Etapa 8).
+# Utilizare:
+#   RESQ_DOMAIN=resq.domeniul-tau.ro docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+services:
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      RESQ_DOMAIN: ${RESQ_DOMAIN:?seteaza RESQ_DOMAIN pentru HTTPS automat}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - frontend
+
+  backend:
+    restart: unless-stopped
+    environment:
+      RESQ_HTTPS_OBLIGATORIU: "true"
+
+volumes:
+  caddy-data:
+  caddy-config:

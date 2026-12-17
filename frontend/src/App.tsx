@@ -43,6 +43,9 @@ const PortalPublicEtapa6Page = lazy(() =>
   import('./pages/PortalPublicEtapa6Page').then((m) => ({ default: m.PortalPublicEtapa6Page })),
 );
 const RapoartePage = lazy(() => import('./pages/RapoartePage').then((m) => ({ default: m.RapoartePage })));
+const ReplayCrizaPage = lazy(() =>
+  import('./pages/ReplayCrizaPage').then((m) => ({ default: m.ReplayCrizaPage })),
+);
 const RoluriSpecialePage = lazy(() =>
   import('./pages/RoluriSpecialePage').then((m) => ({ default: m.RoluriSpecialePage })),
 );
@@ -149,6 +152,14 @@ export function App() {
               element={
                 <RutaProtejata roluri={['COORDONATOR', 'ADMIN']}>
                   <RoluriSpecialePage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/coordonator/replay"
+              element={
+                <RutaProtejata roluri={['COORDONATOR', 'ADMIN', 'PARTENER']}>
+                  <ReplayCrizaPage />
                 </RutaProtejata>
               }
             />

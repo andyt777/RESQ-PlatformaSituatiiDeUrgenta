@@ -726,6 +726,34 @@ export interface RaportIntegritateAuditDto {
 export const verificaIntegritateAudit = () =>
   api.get<RaportIntegritateAuditDto>('/admin/audit/verificare').then((r) => r.data);
 
+// ---- Etapa 8: Replay al crizei (time-lapse) ----
+
+export interface EvenimentReplayDto {
+  ordine: number;
+  tipEveniment: 'CERERE_APARUTA' | 'MISIUNE_ALOCATA' | 'VOLUNTAR_PORNIT' | 'CERERE_REZOLVATA' | string;
+  moment: string;
+  cerereId: number;
+  codUrmarire: string;
+  judetCod: string;
+  nivelUrgenta: NivelUrgenta;
+  latitudine: number;
+  longitudine: number;
+  titlu: string;
+  detalii: string;
+}
+
+export interface ReplayRezultatDto {
+  incidentId: number | null;
+  judetCod: string | null;
+  totalEvenimente: number;
+  deLa: string | null;
+  panaLa: string | null;
+  evenimente: EvenimentReplayDto[];
+}
+
+export const getReplayCriza = (params?: { incidentId?: number; judet?: string }) =>
+  api.get<ReplayRezultatDto>('/replay', { params }).then((r) => r.data);
+
 // ---- Rapoarte ----
 
 export const getRaport = (params: { judet?: string; de?: string; pana?: string; incidentId?: number | '' }) => {

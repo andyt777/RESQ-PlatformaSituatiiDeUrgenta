@@ -325,6 +325,7 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET | `/admin/audit/verificare` | verifică integritatea întregului lanț de hash-uri SHA-256 din `jurnal_audit` | ADMIN |
 | POST | `/telemetrie/erori-client` | primește erori necaptate din frontend (`ErrorBoundary`) corelate cu `X-Correlation-Id` | public |
 | GET | `/actuator/health`, `/actuator/info`, `/actuator/metrics` | observabilitate Spring Boot Actuator (`health`/`info` publice, `metrics` doar `ADMIN`) | public / ADMIN |
+| GET | `/replay?incidentId=&judet=` | cronologia ordonată de evenimente (cereri, alocări, porniri voluntari, rezolvări) pentru **Replay time-lapse** pe hartă | COORDONATOR, ADMIN, PARTENER |
 
 La `POST /cereri`, backendul apelează serviciul ML pentru urgență și timp estimat **în paralel** cu `CompletableFuture` pe Virtual Threads (`executorVirtual`) și salvează rezultatele în câmpurile `*Ml`. Dacă ML nu răspunde, cererea se salvează oricum. Apelurile ML se fac înainte de tranzacția de salvare, ca să nu țină o conexiune la bază. Detectarea duplicatelor rulează după commit (`@TransactionalEventListener(AFTER_COMMIT)`, în tranzacții proprii), așa că o eroare acolo nu poate anula cererea cetățeanului.
 

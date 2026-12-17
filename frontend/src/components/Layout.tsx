@@ -10,6 +10,8 @@ import { BaraStareSistem } from './BaraStareSistem';
 import { CautareRapidaModal } from './CautareRapidaModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { LogoResq } from './Grivei';
+import { TurGhidatGrivei } from './TurGhidatGrivei';
+import { CHEIE_TUR_GHIDAT } from './turGhidatDate';
 
 export const EVENIMENT_CERERE_ACTIVA = 'resq:cerere-activa';
 
@@ -24,6 +26,13 @@ export function Layout({ children }: { children: ReactNode }) {
   const { utilizator, logout } = useAuth();
   const [meniuDeschis, setMeniuDeschis] = useState(false);
   const [cautareDeschisa, setCautareDeschisa] = useState(false);
+  const [turDeschis, setTurDeschis] = useState(() => {
+    try {
+      return localStorage.getItem(CHEIE_TUR_GHIDAT) !== '1';
+    } catch {
+      return false;
+    }
+  });
   const [actiuniNesincronizate, setActiuniNesincronizate] = useState<number | null>(null);
   const [iesireInCurs, setIesireInCurs] = useState(false);
   const [cerereActiva, setCerereActiva] = useState<CerereActivaLocal | null>(() => citesteCerereActiva());
@@ -100,6 +109,7 @@ export function Layout({ children }: { children: ReactNode }) {
           { to: '/coordonator/coada', label: 'Coadă' },
           { to: '/coordonator/copilot', label: 'Copilot' },
           { to: '/coordonator/operatiuni', label: 'Operațiuni' },
+          { to: '/coordonator/replay', label: 'Replay' },
           { to: '/coordonator/voluntari', label: 'Voluntari' },
           { to: '/coordonator/duplicate', label: 'Duplicate' },
           { to: '/adaposturi', label: 'Adăposturi' },
@@ -115,6 +125,7 @@ export function Layout({ children }: { children: ReactNode }) {
           : utilizator.rol === 'PARTENER'
             ? [
                 { to: '/partener', label: '3W & Revendicări', end: true },
+                { to: '/coordonator/replay', label: 'Replay' },
                 { to: '/informatii', label: 'Info & Nevoi' },
               ]
             : utilizator.rol === 'INGINER'
@@ -125,6 +136,7 @@ export function Layout({ children }: { children: ReactNode }) {
               : [
                   { to: '/admin', label: 'Administrare', end: true },
                   { to: '/coordonator/operatiuni', label: 'Operațiuni' },
+                  { to: '/coordonator/replay', label: 'Replay' },
                   { to: '/coordonator/voluntari', label: 'Voluntari' },
                   { to: '/coordonator/copilot', label: 'Copilot & RAG' },
                   { to: '/adaposturi', label: 'Adăposturi' },
@@ -201,6 +213,15 @@ export function Layout({ children }: { children: ReactNode }) {
                 );
               })}
             </div>
+
+            <button
+              type="button"
+              onClick={() => setTurDeschis(true)}
+              title="Pornește turul ghidat de Grivei"
+              className="hidden rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1.5 text-xs font-semibold text-orange-900 hover:bg-orange-100 lg:inline-flex"
+            >
+              Tur ghidat
+            </button>
 
             {poateCautaRapid && (
               <button
@@ -334,6 +355,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </footer>
 
       <CautareRapidaModal deschis={cautareDeschisa} onInchide={() => setCautareDeschisa(false)} />
+      <TurGhidatGrivei deschis={turDeschis} onInchide={() => setTurDeschis(false)} />
 
       <ConfirmDialog
         deschis={actiuniNesincronizate !== null}

@@ -1,0 +1,19 @@
+# Reverse-proxy HTTPS automat (Let's Encrypt) pentru prezentarea online de pe telefon (Etapa 8).
+# Setează RESQ_DOMAIN=resq.exemplu.ro în mediul de producție și pornește:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+{$RESQ_DOMAIN:localhost} {
+    encode gzip zstd
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    reverse_proxy frontend:80 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Real-IP {remote_host}
+    }
+}
