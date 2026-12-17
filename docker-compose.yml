@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgis/postgis:16-3.4-alpine
+    build: ./db
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?lipseste POSTGRES_DB in .env}
       POSTGRES_USER: ${POSTGRES_USER:?lipseste POSTGRES_USER in .env}
@@ -43,6 +43,10 @@ services:
       JWT_SECRET: ${JWT_SECRET:?lipseste JWT_SECRET in .env}
       ML_BASE_URL: http://ml:8000
       ML_INTERNAL_TOKEN: ${ML_INTERNAL_TOKEN:?lipseste ML_INTERNAL_TOKEN in .env}
+      # Optional (Etapa 4): fara cheie API, backend-ul foloseste automat AsistentLlmRezerva.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-3-5-haiku-20241022}
+      LLM_BUGET_ZILNIC_APELURI: ${LLM_BUGET_ZILNIC_APELURI:-200}
       # Profilul se alege explicit: dev/demo incarca date de test cu parole publice;
       # prod = fara date de test, cu limita de rata si captcha active, Swagger oprit.
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?alege profilul in .env (dev, demo sau prod)}

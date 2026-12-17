@@ -1,21 +1,36 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  executaTransferStoc,
   getAdaposturi,
   getCoadaCereri,
   getJudete,
   getMlHealth,
   getPredareTura,
+  getPrognozaZone,
+  getRezumatTuraAi,
   getStocuriAdapost,
+  getSugestiiTransferStoc,
 } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { useAlerte } from '../alerte/AlerteContext';
+import { ButonFeedbackAi } from '../components/ButonFeedbackAi';
 import { HartaLeaflet, type StareStocAdapost } from '../components/HartaLeaflet';
 import { BadgeUrgenta } from '../components/Badge';
 import { Grivei } from '../components/Grivei';
 import { usePolling } from '../hooks/usePolling';
 import { useSseEvenimente } from '../hooks/useSseEvenimente';
-import type { AdapostDto, CerereCoadaDto, JudetDto, MlHealthDto, PredareTuraDto, StocDto } from '../types/api';
+import type {
+  AdapostDto,
+  CerereCoadaDto,
+  JudetDto,
+  MlHealthDto,
+  PredareTuraDto,
+  PrognozaZonaDto,
+  RezumatNaturalDto,
+  StocDto,
+  SugestieTransferStocDto,
+} from '../types/api';
 import {
   CENTRU_ROMANIA,
   COORDONATE_JUDETE,
@@ -54,6 +69,12 @@ export function DashboardCoordonatorPage() {
   const [orePredare, setOrePredare] = useState<number>(8);
   const [predare, setPredare] = useState<PredareTuraDto | null>(null);
   const [incarcaPredare, setIncarcaPredare] = useState(false);
+  const [rezumatNatural, setRezumatNatural] = useState<RezumatNaturalDto | null>(null);
+  const [genereazaRezumat, setGenereazaRezumat] = useState(false);
+  const [prognozaZone, setPrognozaZone] = useState<PrognozaZonaDto[]>([]);
+  const [sugestiiTransfer, setSugestiiTransfer] = useState<SugestieTransferStocDto[]>([]);
+  const [transferMesaj, setTransferMesaj] = useState<string | null>(null);
+  const [transferInCurs, setTransferInCurs] = useState<number | null>(null);
   // Alertele vin din AlerteProvider (același polling ca header-ul), nu dintr-o cerere separată.
   const { alerte } = useAlerte();
 
@@ -101,6 +122,47 @@ export function DashboardCoordonatorPage() {
   useEffect(() => {
     void incarcaPredareTura(orePredare);
   }, [incarcaPredareTura, orePredare]);
+
+  const incarcaMlExtins = useCallback(async () => {
+    const filtru = judetCod || undefined;
+    try {
+      const [zone, transf] = await Promise.all([getPrognozaZone(filtru), getSugestiiTransferStoc(filtru)]);
+      setPrognozaZone(zone);
+      setSugestiiTransfer(transf);
+    } catch {
+      // non-critic
+    }
+  }, [judetCod]);
+
+  useEffect(() => {
+    void incarcaMlExtins();
+  }, [incarcaMlExtins]);
+
+  const handleGenereazaRezumatAi = async () => {
+    setGenereazaRezumat(true);
+    try {
+      setRezumatNatural(await getRezumatTuraAi(orePredare));
+    } finally {
+      setGenereazaRezumat(false);
+    }
+  };
+
+  const handleConfirmaTransfer = async (s: SugestieTransferStocDto) => {
+    setTransferInCurs(s.stocDestinatieId);
+    setTransferMesaj(null);
+    try {
+      await executaTransferStoc(s.stocSursaId, s.stocDestinatieId, s.cantitateSugerata);
+      setTransferMesaj(
+        `Transfer confirmat: ${s.cantitateSugerata} ${s.unitateMasura} ${s.resursaNume} din „${s.adapostSursaNume}” către „${s.adapostDestinatieNume}”.`,
+      );
+      reincarca();
+      await incarcaMlExtins();
+    } catch (err) {
+      setTransferMesaj(extrageMesajEroare(err));
+    } finally {
+      setTransferInCurs(null);
+    }
+  };
 
   const { conectat: sseConectat } = useSseEvenimente(
     useCallback(() => {
@@ -384,8 +446,26 @@ export function DashboardCoordonatorPage() {
             >
               {incarcaPredare ? '...' : 'Actualizează'}
             </button>
+            <button
+              type="button"
+              disabled={genereazaRezumat}
+              onClick={() => void handleGenereazaRezumatAi()}
+              className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              {genereazaRezumat ? 'Se redactează...' : 'Rezumat Grivei (AI)'}
+            </button>
           </div>
         </div>
+
+        {rezumatNatural && (
+          <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-xs text-indigo-950">
+            <div className="flex items-center justify-between gap-2 font-bold">
+              <span>Rezumat în limbaj natural ({rezumatNatural.furnizor})</span>
+              <span className="text-[10px] font-normal opacity-80">{formateazaData(rezumatNatural.generatLa)}</span>
+            </div>
+            <p className="mt-1 leading-relaxed">{rezumatNatural.text}</p>
+          </div>
+        )}
 
         {!predare ? (
           <p className="mt-3 text-xs text-slate-500">Se calculează sumarul turei...</p>
@@ -467,6 +547,78 @@ export function DashboardCoordonatorPage() {
             </div>
           </div>
         )}
+      </div>
+
+      {/* Prognoza cererilor pe zone + Sugestii de mutare stocuri (Etapa 4 — cu confirmare umană) */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Prognoza cererilor pe zone (6h)</h2>
+              <p className="text-xs text-slate-500">Recomandări de poziționare preventivă a voluntarilor.</p>
+            </div>
+            <Link to="/coordonator/copilot" className="text-xs font-semibold text-orange-700 hover:underline">
+              Copilot Grivei →
+            </Link>
+          </div>
+          {prognozaZone.length === 0 ? (
+            <p className="mt-3 text-xs text-slate-500">Nicio zonă cu presiune ridicată estimată în județul selectat.</p>
+          ) : (
+            <ul className="mt-3 space-y-2 text-xs">
+              {prognozaZone.slice(0, 5).map((z) => (
+                <li key={z.localitateId} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900">
+                      {z.localitate} ({z.judetCod})
+                    </span>
+                    <span className="rounded-full bg-orange-100 px-2 py-0.5 font-bold text-orange-900">
+                      ~{z.cereriEstimate6h} cereri / 6h
+                    </span>
+                  </div>
+                  <p className="mt-1 text-slate-700">{z.recomandare}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="border-b border-slate-100 pb-2.5">
+            <h2 className="text-base font-bold text-slate-900">Sugestii mutare stocuri între adăposturi</h2>
+            <p className="text-xs text-slate-500">Doar recomandări; transferul se execută exclusiv la confirmarea ta.</p>
+          </div>
+          {transferMesaj && (
+            <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+              {transferMesaj}
+            </div>
+          )}
+          {sugestiiTransfer.length === 0 ? (
+            <p className="mt-3 text-xs text-slate-500">Nu există transferuri de stoc necesare în acest moment.</p>
+          ) : (
+            <ul className="mt-3 space-y-2 text-xs">
+              {sugestiiTransfer.slice(0, 4).map((s) => (
+                <li key={`${s.stocSursaId}-${s.stocDestinatieId}`} className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                  <div className="font-bold text-slate-900">
+                    {s.resursaNume}: {s.cantitateSugerata} {s.unitateMasura} · {s.adapostSursaNume} →{' '}
+                    {s.adapostDestinatieNume} ({s.distantaKm} km)
+                  </div>
+                  <p className="mt-1 text-slate-700">{s.motiv}</p>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <ButonFeedbackAi tipSugestie="STOC_TRANSFER" entitateId={s.stocDestinatieId} />
+                    <button
+                      type="button"
+                      disabled={transferInCurs === s.stocDestinatieId}
+                      onClick={() => void handleConfirmaTransfer(s)}
+                      className="rounded-lg bg-orange-700 px-3 py-1 font-semibold text-white hover:bg-orange-800 disabled:opacity-50"
+                    >
+                      {transferInCurs === s.stocDestinatieId ? 'Se transferă...' : 'Confirmă transferul'}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
     </div>
   );

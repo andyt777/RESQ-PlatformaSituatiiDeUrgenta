@@ -10,8 +10,10 @@ import { AlocarePage } from './pages/AlocarePage';
 import { AuditPage } from './pages/AuditPage';
 import { CererePublicaPage } from './pages/CererePublicaPage';
 import { CoadaCereriPage } from './pages/CoadaCereriPage';
+import { CopilotPage } from './pages/CopilotPage';
 import { DashboardCoordonatorPage } from './pages/DashboardCoordonatorPage';
 import { DuplicatePage } from './pages/DuplicatePage';
+import { GhidGriveiPage } from './pages/GhidGriveiPage';
 import { HartaIncidentePage } from './pages/HartaIncidentePage';
 import { LoginPage } from './pages/LoginPage';
 import { ModeleMlPage } from './pages/ModeleMlPage';
@@ -38,6 +40,7 @@ export function App() {
             <Route path="/" element={<RedirectAcasa />} />
             <Route path="/cerere" element={<CererePublicaPage />} />
             <Route path="/urmarire" element={<UrmarireCererePage />} />
+            <Route path="/ghid-grivei" element={<GhidGriveiPage />} />
             <Route path="/urgenta-munte" element={<UrgentaMuntePage />} />
             <Route path="/confidentialitate" element={<ConfidentialitatePage />} />
             <Route path="/termeni" element={<TermeniPage />} />
@@ -80,6 +83,14 @@ export function App() {
               element={
                 <RutaProtejata roluri={['COORDONATOR']}>
                   <DuplicatePage />
+                </RutaProtejata>
+              }
+            />
+            <Route
+              path="/coordonator/copilot"
+              element={
+                <RutaProtejata roluri={['COORDONATOR', 'ADMIN']}>
+                  <CopilotPage />
                 </RutaProtejata>
               }
             />

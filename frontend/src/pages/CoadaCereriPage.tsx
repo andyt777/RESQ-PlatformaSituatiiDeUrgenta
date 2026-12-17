@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { actualizeazaVerificareCerere, getCoadaCereri, getJudete, schimbaNivelCerere } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { BadgeStatusCerere, BadgeSugestieAi, BadgeUrgenta, Paginare } from '../components/Badge';
+import { ButonFeedbackAi } from '../components/ButonFeedbackAi';
 import { Grivei } from '../components/Grivei';
 import { usePolling } from '../hooks/usePolling';
 import { useSseEvenimente } from '../hooks/useSseEvenimente';
@@ -357,6 +358,14 @@ export function CoadaCereriPage() {
                       )}
                     </div>
                     <p className="mt-1 text-sm text-slate-800">{c.descriere}</p>
+                    {c.traducereRo && (
+                      <div className="mt-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs text-sky-950">
+                        <span className="mr-1.5 rounded bg-sky-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-900">
+                          Traducere {c.limbaDetectata ?? 'AUTO'} → RO
+                        </span>
+                        {c.traducereRo}
+                      </div>
+                    )}
                     <p className="mt-1 text-xs text-slate-500">{c.adresa}</p>
                     {c.raportatPentruAltcineva && (
                       <p className="mt-1 rounded-lg bg-orange-50 px-2 py-1 text-[11px] text-orange-950">
@@ -437,6 +446,7 @@ export function CoadaCereriPage() {
                               ))}
                             </div>
                           )}
+                          <ButonFeedbackAi tipSugestie="URGENTA" entitateId={c.id} />
                         </>
                       )}
                     </div>

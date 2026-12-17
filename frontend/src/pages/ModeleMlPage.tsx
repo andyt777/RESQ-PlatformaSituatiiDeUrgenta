@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { getMlCorecturi, getMlMetrici, reantreneazaUrgentaApi } from '../api/endpoints';
+import { getMlCorecturi, getMlMetrici, getSumarFeedbackAi, reantreneazaUrgentaApi } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { BadgeUrgenta } from '../components/Badge';
 import { Grivei } from '../components/Grivei';
-import type { CorecturaUrgentaDto, MetriciMlResponse, ReantrenareRezultatDto } from '../types/api';
+import type { CorecturaUrgentaDto, MetriciMlResponse, ReantrenareRezultatDto, SumarFeedbackDto } from '../types/api';
 import { ETICHETE_NIVEL, formateazaData } from '../utils/format';
 
 export function ModeleMlPage() {
@@ -14,6 +14,7 @@ export function ModeleMlPage() {
 
   const [metrici, setMetrici] = useState<MetriciMlResponse | null>(null);
   const [corecturi, setCorecturi] = useState<CorecturaUrgentaDto[]>([]);
+  const [sumarFeedback, setSumarFeedback] = useState<SumarFeedbackDto[]>([]);
   const [incarca, setIncarca] = useState(true);
   const [reantreneazaInCurs, setReantreneazaInCurs] = useState(false);
   const [rezultatReantrenare, setRezultatReantrenare] = useState<ReantrenareRezultatDto | null>(null);
@@ -24,6 +25,7 @@ export function ModeleMlPage() {
     try {
       const m = await getMlMetrici();
       setMetrici(m);
+      void getSumarFeedbackAi().then(setSumarFeedback).catch(() => {});
       if (esteAdmin) {
         const c = await getMlCorecturi(true);
         setCorecturi(c);
@@ -429,6 +431,30 @@ export function ModeleMlPage() {
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Sumar feedback 👍/👎 colectat pe sugestiile AI/ML (Etapa 4) */}
+      {sumarFeedback.length > 0 && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-base font-bold text-slate-900">Feedback coordonatori pe sugestii AI / ML (👍 / 👎)</h2>
+          <p className="text-xs text-slate-500">
+            Folosit pentru monitorizarea calității sugestiilor și prioritizarea reantrenărilor.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {sumarFeedback.map((f) => (
+              <div key={f.tipSugestie} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                <div className="font-bold text-slate-800">{f.tipSugestie}</div>
+                <div className="mt-1 flex items-center gap-2 text-sm font-extrabold">
+                  <span className="text-emerald-700">👍 {f.pozitive}</span>
+                  <span className="text-red-700">👎 {f.negative}</span>
+                </div>
+                <div className="mt-1 text-[11px] text-slate-500">
+                  {f.total > 0 ? `Aprobare: ${f.rataAprobareProcent}%` : 'Fără voturi încă'}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

@@ -13,6 +13,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import ro.upb.resq.ai.DetectorPromptInjection;
 import ro.upb.resq.exception.ResursaInexistentaException;
 import ro.upb.resq.exception.TranzitieInvalidaException;
 import ro.upb.resq.ml.GrupDuplicatMlDto;
@@ -208,9 +209,58 @@ public class DuplicatService {
         return grupuri.findNerezolvate().stream()
                 .filter(g -> g.getCereri().stream()
                         .allMatch(c -> ScopingJudetService.permiteCod(permise, c.getJudet().getCod())))
-                .map(g -> new GrupDuplicatDto(g.getId(), g.getDataCreare(), g.getCereri().stream()
-                        .map(c -> CerereCoadaDto.din(c, prioritate.scor(c, acum), prioritate.minuteAsteptare(c, acum)))
-                        .toList()))
+                .map(g -> construiesteDtoCuIndicii(g, acum))
+                .toList();
+    }
+
+    private GrupDuplicatDto construiesteDtoCuIndicii(GrupDuplicat g, LocalDateTime acum) {
+        List<CerereAjutor> lista = g.getCereri();
+        List<CerereCoadaDto> dtos = lista.stream()
+                .map(c -> CerereCoadaDto.din(c, prioritate.scor(c, acum), prioritate.minuteAsteptare(c, acum)))
+                .toList();
+
+        double distMaxKm = 0.0;
+        long difMaxMin = 0L;
+        for (int i = 0; i < lista.size(); i++) {
+            for (int j = i + 1; j < lista.size(); j++) {
+                CerereAjutor a = lista.get(i);
+                CerereAjutor b = lista.get(j);
+                double km = GeoUtil.distantaKm(a.getLatitudine(), a.getLongitudine(),
+                        b.getLatitudine(), b.getLongitudine());
+                distMaxKm = Math.max(distMaxKm, km);
+                long min = Math.abs(Duration.between(a.getDataCreare(), b.getDataCreare()).toMinutes());
+                difMaxMin = Math.max(difMaxMin, min);
+            }
+        }
+        int distMetri = (int) Math.round(distMaxKm * 1000.0);
+        List<String> cuvinteComune = extrageCuvinteComune(lista);
+        String explicatie = "Apropiere " + distMetri + " m, diferență de timp " + difMaxMin + " min"
+                + (cuvinteComune.isEmpty() ? "." : ", cuvinte comune: " + String.join(", ", cuvinteComune) + ".");
+        return new GrupDuplicatDto(g.getId(), g.getDataCreare(), dtos, distMetri, difMaxMin, cuvinteComune, explicatie);
+    }
+
+    private static List<String> extrageCuvinteComune(List<CerereAjutor> lista) {
+        if (lista.size() < 2) {
+            return List.of();
+        }
+        Set<String> stop = Set.of("este", "sunt", "avem", "pentru", "care", "fara", "nevoie", "ajutor", "zona", "strada");
+        Map<String, Integer> frecventa = new LinkedHashMap<>();
+        for (CerereAjutor c : lista) {
+            String norm = DetectorPromptInjection.faraDiacritice(c.getDescriere() + " " + c.getAdresa());
+            Set<String> uniceCerere = new LinkedHashSet<>();
+            for (String p : norm.split("[^a-z0-9]+")) {
+                if (p.length() >= 4 && !stop.contains(p)) {
+                    uniceCerere.add(p);
+                }
+            }
+            for (String cuv : uniceCerere) {
+                frecventa.merge(cuv, 1, Integer::sum);
+            }
+        }
+        return frecventa.entrySet().stream()
+                .filter(e -> e.getValue() >= 2)
+                .map(Map.Entry::getKey)
+                .limit(6)
                 .toList();
     }
 

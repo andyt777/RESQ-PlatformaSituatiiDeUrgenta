@@ -108,7 +108,19 @@ class SecuritateAccesTest {
                 Arguments.of(HttpMethod.GET, "/api/predare-tura", null, Set.of(Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.GET, "/api/cautare?q=GL", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
                 Arguments.of(HttpMethod.GET, "/api/cereri/1/notite", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
-                Arguments.of(HttpMethod.GET, "/api/evenimente/stream", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)));
+                Arguments.of(HttpMethod.GET, "/api/evenimente/stream", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/ai/status", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.POST, "/api/ai/copilot", "{\"intrebare\":\"Care e procedura?\"}", Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/ai/rezumat-tura", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/rag/documente", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/rag/evaluare", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.POST, "/api/rag/documente",
+                        "{\"codDocument\":\"TEST-DOC\",\"titlu\":\"Test\",\"sursa\":\"ISU\",\"categorie\":\"PROCEDURA_ISU\",\"continut\":\"Continut test\"}",
+                        Set.of(Rol.ADMIN)),
+                Arguments.of(HttpMethod.GET, "/api/rapoarte-post-incident", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/ml/feedback/sumar", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/ml/prognoza-zone", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)),
+                Arguments.of(HttpMethod.GET, "/api/ml/sugestii-transfer-stoc", null, Set.of(Rol.ADMIN, Rol.COORDONATOR)));
     }
 
     private MockHttpServletRequestBuilder cerere(HttpMethod metoda, String cale, String corp) {
@@ -165,6 +177,11 @@ class SecuritateAccesTest {
         mvc.perform(get("/api/resurse")).andExpect(status().isOk());
         mvc.perform(get("/api/captcha")).andExpect(status().isOk()).andExpect(jsonPath("$.intrebare").exists());
         mvc.perform(get("/api/cereri/RQ-22222")).andExpect(status().isNotFound()); // 404, nu 401
+        mvc.perform(get("/api/grivei/sfaturi").param("tip", "CUTREMUR")).andExpect(status().isOk());
+        mvc.perform(get("/api/grivei/rucsac")).andExpect(status().isOk());
+        mvc.perform(post("/api/ai/extrage-cerere").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"suntem 4, bunicul e ranit, nu mai avem apa\"}"))
+                .andExpect(status().isOk());
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk());
     }
 

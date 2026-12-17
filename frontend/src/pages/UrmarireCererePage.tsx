@@ -5,6 +5,7 @@ import { urmaresteCerere } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { BadgeStatusCerere, BadgeUrgenta } from '../components/Badge';
 import { Grivei, GriveiIlustratie, type IpostazaGrivei } from '../components/Grivei';
+import { GriveiSfaturiPanel } from '../components/GriveiSfaturiPanel';
 import type { StatusCerereDto } from '../types/api';
 import { formateazaData, formateazaMinute } from '../utils/format';
 
@@ -235,6 +236,15 @@ export function UrmarireCererePage() {
           </dl>
         </div>
       )}
+
+      {/* Cartonașe calme ale lui Grivei cât așteaptă cetățeanul (disponibile și offline) */}
+      <div className="mt-6">
+        <GriveiSfaturiPanel
+          tipIncident="CUTREMUR"
+          titlu="Cât aștepți: sfaturi scurte și calme de la Grivei"
+          arataIntrebare
+        />
+      </div>
     </div>
   );
 }

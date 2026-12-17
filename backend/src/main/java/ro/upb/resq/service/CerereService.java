@@ -11,6 +11,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import ro.upb.resq.ai.AiGatewayService;
+import ro.upb.resq.ai.AsistentLlm;
 import ro.upb.resq.exception.CaptchaInvalidException;
 import ro.upb.resq.exception.ResursaInexistentaException;
 import ro.upb.resq.exception.TranzitieInvalidaException;
@@ -87,6 +89,7 @@ public class CerereService {
     private final ScopingJudetService scoping;
     private final EvenimenteSseService sse;
     private final ExecutorService executorVirtual;
+    private final AiGatewayService aiGateway;
 
     @Autowired
     public CerereService(CerereAjutorRepository cereri, JudetRepository judete, ResursaRepository resurse,
@@ -97,7 +100,8 @@ public class CerereService {
                          PlatformTransactionManager transactionManager, Clock clock,
                          IdempotentaCerereService idempotenta, IncidentService incidentService,
                          ScopingJudetService scoping, EvenimenteSseService sse,
-                         ExecutorService executorVirtual) {
+                         ExecutorService executorVirtual,
+                         @Autowired(required = false) AiGatewayService aiGateway) {
         this.cereri = cereri;
         this.judete = judete;
         this.resurse = resurse;
@@ -118,6 +122,7 @@ public class CerereService {
         this.scoping = scoping;
         this.sse = sse;
         this.executorVirtual = executorVirtual;
+        this.aiGateway = aiGateway;
     }
 
     CerereService(CerereAjutorRepository cereri, JudetRepository judete, ResursaRepository resurse,
@@ -128,7 +133,7 @@ public class CerereService {
                   PlatformTransactionManager transactionManager, Clock clock) {
         this(cereri, judete, resurse, corecturi, voluntari, generator, encoder, captcha,
                 prioritate, audit, utilizatorCurent, mlClient, evenimente, transactionManager, clock,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     /**
@@ -166,6 +171,15 @@ public class CerereService {
                 .toList();
 
         SugestiiMl sugestii = sugestiiMl(formular, judet);
+        AsistentLlm.RezultatTraducere traducere = null;
+        if (aiGateway != null) {
+            try {
+                traducere = aiGateway.traduceCerereInRomana(formular.getDescriere());
+            } catch (RuntimeException ignorat) {
+                // Traducerea e opțională; nu blochează niciodată trimiterea cererii cetățeanului.
+            }
+        }
+        AsistentLlm.RezultatTraducere tradFinala = traducere;
         String codConfirmare = generator.codConfirmare();
         String codConfirmareCriptat = encoder.encode(codConfirmare);
         LocalDateTime acum = LocalDateTime.now(clock);
@@ -177,6 +191,13 @@ public class CerereService {
                         formular.getLatitudine(), formular.getLongitudine(), formular.getNrPersoane(),
                         formular.isAreVulnerabili(), formular.isAreRaniti(), formular.getNivelUrgenta(), judet);
                 aplicaDateEtapa1(cerere, formular, acum);
+                cerere.setExtragereAiFolosita(formular.isExtragereAiFolosita());
+                if (tradFinala != null) {
+                    cerere.setLimbaDetectata(tradFinala.limbaDetectata());
+                    if (tradFinala.tradus() && tradFinala.traducereRo() != null && !tradFinala.traducereRo().isBlank()) {
+                        cerere.setTraducereRo(tradFinala.traducereRo());
+                    }
+                }
                 if (incidentService != null) {
                     Incident incidentActiv = incidentService.gasesteIncidentActivPentruPunct(
                             judet.getCod(), formular.getLatitudine(), formular.getLongitudine());

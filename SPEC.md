@@ -41,7 +41,7 @@ Containere: `db` (PostgreSQL 16), `backend` (port 8080), `ml` (port 8000), `fron
 | Zonă | Tehnologie |
 |---|---|
 | Backend | Java 21 (Virtual Threads activate), Spring Boot 3, Spring Web + SSE (`SseEmitter`), Spring AOP, Spring Data JPA + Hibernate, Spring Security + JWT, ShedLock (`shedlock-spring` + `JdbcTemplateLockProvider`), Jakarta Bean Validation, Maven, springdoc-openapi (Swagger) |
-| Bază de date | PostgreSQL 16 + PostGIS (`postgis/postgis:16-3.4-alpine`, coloane `geometry` și indecși `GIST` în `V10__postgis_geometrie.sql`), H2 (teste rapide cu fallback geometric Java), Flyway (migrări) |
+| Bază de date | PostgreSQL 16 + PostGIS + `pgvector` (`db/Dockerfile`, `V10__postgis_geometrie.sql`, `V13__pgvector_rag.sql`), H2 (teste rapide cu fallback geometric și vectorial portabil în Java), Flyway (migrări) |
 | Frontend | React + TypeScript, Vite, React Router, Axios, Tailwind CSS, font local Atkinson Hyperlegible, `i18next` + `react-i18next` (RO/EN/UA/HU), `qrcode` (bilet PNG), Leaflet + OpenStreetMap + `leaflet.markercluster` + `leaflet.heat`, Recharts, vite-plugin-pwa, idb (IndexedDB) |
 | ML | Python, FastAPI, scikit-learn, pandas, numpy, joblib |
 | Simulator | Python, requests |
@@ -86,7 +86,10 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 - `Rol`: ADMIN, COORDONATOR, VOLUNTAR.
 - `Abilitate`: SOFER, PRIM_AJUTOR, LOGISTICA, MEDIC, BARCA.
 - `TipAlerta`: STOC_SUB_PRAG, PROGNOZA_EPUIZARE, MISIUNE_BLOCATA, LOT_EXPIRA_CURAND.
-- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, COD_CONFIRMARE_GRESIT, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR, REANTRENARE_ML, DECONECTARE, CREARE_INCIDENT, INCHIDERE_INCIDENT, GESTIONARE_ZONA_HARTA, VERIFICARE_CERERE.
+- `TipActiune` (pentru audit): CONFIRMARE_ALOCARE, MODIFICARE_ALOCARE, MISCARE_STOC, SCHIMBARE_NIVEL, UNIRE_DUPLICATE, PORNIRE_MISIUNE, FINALIZARE_MISIUNE, COD_CONFIRMARE_GRESIT, DEBLOCARE_MISIUNE, CREARE_ADAPOST, EDITARE_ADAPOST, ADMINISTRARE_UTILIZATOR, REANTRENARE_ML, DECONECTARE, CREARE_INCIDENT, INCHIDERE_INCIDENT, GESTIONARE_ZONA_HARTA, VERIFICARE_CERERE, INCARCARE_DOCUMENT_RAG, RAPORT_POST_INCIDENT, TRANSFER_STOC_SUGESTIE.
+- `CategorieDocument`: PROCEDURA_ISU, PLAN_LOCAL, PROCEDURA_ONG, NORMATIV.
+- `CategorieInstructiune`: ACTIUNE_IMEDIATA, CONTEXT, SIGURANTA_VOLUNTAR, RUCSAC.
+- `TipSugestieFeedback`: URGENTA, ALOCARE, DUPLICAT, COPILOT, STOC_TRANSFER.
 - `TipActiuneOffline`: PORNIRE, FINALIZARE (acțiunile din coada offline a voluntarului, 7.3).
 - `TipIncident`: INUNDATIE, CUTREMUR, INCENDIU, EPIDEMIE, ACCIDENT_CHIMIC, REFUGIATI (configurări JSON validate la pornire prin Factory `ConfigurareIncidentFactory`).
 - `StareIncident`: ACTIV, INCHIS.
@@ -116,6 +119,13 @@ Controllerele nu expun niciodată entități direct, doar DTO-uri.
 | `LotStoc` | id, codLot, cantitate, dataExpirare, creatLa | N–1 `Stoc` (consum FEFO — *First Expired, First Out*, ordonat cu `PriorityQueue`) |
 | `NotitaMisiune` | id, mesaj, creataLa | N–1 `CerereAjutor`, N–1 opțional `Misiune`, N–1 `Utilizator` (`autor`) |
 | `shedlock` | name (PK), lock_until, locked_at, locked_by | tabelă tehnică ShedLock pentru execuție unică a joburilor `@Scheduled` (migrarea `V11`) |
+| `DocumentOficial` | id, codDocument (unic), titlu, sursa, categorie, versiune, activ, incarcatLa | N–1 `Utilizator` (`incarcatDe`, doar `ADMIN`); 1–N `FragmentDocument` |
+| `FragmentDocument` | id, sectiune, ordine, continut, vectorJson, tokeniCuvinte (+ `embedding vector(128)` pgvector în `V13`) | N–1 `DocumentOficial` |
+| `InstructiuneCetatean` | id, cod (unic), tipIncident, categorie, titluRo, continutRo, sursaOficiala, regulaContext, ordine, activ | 1–N `TraducereVerificata` (afișare cuvânt cu cuvânt prin Grivei, fără LLM) |
+| `TraducereVerificata` | id, limba (`EN`/`UA`/`HU`), titlu, continut, verificataDe, verificataLa | N–1 `InstructiuneCetatean`; unic pe (`instructiune`, `limba`) |
+| `RaportPostIncident` | id, ceAMers, ceNuAMers, ceSchimbam, textAnonimizat, vectorJson, creatLa, expiraLa (90 zile) | 1–1 `Incident`, N–1 `Judet`, N–1 `Utilizator` |
+| `FeedbackSugestie` | id, tipSugestie, entitateId, util (👍/👎), comentariu, creatLa | N–1 `Utilizator` |
+| `JurnalLlm` | id, operatie, furnizor, model, tokeniIntrare, tokeniIesire, durataMs, succes, eroareScurta, creatLa | jurnal tehnic fără date personale pentru bugetul zilnic de cost |
 | `Alerta` | id, tip, mesaj, data, citita, zileRamase (doar la prognoză) | N–1 opțional `Stoc`, N–1 opțional `Misiune` (cel puțin una dintre ele) |
 | `GrupDuplicat` | id, dataCreare, cerereReprezentativa | 1–N `CerereAjutor` |
 | `JurnalAudit` | id, actiune (`TipActiune`), entitate, entitateId, detalii (JSON text), data | N–1 `Utilizator` |
@@ -266,6 +276,13 @@ Toate sub `/api`. JSON peste tot, cu excepția exportului CSV.
 | GET | `/ml/metrici` | performanța modelelor (preluată de la serviciul ML) | ADMIN, COORDONATOR |
 | GET | `/ml/corecturi?nefolosite=true` | corecturile de urgență, pentru reantrenare (cel mult cele mai recente 500) | ADMIN |
 | POST | `/ml/reantrenare/urgenta` | pornește reantrenarea modelului de urgență | ADMIN |
+| POST | `/ai/extrage-cerere` | completare automată structurată din text/voce (anonimizat, protecție prompt injection, fără salvare) | public |
+| GET, POST | `/grivei/sfaturi`, `/grivei/rucsac`, `/grivei/context`, `/grivei/intreaba` | cartonașe oficiale verificate cuvânt cu cuvânt (RO/EN/UA/HU), reguli de context fără AI și „Întreabă-l pe Grivei” (fallback 112) | public |
+| GET | `/grivei/voluntar/misiune/{id}` | sfaturi oficiale de siguranță pe teren înainte de pornirea misiunii | VOLUNTAR, COORDONATOR, ADMIN |
+| GET, POST | `/ai/status`, `/ai/copilot`, `/ai/rezumat-tura`, `/ai/rezumat-incident/{id}`, `/ai/explica-cerere/{id}` | Copilot agentic read-only cu citări (`AsistentLlm`: Claude + rezervă locală) și rezumate în limbaj natural | COORDONATOR, ADMIN |
+| GET, POST, DELETE | `/rag/documente`, `/rag/cauta`, `/rag/evaluare`, `/rag/documente/{id}` | proceduri oficiale RAG hibrid + benchmark automat de calitate (încărcare/dezactivare doar `ADMIN`) | COORDONATOR (citire), ADMIN (scriere) |
+| GET, POST | `/rapoarte-post-incident`, `/rapoarte-post-incident/{incidentId}`, `/rapoarte-post-incident/lectii` | lecții post-incident anonimizate, izolate pe județ, retenție 90 zile | COORDONATOR, ADMIN |
+| GET, POST | `/ml/feedback`, `/ml/feedback/sumar`, `/ml/prognoza-zone`, `/ml/sugestii-transfer-stoc`, `/ml/transfer-stoc` | feedback 👍/👎, prognoză cereri pe zone și transfer stocuri între adăposturi (doar cu confirmare umană) | COORDONATOR, ADMIN |
 
 La `POST /cereri`, backendul apelează serviciul ML pentru urgență și timp estimat **în paralel** cu `CompletableFuture` pe Virtual Threads (`executorVirtual`) și salvează rezultatele în câmpurile `*Ml`. Dacă ML nu răspunde, cererea se salvează oricum. Apelurile ML se fac înainte de tranzacția de salvare, ca să nu țină o conexiune la bază. Detectarea duplicatelor rulează după commit (`@TransactionalEventListener(AFTER_COMMIT)`, în tranzacții proprii), așa că o eroare acolo nu poate anula cererea cetățeanului.
 

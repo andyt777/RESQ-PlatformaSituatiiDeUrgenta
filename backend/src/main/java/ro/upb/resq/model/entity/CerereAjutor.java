@@ -116,6 +116,16 @@ public class CerereAjutor implements Raportabil {
     @Column(name = "beneficiar_nume", length = 100)
     private String beneficiarNume;
 
+    // Etapa 4: limbă detectată, traducere automată în română și marcaj completare asistată AI.
+    @Column(name = "limba_detectata", length = 8)
+    private String limbaDetectata;
+
+    @Column(name = "traducere_ro", length = 2000)
+    private String traducereRo;
+
+    @Column(name = "extragere_ai_folosita", nullable = false)
+    private boolean extragereAiFolosita;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "judet_id", nullable = false)
     private Judet judet;
@@ -408,6 +418,30 @@ public class CerereAjutor implements Raportabil {
 
     public void setStareVerificare(StareVerificare stareVerificare) {
         this.stareVerificare = stareVerificare;
+    }
+
+    public String getLimbaDetectata() {
+        return limbaDetectata;
+    }
+
+    public void setLimbaDetectata(String limbaDetectata) {
+        this.limbaDetectata = limbaDetectata;
+    }
+
+    public String getTraducereRo() {
+        return traducereRo;
+    }
+
+    public void setTraducereRo(String traducereRo) {
+        this.traducereRo = traducereRo;
+    }
+
+    public boolean isExtragereAiFolosita() {
+        return extragereAiFolosita;
+    }
+
+    public void setExtragereAiFolosita(boolean extragereAiFolosita) {
+        this.extragereAiFolosita = extragereAiFolosita;
     }
 
     /** Listă needitabilă din exterior; modificările trec prin adaugaResursaCeruta. */

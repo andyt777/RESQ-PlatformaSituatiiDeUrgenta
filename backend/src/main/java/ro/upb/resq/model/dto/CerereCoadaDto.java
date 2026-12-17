@@ -46,6 +46,9 @@ public class CerereCoadaDto implements Serializable {
     private String incidentNume;
     private StareVerificare stareVerificare;
     private DescompunereScorDto descompunereScor;
+    private String limbaDetectata;
+    private String traducereRo;
+    private boolean extragereAiFolosita;
 
     public CerereCoadaDto() {
     }
@@ -86,6 +89,9 @@ public class CerereCoadaDto implements Serializable {
         dto.incidentNume = cerere.getIncident() == null ? null : cerere.getIncident().getNume();
         dto.stareVerificare = cerere.getStareVerificare();
         dto.descompunereScor = descompunereScor;
+        dto.limbaDetectata = cerere.getLimbaDetectata();
+        dto.traducereRo = cerere.getTraducereRo();
+        dto.extragereAiFolosita = cerere.isExtragereAiFolosita();
         return dto;
     }
 
@@ -319,5 +325,29 @@ public class CerereCoadaDto implements Serializable {
 
     public void setDescompunereScor(DescompunereScorDto descompunereScor) {
         this.descompunereScor = descompunereScor;
+    }
+
+    public String getLimbaDetectata() {
+        return limbaDetectata;
+    }
+
+    public void setLimbaDetectata(String limbaDetectata) {
+        this.limbaDetectata = limbaDetectata;
+    }
+
+    public String getTraducereRo() {
+        return traducereRo;
+    }
+
+    public void setTraducereRo(String traducereRo) {
+        this.traducereRo = traducereRo;
+    }
+
+    public boolean isExtragereAiFolosita() {
+        return extragereAiFolosita;
+    }
+
+    public void setExtragereAiFolosita(boolean extragereAiFolosita) {
+        this.extragereAiFolosita = extragereAiFolosita;
     }
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getGrupuriDuplicate, rezolvaGrupDuplicat } from '../api/endpoints';
 import { extrageMesajEroare } from '../api/client';
 import { BadgeUrgenta, EtichetaSugestieAi } from '../components/Badge';
+import { ButonFeedbackAi } from '../components/ButonFeedbackAi';
 import { Grivei } from '../components/Grivei';
 import type { GrupDuplicatDto } from '../types/api';
 import { formateazaData } from '../utils/format';
@@ -112,8 +113,24 @@ export function DuplicatePage() {
                     <EtichetaSugestieAi titlu="Grup propus automat de modelul ML de detectare a duplicatelor; nimic nu se unește fără decizia ta." />
                   </h2>
                   <p className="text-xs text-slate-500">Propus automat la {formateazaData(g.dataCreare)}</p>
+                  {g.explicatie && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="font-semibold text-amber-900">Ce i-a dat de bănuit:</span>
+                      <span className="text-slate-700">{g.explicatie}</span>
+                      {g.cuvinteComune &&
+                        g.cuvinteComune.map((cuv) => (
+                          <span
+                            key={cuv}
+                            className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-900"
+                          >
+                            {cuv}
+                          </span>
+                        ))}
+                    </div>
+                  )}
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <ButonFeedbackAi tipSugestie="DUPLICAT" entitateId={g.id} />
                   <button
                     type="button"
                     disabled={proceseazaId === g.id}

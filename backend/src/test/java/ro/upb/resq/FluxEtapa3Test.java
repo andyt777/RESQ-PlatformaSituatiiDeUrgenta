@@ -286,14 +286,17 @@ class FluxEtapa3Test {
 
         Set<TipActiune> inregistrate = jurnal.findAll().stream().map(JurnalAudit::getActiune).collect(Collectors.toSet());
 
-        // DECONECTARE și acțiunile Etapei 2 (incidente, zone, verificare) au propriile teste dedicate.
+        // DECONECTARE și acțiunile Etapelor 2 și 4 au propriile teste dedicate.
         assertThat(inregistrate).containsExactlyInAnyOrderElementsOf(
                 EnumSet.complementOf(EnumSet.of(
                         TipActiune.DECONECTARE,
                         TipActiune.CREARE_INCIDENT,
                         TipActiune.INCHIDERE_INCIDENT,
                         TipActiune.GESTIONARE_ZONA_HARTA,
-                        TipActiune.VERIFICARE_CERERE)));
+                        TipActiune.VERIFICARE_CERERE,
+                        TipActiune.INCARCARE_DOCUMENT_RAG,
+                        TipActiune.RAPORT_POST_INCIDENT,
+                        TipActiune.TRANSFER_STOC_SUGESTIE)));
 
         // Filtrarea din endpoint-ul de audit.
         mvc.perform(cu(get("/api/admin/audit").param("actiune", "MISCARE_STOC").param("dimensiune", "5"), admin))

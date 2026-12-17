@@ -5,17 +5,23 @@ import type {
   AdapostRequest,
   AlertaDto,
   CaptchaDto,
+  CartonasSfatDto,
+  CategorieDocument,
   CautareRapidaDto,
   CerereCoadaDto,
   CerereCreataDto,
   CerereRequest,
   ConfigurareIncidentDto,
+  CopilotRaspunsDto,
   CorecturaUrgentaDto,
+  DocumentOficialDto,
+  FragmentProceduraDto,
   GrupDuplicatDto,
   IncidentDto,
   IncidentRequest,
   JudetDto,
   JurnalAuditDto,
+  LectieIncidentDto,
   LoginDto,
   MetriciMlResponse,
   MiscareStocDto,
@@ -25,18 +31,29 @@ import type {
   NotitaDto,
   PaginaDto,
   PredareTuraDto,
+  PrognozaZonaDto,
   PropunereAlocareDto,
   RaportDto,
+  RaportPostIncidentDto,
+  RaspunsIntrebareGriveiDto,
   ReantrenareRezultatDto,
   ResursaDto,
   RezultatActiuneOfflineDto,
+  RezultatEvaluareRagDto,
+  RezultatExtragereCerereDto,
+  RezumatNaturalDto,
   StareIncident,
   StareVerificare,
+  StatusAiDto,
   StatusCerere,
   StatusCerereDto,
   StocDto,
+  SugestieTransferStocDto,
+  SumarFeedbackDto,
   TipActiune,
+  TipIncident,
   TipMiscare,
+  TipSugestieFeedback,
   UtilizatorDto,
   UtilizatorRequest,
   ZonaHartaDto,
@@ -323,6 +340,98 @@ export const getMlCorecturi = (nefolosite = true) =>
 
 export const reantreneazaUrgentaApi = () =>
   api.post<ReantrenareRezultatDto>('/ml/reantrenare/urgenta').then((r) => r.data);
+
+// ---- Etapa 4: AI prin Grivei, RAG, Sfaturi oficiale, ML extins ----
+
+export const extrageCerereDinText = (text: string) =>
+  api.post<RezultatExtragereCerereDto>('/ai/extrage-cerere', { text }).then((r) => r.data);
+
+export const getStatusAi = () =>
+  api.get<StatusAiDto>('/ai/status').then((r) => r.data);
+
+export const intreabaCopilot = (intrebare: string) =>
+  api.post<CopilotRaspunsDto>('/ai/copilot', { intrebare }).then((r) => r.data);
+
+export const getRezumatTuraAi = (ore = 8) =>
+  api.get<RezumatNaturalDto>('/ai/rezumat-tura', { params: { ore } }).then((r) => r.data);
+
+export const getRezumatIncidentAi = (incidentId: number) =>
+  api.get<RezumatNaturalDto>(`/ai/rezumat-incident/${incidentId}`).then((r) => r.data);
+
+export const getExplicatieCerereAi = (cerereId: number) =>
+  api.get<RezumatNaturalDto>(`/ai/explica-cerere/${cerereId}`).then((r) => r.data);
+
+export const getDocumenteRag = () =>
+  api.get<DocumentOficialDto[]>('/rag/documente').then((r) => r.data);
+
+export const cautaProceduriRag = (q: string) =>
+  api.get<FragmentProceduraDto[]>('/rag/cauta', { params: { q } }).then((r) => r.data);
+
+export const evalueazaRag = () =>
+  api.get<RezultatEvaluareRagDto>('/rag/evaluare').then((r) => r.data);
+
+export const incarcaDocumentRag = (req: {
+  codDocument: string;
+  titlu: string;
+  sursa: string;
+  categorie: CategorieDocument;
+  versiune?: string;
+  continut: string;
+}) => api.post<DocumentOficialDto>('/rag/documente', req).then((r) => r.data);
+
+export const dezactiveazaDocumentRag = (id: number) =>
+  api.delete<void>(`/rag/documente/${id}`).then(() => undefined);
+
+export const getRapoartePostIncident = () =>
+  api.get<RaportPostIncidentDto[]>('/rapoarte-post-incident').then((r) => r.data);
+
+export const salveazaRaportPostIncident = (
+  incidentId: number,
+  req: { ceAMers: string; ceNuAMers: string; ceSchimbam: string },
+) => api.post<RaportPostIncidentDto>(`/rapoarte-post-incident/${incidentId}`, req).then((r) => r.data);
+
+export const getLectiiPentruTip = (tip: TipIncident) =>
+  api.get<LectieIncidentDto[]>('/rapoarte-post-incident/lectii', { params: { tip } }).then((r) => r.data);
+
+export const getSfaturiGrivei = (tip?: string, limba = 'RO') =>
+  api.get<CartonasSfatDto[]>('/grivei/sfaturi', { params: { tip: tip || undefined, limba } }).then((r) => r.data);
+
+export const getSfaturiContextGrivei = (req: {
+  descriere?: string;
+  latitudine?: number;
+  longitudine?: number;
+  esteNoapte?: boolean;
+  limba?: string;
+}) => api.post<CartonasSfatDto[]>('/grivei/context', req).then((r) => r.data);
+
+export const intreabaPeGrivei = (intrebare: string, limba = 'RO') =>
+  api.post<RaspunsIntrebareGriveiDto>('/grivei/intreaba', { intrebare, limba }).then((r) => r.data);
+
+export const getRucsacGrivei = (limba = 'RO') =>
+  api.get<CartonasSfatDto[]>('/grivei/rucsac', { params: { limba } }).then((r) => r.data);
+
+export const getSfaturiVoluntarMisiune = (misiuneId: number, limba = 'RO') =>
+  api.get<CartonasSfatDto[]>(`/grivei/voluntar/misiune/${misiuneId}`, { params: { limba } }).then((r) => r.data);
+
+export const trimiteFeedbackAi = (
+  tipSugestie: TipSugestieFeedback,
+  util: boolean,
+  entitateId?: number,
+  comentariu?: string,
+) =>
+  api.post('/ml/feedback', { tipSugestie, entitateId: entitateId ?? null, util, comentariu }).then((r) => r.data);
+
+export const getSumarFeedbackAi = () =>
+  api.get<SumarFeedbackDto[]>('/ml/feedback/sumar').then((r) => r.data);
+
+export const getPrognozaZone = (judet?: string) =>
+  api.get<PrognozaZonaDto[]>('/ml/prognoza-zone', { params: judet ? { judet } : {} }).then((r) => r.data);
+
+export const getSugestiiTransferStoc = (judet?: string) =>
+  api.get<SugestieTransferStocDto[]>('/ml/sugestii-transfer-stoc', { params: judet ? { judet } : {} }).then((r) => r.data);
+
+export const executaTransferStoc = (stocSursaId: number, stocDestinatieId: number, cantitate: number) =>
+  api.post<void>('/ml/transfer-stoc', { stocSursaId, stocDestinatieId, cantitate }).then(() => undefined);
 
 // ---- Rapoarte ----
 

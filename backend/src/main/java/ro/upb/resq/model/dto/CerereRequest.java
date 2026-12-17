@@ -87,6 +87,7 @@ public class CerereRequest implements Serializable {
 
     @Size(max = 100, message = "numele beneficiarului are cel mult 100 de caractere")
     private String beneficiarNume;
+    private boolean extragereAiFolosita;
 
     public CerereRequest() {
     }
@@ -233,5 +234,13 @@ public class CerereRequest implements Serializable {
 
     public void setBeneficiarNume(String beneficiarNume) {
         this.beneficiarNume = curata(beneficiarNume);
+    }
+
+    public boolean isExtragereAiFolosita() {
+        return extragereAiFolosita;
+    }
+
+    public void setExtragereAiFolosita(boolean extragereAiFolosita) {
+        this.extragereAiFolosita = extragereAiFolosita;
     }
 }

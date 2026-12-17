@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getMisiunileMele, getProfilVoluntar, schimbaDisponibilitate } from '../api/endpoints';
+import {
+  getMisiunileMele,
+  getProfilVoluntar,
+  getSfaturiVoluntarMisiune,
+  schimbaDisponibilitate,
+} from '../api/endpoints';
 import { esteEroareDeRetea, extrageMesajEroare } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { BadgeStatusMisiune, BadgeUrgenta } from '../components/Badge';
@@ -13,7 +18,7 @@ import {
 } from '../offline/db';
 import type { RaportSincronizare } from '../offline/sincronizare';
 import { useOfflineSync } from '../offline/useOfflineSync';
-import type { MisiuneDto, TipActiuneOffline, UtilizatorDto } from '../types/api';
+import type { CartonasSfatDto, MisiuneDto, TipActiuneOffline, UtilizatorDto } from '../types/api';
 import { formateazaData } from '../utils/format';
 
 interface MisiuneAfisata extends MisiuneDto {
@@ -32,6 +37,7 @@ export function VoluntarPage() {
   const [ultimaActualizareCache, setUltimaActualizareCache] = useState<string | null>(null);
 
   const [coduri, setCoduri] = useState<Record<number, string>>({});
+  const [sfaturiMisiune, setSfaturiMisiune] = useState<Record<number, CartonasSfatDto[]>>({});
   const [incarca, setIncarca] = useState(true);
   const [actiuneInCurs, setActiuneInCurs] = useState<number | null>(null);
   const [schimbaDispInCurs, setSchimbaDispInCurs] = useState(false);
@@ -471,7 +477,38 @@ export function VoluntarPage() {
                     Misiunea apare ca finalizată doar după confirmarea serverului.
                   </div>
                 ) : m.status === 'ACTIVA' ? (
-                  <div className="mt-4">
+                  <div className="mt-4 space-y-3">
+                    {sync.online && !sesiuneExpirata && (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-amber-950">Siguranță pe teren (înainte de pornire)</span>
+                          {!sfaturiMisiune[m.id] && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void getSfaturiVoluntarMisiune(m.id)
+                                  .then((lista) => setSfaturiMisiune((prev) => ({ ...prev, [m.id]: lista })))
+                                  .catch(() => {})
+                              }
+                              className="font-semibold text-amber-900 underline hover:text-amber-700"
+                            >
+                              Vezi sfaturile oficiale
+                            </button>
+                          )}
+                        </div>
+                        {sfaturiMisiune[m.id] && (
+                          <ul className="mt-2 space-y-1.5">
+                            {sfaturiMisiune[m.id].map((sf) => (
+                              <li key={sf.cod} className="rounded-lg bg-white p-2 text-slate-700 ring-1 ring-amber-200">
+                                <div className="font-bold text-slate-900">{sf.titlu}</div>
+                                <p className="mt-0.5">{sf.continut}</p>
+                                <div className="mt-1 text-[10px] text-slate-400">{sf.sursaOficiala}</div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
                     <button
                       type="button"
                       disabled={actiuneInCurs === m.id}

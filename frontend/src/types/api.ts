@@ -108,6 +108,7 @@ export interface CerereRequest {
   raportorNume?: string;
   raportorContact?: string;
   beneficiarNume?: string;
+  extragereAiFolosita?: boolean;
 }
 
 export interface CerereCreataDto {
@@ -231,6 +232,9 @@ export interface CerereCoadaDto {
   incidentNume?: string | null;
   stareVerificare?: StareVerificare;
   descompunereScor?: DescompunereScorDto | null;
+  limbaDetectata?: string | null;
+  traducereRo?: string | null;
+  extragereAiFolosita?: boolean;
 }
 
 export interface PropunereAlocareDto {
@@ -255,6 +259,10 @@ export interface GrupDuplicatDto {
   id: number;
   dataCreare: string;
   cereri: CerereCoadaDto[];
+  distantaMaximaMetri?: number | null;
+  diferentaMinute?: number | null;
+  cuvinteComune?: string[];
+  explicatie?: string | null;
 }
 
 export interface AdapostDto {
@@ -594,4 +602,167 @@ export interface RaportDto {
   /** Total distribuit pe tip de resursă (câmp aditiv al backendului nou). */
   resurseDistribuitePeTip?: Record<string, number>;
   totalElementeRaportate: number;
+}
+
+// ---- Etapa 4: AI-ul prin Grivei, RAG, Sfaturi oficiale, ML extins ----
+
+export type CategorieDocument = 'PROCEDURA_ISU' | 'PLAN_LOCAL' | 'PROCEDURA_ONG' | 'NORMATIV';
+export type TipSugestieFeedback = 'URGENTA' | 'ALOCARE' | 'DUPLICAT' | 'COPILOT' | 'STOC_TRANSFER';
+
+export interface RezultatExtragereCerereDto {
+  nrPersoane: number | null;
+  areRaniti: boolean;
+  areVulnerabili: boolean;
+  nivelSugerat: NivelUrgenta | null;
+  resurse: { numeResursa: string; cantitate: number }[];
+  limbaDetectata: string;
+  promptInjectionDetectat: boolean;
+  furnizor: string;
+  notaGrivei: string;
+}
+
+export interface StatusAiDto {
+  llmExternActiv: boolean;
+  furnizor: string;
+  model: string;
+  apeluriAzi: number;
+  bugetZilnic: number;
+}
+
+export interface CitareCopilotDto {
+  tip: string;
+  cod: string;
+  titlu: string;
+  sectiune: string;
+  sursa: string;
+  scor: number;
+}
+
+export interface CopilotRaspunsDto {
+  raspuns: string;
+  areSurse: boolean;
+  promptInjectionDetectat: boolean;
+  furnizor: string;
+  citari: CitareCopilotDto[];
+  linkuri: { eticheta: string; ruta: string }[];
+  instrumenteFolosite: string[];
+}
+
+export interface RezumatNaturalDto {
+  tip: string;
+  text: string;
+  furnizor: string;
+  generatLa: string;
+}
+
+export interface DocumentOficialDto {
+  id: number;
+  codDocument: string;
+  titlu: string;
+  sursa: string;
+  categorie: CategorieDocument | string;
+  versiune: string;
+  activ: boolean;
+  numarFragmente: number;
+  incarcatDe: string;
+  incarcatLa: string;
+}
+
+export interface FragmentProceduraDto {
+  codDocument: string;
+  titluDocument: string;
+  sursa: string;
+  sectiune: string;
+  continut: string;
+  scor: number;
+}
+
+export interface RezultatEvaluareRagDto {
+  totalIntrebari: number;
+  corecte: number;
+  acurateteProcent: number;
+  detalii: { intrebare: string; codAsteptat: string | null; codGasit: string | null; corect: boolean }[];
+}
+
+export interface RaportPostIncidentDto {
+  id: number;
+  incidentId: number;
+  incidentNume: string;
+  tipIncident: string;
+  judetCod: string;
+  ceAMers: string;
+  ceNuAMers: string;
+  ceSchimbam: string;
+  autorNume: string;
+  creatLa: string;
+  expiraLa: string;
+}
+
+export interface LectieIncidentDto {
+  incidentId: number;
+  incidentNume: string;
+  tipIncident: string;
+  judetCod: string;
+  ceNuAMers: string;
+  ceSchimbam: string;
+  creatLa: string;
+  scor: number;
+}
+
+export interface CartonasSfatDto {
+  cod: string;
+  tipIncident: string;
+  categorie: string;
+  titlu: string;
+  continut: string;
+  sursaOficiala: string;
+  limbaAfisata: string;
+  verificatDeOm: boolean;
+  verificatDe: string;
+  motivContext: string | null;
+}
+
+export interface RaspunsIntrebareGriveiDto {
+  gasit: boolean;
+  mesaj: string;
+  cartonas: CartonasSfatDto | null;
+}
+
+export interface SumarFeedbackDto {
+  tipSugestie: TipSugestieFeedback | string;
+  pozitive: number;
+  negative: number;
+  total: number;
+  rataAprobareProcent: number;
+}
+
+export interface PrognozaZonaDto {
+  localitateId: number;
+  localitate: string;
+  judetCod: string;
+  latitudine: number;
+  longitudine: number;
+  cereriUltimele24h: number;
+  cereriActive: number;
+  cereriEstimate6h: number;
+  voluntariDisponibiliJudet: number;
+  recomandare: string;
+}
+
+export interface SugestieTransferStocDto {
+  stocSursaId: number;
+  adapostSursaId: number;
+  adapostSursaNume: string;
+  judetSursa: string;
+  cantitateSursa: number;
+  stocDestinatieId: number;
+  adapostDestinatieId: number;
+  adapostDestinatieNume: string;
+  judetDestinatie: string;
+  cantitateDestinatie: number;
+  resursaNume: string;
+  unitateMasura: string;
+  cantitateSugerata: number;
+  distantaKm: number;
+  motiv: string;
 }

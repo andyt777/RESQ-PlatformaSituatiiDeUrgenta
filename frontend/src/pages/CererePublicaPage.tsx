@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { creeazaCerere, getCaptcha, getJudete, getResurse } from '../api/endpoints';
+import {
+  creeazaCerere,
+  extrageCerereDinText,
+  getCaptcha,
+  getJudete,
+  getResurse,
+  getSfaturiContextGrivei,
+} from '../api/endpoints';
 import { esteEroareDeRetea, extrageMesajEroare } from '../api/client';
 import { BiletCerere } from '../components/BiletCerere';
 import { Grivei } from '../components/Grivei';
+import { GriveiSfaturiPanel } from '../components/GriveiSfaturiPanel';
 import { HartaLeaflet } from '../components/HartaLeaflet';
 import { EVENIMENT_CERERE_ACTIVA } from '../components/Layout';
 import { ProgresGrivei } from '../components/ProgresGrivei';
+import { evalueazaContextOffline } from '../data/instructiuniOficialeOffline';
 import {
   citesteCereriOffline,
   salveazaCerereActiva,
@@ -18,6 +27,7 @@ import {
 import { genereazaIdActiune } from '../offline/db';
 import type {
   CaptchaDto,
+  CartonasSfatDto,
   CerereCreataDto,
   CerereRequest,
   JudetDto,
@@ -59,7 +69,7 @@ function citesteCacheNomenclator(): { judete: JudetDto[]; resurse: ResursaDto[] 
 }
 
 export function CererePublicaPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const [modUnDeget, setModUnDeget] = useState(false);
   const [pas, setPas] = useState(1);
@@ -74,6 +84,11 @@ export function CererePublicaPage() {
   const [judetCod, setJudetCod] = useState('GL');
   const [nivelUrgenta, setNivelUrgenta] = useState<NivelUrgenta>('MEDIU');
   const [descriere, setDescriere] = useState('');
+  const [extragereAiFolosita, setExtragereAiFolosita] = useState(false);
+  const [extragereInCurs, setExtragereInCurs] = useState(false);
+  const [notaExtragereAi, setNotaExtragereAi] = useState<string | null>(null);
+  const [dictareActiva, setDictareActiva] = useState(false);
+  const [sfaturiContext, setSfaturiContext] = useState<CartonasSfatDto[]>([]);
 
   // Pas 2 — Locația
   const [adresa, setAdresa] = useState('');
@@ -242,6 +257,94 @@ export function CererePublicaPage() {
     };
   }, [reincarcaCaptcha, trimiteCerereaOffline]);
 
+  // Sfaturi declanșate de context fără AI (local imediat + verificare zone hartă pe server dacă suntem online)
+  useEffect(() => {
+    const limba = (i18n.language || 'ro').toUpperCase();
+    const locale = evalueazaContextOffline(descriere, limba);
+    setSfaturiContext(locale);
+    if (!online || descriere.trim().length < 4) return;
+    const timer = window.setTimeout(() => {
+      void getSfaturiContextGrivei({ descriere, latitudine, longitudine, limba })
+        .then((dinServer) => {
+          if (dinServer.length > 0) setSfaturiContext(dinServer);
+        })
+        .catch(() => {});
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [descriere, latitudine, longitudine, online, i18n.language]);
+
+  const handleCompleteazaCuGrivei = async () => {
+    if (descriere.trim().length < 5) {
+      setEroare('Scrie sau dictează câteva cuvinte (ex. „suntem 4, bunicul e rănit, nu mai avem apă”).');
+      return;
+    }
+    setExtragereInCurs(true);
+    setEroare(null);
+    setNotaExtragereAi(null);
+    try {
+      const rez = await extrageCerereDinText(descriere.trim());
+      if (rez.nrPersoane && rez.nrPersoane >= 1) setNrPersoane(rez.nrPersoane);
+      setAreRaniti(rez.areRaniti);
+      setAreVulnerabili(rez.areVulnerabili);
+      if (rez.nivelSugerat) setNivelUrgenta(rez.nivelSugerat);
+      if (rez.resurse && rez.resurse.length > 0) {
+        const noi: Record<number, number> = {};
+        for (const r of rez.resurse) {
+          const potrivita = resurseDisponibile.find(
+            (d) => d.nume.toLowerCase() === r.numeResursa.toLowerCase(),
+          );
+          if (potrivita) noi[potrivita.id] = r.cantitate;
+        }
+        if (Object.keys(noi).length > 0) {
+          setResurseSelectate(noi);
+        }
+      }
+      setExtragereAiFolosita(true);
+      setNotaExtragereAi(rez.notaGrivei);
+    } catch (err) {
+      setEroare(extrageMesajEroare(err));
+    } finally {
+      setExtragereInCurs(false);
+    }
+  };
+
+  const pornesteDictareVoce = () => {
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+      };
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setEroare('Dictarea vocală (Web Speech API) nu este disponibilă în acest browser.');
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = i18n.language === 'en' ? 'en-US' : i18n.language === 'ua' ? 'uk-UA' : i18n.language === 'hu' ? 'hu-HU' : 'ro-RO';
+    rec.interimResults = false;
+    setDictareActiva(true);
+    rec.onresult = (ev) => {
+      const text = ev.results?.[0]?.[0]?.transcript ?? '';
+      if (text) setDescriere((prev) => (prev ? `${prev} ${text}` : text));
+    };
+    rec.onerror = () => setDictareActiva(false);
+    rec.onend = () => setDictareActiva(false);
+    rec.start();
+  };
+
   const schimbaJudet = (cod: string) => {
     setJudetCod(cod);
     const coord = COORDONATE_JUDETE[cod];
@@ -374,6 +477,7 @@ export function CererePublicaPage() {
             beneficiarNume: beneficiarNume.trim() || undefined,
           }
         : {}),
+      extragereAiFolosita,
     };
   };
 
@@ -538,6 +642,13 @@ export function CererePublicaPage() {
           >
             {t('cerere.butoane.trimiteAlta')}
           </button>
+        </div>
+
+        <div className="mt-6">
+          <GriveiSfaturiPanel
+            tipIncident="CUTREMUR"
+            titlu="Cât aștepți ajutorul: sfaturi scurte de la Grivei"
+          />
         </div>
       </div>
     );
@@ -784,9 +895,32 @@ export function CererePublicaPage() {
 
           {arataDescriere && (
             <div className={arataJudetSiNivel ? 'mt-5' : ''}>
-              <label className="block text-sm font-semibold text-slate-700" htmlFor="descriere">
-                {t('cerere.campuri.descriere')}
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-sm font-semibold text-slate-700" htmlFor="descriere">
+                  {t('cerere.campuri.descriere')}
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={pornesteDictareVoce}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                      dictareActiva
+                        ? 'border-red-500 bg-red-50 text-red-800'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {dictareActiva ? '🎙️ Ascult...' : '🎙️ Dictează vocal'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={extragereInCurs || !online}
+                    onClick={() => void handleCompleteazaCuGrivei()}
+                    className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {extragereInCurs ? 'Se analizează...' : '✨ Completează cu Grivei'}
+                  </button>
+                </div>
+              </div>
               <textarea
                 id="descriere"
                 rows={modUnDeget ? 5 : 4}
@@ -797,6 +931,29 @@ export function CererePublicaPage() {
                   modUnDeget ? 'text-base' : 'text-sm'
                 }`}
               />
+              {notaExtragereAi && (
+                <div className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-950">
+                  <strong>Grivei a completat propunerea:</strong> {notaExtragereAi} (persoane: {nrPersoane}, răniți:{' '}
+                  {areRaniti ? 'DA' : 'NU'}, vulnerabili: {areVulnerabili ? 'DA' : 'NU'}).
+                </div>
+              )}
+              {sfaturiContext.length > 0 && (
+                <div className="mt-2.5 space-y-2">
+                  {sfaturiContext.map((sf) => (
+                    <div
+                      key={sf.cod}
+                      className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
+                        <span>⚠️ Sfat oficial Grivei: {sf.titlu}</span>
+                        <span className="font-mono text-[10px] text-amber-800">{sf.cod}</span>
+                      </div>
+                      <p className="mt-1 leading-relaxed">{sf.continut}</p>
+                      <div className="mt-1 text-[10px] text-amber-800">Sursă: {sf.sursaOficiala}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

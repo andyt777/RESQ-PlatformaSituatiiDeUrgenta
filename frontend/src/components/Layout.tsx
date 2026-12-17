@@ -87,23 +87,26 @@ export function Layout({ children }: { children: ReactNode }) {
     ? [
         { to: '/cerere', label: t('nav.cereAjutor') },
         { to: '/urmarire', label: t('nav.peUrme') },
+        { to: '/ghid-grivei', label: 'Ghid Grivei' },
         { to: '/urgenta-munte', label: t('nav.munte112') },
         { to: '/login', label: t('nav.autentificare') },
       ]
     : utilizator.rol === 'COORDONATOR'
       ? [
           { to: '/coordonator', label: 'Dashboard', end: true },
-          { to: '/coordonator/harta', label: 'Hartă incidente' },
+          { to: '/coordonator/harta', label: 'Hartă' },
           { to: '/coordonator/coada', label: 'Coadă' },
+          { to: '/coordonator/copilot', label: 'Copilot' },
           { to: '/coordonator/duplicate', label: 'Duplicate' },
           { to: '/adaposturi', label: 'Adăposturi' },
           { to: '/rapoarte', label: 'Rapoarte' },
-          { to: '/ml', label: 'Modele ML' },
+          { to: '/ml', label: 'ML' },
         ]
       : utilizator.rol === 'VOLUNTAR'
         ? [{ to: '/voluntar', label: 'Misiunile mele', end: true }]
         : [
             { to: '/admin', label: 'Administrare', end: true },
+            { to: '/coordonator/copilot', label: 'Copilot & RAG' },
             { to: '/adaposturi', label: 'Adăposturi' },
             { to: '/admin/audit', label: 'Jurnal audit' },
             { to: '/ml', label: 'Modele ML' },

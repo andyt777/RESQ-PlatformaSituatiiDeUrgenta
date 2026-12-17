@@ -62,3 +62,13 @@ resq:
     # Secret partajat cu serviciul ML (antet X-Internal-Token); gol = antetul nu se trimite.
     token: ${ML_INTERNAL_TOKEN:}
     activ: true
+  llm:
+    # Cheia API Anthropic vine DOAR din variabila de mediu; goala => se foloseste AsistentLlmRezerva.
+    anthropic-api-key: ${ANTHROPIC_API_KEY:}
+    anthropic-base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
+    model: ${ANTHROPIC_MODEL:claude-3-5-haiku-20241022}
+    connect-timeout: 2s
+    read-timeout: 15s
+    max-tokens: 800
+    buget-zilnic-apeluri: ${LLM_BUGET_ZILNIC_APELURI:200}
+    limita-pe-minut-utilizator: 15

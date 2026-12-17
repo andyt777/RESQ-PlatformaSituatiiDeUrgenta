@@ -21,3 +21,7 @@ resq:
     captcha-activ: false
   ml:
     activ: false
+  llm:
+    anthropic-api-key: ""
+    buget-zilnic-apeluri: 100
+    limita-pe-minut-utilizator: 50
